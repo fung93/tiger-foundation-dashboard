@@ -2,6 +2,9 @@
 (function () {
   'use strict';
   window.TF_ZH = Object.freeze({
+    "Avg. earnings / day":"平均每日收益",
+    "Claimed and unclaimed earnings at current prices, averaged since opening. Includes time out of range.":"已领取和待领取的收益按当前价格计值，除以开仓至今的天数，包含区间外时间。",
+    "Complete earnings history is not available for this position.":"此仓位的完整收益历史暂不可用。",
     "Adjusted using verified LP history.":"已根据核实的 LP 历史收益调整。",
     "UNI HUB":"UNI 中心",
     "Time":"时间",

@@ -2342,3 +2342,14 @@ separate static read, preserving fast current polling and input edits. Cache
 194 covers changed guide/model/translation assets. After local verification the
 owner explicitly requested **push**. Validation and replay limits:
 `docs/UNI-APR-ESTIMATE.md`.
+
+### 1 December 2026 — average daily earnings on live LP cards (push authorized)
+
+The owner requests an average earning per day at the LP card bottom and **push**.
+`bookView` adds `live[].daily_earnings`: verified own claimed/unclaimed income at
+current prices divided by elapsed days since opening, including out-of-range
+time. Exclude prior-position KAT carry and DAO fees; incomplete lifetime/current
+readings remain unavailable. Keep full numeric precision until the shared card
+formats two decimal places. Existing APR, accounting and ledgers remain intact.
+LP cards and Chinese copy/app cache use **196**; unchanged translator/CSS stay
+**194**, and UNI Hub script stays **195**. Evidence: `docs/LP-DAILY-EARNINGS.md`.

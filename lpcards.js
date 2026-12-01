@@ -174,6 +174,20 @@
       }).join('') + '</div>';
   }
 
+  function dailyEarnings(W) {
+    var detail = W.daily_earnings;
+    var available = detail && detail.available === true && detail.complete === true
+      && finite(detail.usd_per_day) && detail.usd_per_day >= 0
+      && finite(detail.earned_usd) && detail.earned_usd >= 0
+      && finite(detail.elapsed_days) && detail.elapsed_days > 0
+      && detail.end_ts > detail.start_ts && period(detail.start_ts, detail.end_ts);
+    return '<div class="daily-earnings" title="'
+      + esc(available ? 'Claimed and unclaimed earnings at current prices, averaged since opening. Includes time out of range.'
+        : 'Complete earnings history is not available for this position.') + '">'
+      + '<span>Avg. earnings / day</span><span class="daily-value">'
+      + esc(money(available ? detail.usd_per_day : null)) + '</span></div>';
+  }
+
   function card(W) {
     var oor = !W.in_range, p = Math.max(3, Math.min(97, W.position_pct));
     var identity = [W.chain && W.chain.charAt(0).toUpperCase() + W.chain.slice(1), W.id].filter(Boolean).join(' · ');
@@ -190,7 +204,8 @@
       + comparison(W.comparison, { row: true })
       + '<div class="foot"><span>' + (identity ? esc(identity) + ' · ' : '') + esc(W.since)
       + (W.in_range_pct != null ? ' · ' + W.in_range_pct + '% in range' : '') + '</span><span>cost ' + esc(W.cost)
-      + (W.value_now ? ' · value ' + esc(W.value_now) : '') + '</span></div></div>';
+      + (W.value_now ? ' · value ' + esc(W.value_now) : '') + '</span></div>'
+      + dailyEarnings(W) + '</div>';
   }
 
   function list(views) {

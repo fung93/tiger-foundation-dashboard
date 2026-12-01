@@ -1883,6 +1883,26 @@ function positionApr(book, P, cashflows, tokensNow, prices, now) {
 }
 const pctText = (p) => (p >= 100 ? Math.round(p).toLocaleString('en-US') : p.toFixed(1)) + '%';
 
+/* Lifetime owner income per elapsed day, including time outside the range.
+   Keep full precision until display; reusing earlier rewards is not new income. */
+function positionDailyEarnings(book, P, cashflows, earnings, prices, now) {
+  const unavailable = (reason) => ({ available: false, complete: false, reason,
+    start_ts: null, end_ts: null, elapsed_days: null, earned_usd: null, usd_per_day: null });
+  if (cashflows.reason || earnings.reason) return unavailable(cashflows.reason || earnings.reason);
+  const days = (now - P.opened_ts) / 86400;
+  if (!Number.isFinite(days) || days <= 0) return unavailable('A positive recorded earning period is required.');
+  const initial = attributedAprBaseline(P, { pos: { [P.key]: {} } }, book);
+  if (!validTokenAmounts(initial)) return unavailable('The carried reward baseline could not be verified.');
+  const own = sumInto({ ...earnings.tokens }, initial, -1);
+  if (Object.values(own).some((a) => a < 0)) return unavailable('Earned income fell below the carried reward baseline.');
+  const gained = performanceValue(own, prices);
+  if (gained.reason) return unavailable(gained.reason);
+  const daily = gained.usd / days;
+  if (!Number.isFinite(daily)) return unavailable('The daily earning average could not be verified.');
+  return { available: true, complete: true, reason: null, start_ts: P.opened_ts,
+    end_ts: now, elapsed_days: days, earned_usd: gained.usd, usd_per_day: daily };
+}
+
 /* The book's PnL (IL + price, excl. fees) at this moment: open positions at their live value,
    closed ones as frozen. Null if any open position could not be read — a partial PnL is not
    recorded as the real one. */
@@ -2091,6 +2111,7 @@ export function bookView(book, { rows, prices, merkl, errors, behind }) {
     try { metricPrices = { ...prices, [P.t0]: undefined, [P.t1]: undefined, ...rowPrices(row) }; } catch { metricPrices = {}; }
     const earnings = issue ? { reason: issue } : livePerformanceTokens(P, row, merkl);
     const earnedValue = earnings.reason ? earnings : performanceValue(earnings.tokens, metricPrices);
+    view.daily_earnings = positionDailyEarnings(book, P, cashflows, earnings, metricPrices, nowTs);
     view.comparison = positionComparison(P, cashflows, row.liquidity_usd, metricPrices, earnedValue, nowTs);
     liveComparisons.push(view.comparison);
     const apr = positionApr(book, P, cashflows, earnings, metricPrices, nowTs);

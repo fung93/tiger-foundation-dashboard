@@ -25,7 +25,7 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v195';  /* Remove redundant UNI Hub captions */
+var CACHE_VERSION = 'tiger-v196';  /* Average daily LP earnings */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
@@ -41,7 +41,7 @@ var SHELL_ASSETS = [
   '/index.html',
   '/manifest.webmanifest',
   '/theme.js',
-  '/i18n-zh.js?v=194',
+  '/i18n-zh.js?v=196',
   '/i18n.js?v=194',
   '/i18n.css?v=194',
   '/rpc-reader.js',
@@ -53,8 +53,8 @@ var SHELL_ASSETS = [
   '/widget.webmanifest',
   '/lp.html',
   /* the live position card, shared by the LP Book and the widget */
-  '/lpcards.css?v=183',
-  '/lpcards.js?v=183',
+  '/lpcards.css?v=196',
+  '/lpcards.js?v=196',
   /* the LP Book's two pages and what they share */
   '/lp-all.html',
   '/lpbook.css',

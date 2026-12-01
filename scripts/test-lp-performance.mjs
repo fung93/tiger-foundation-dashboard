@@ -84,6 +84,28 @@ try {
   check(a.capital_usd, 120, 'APR names the capital denominator');
   near(a.pct, 5 / 120 / .25 * 36500, 'Recent APR is simple annualisation of that actual interval');
   check(a.period_label, 'Last 6.0 hours', 'A six-hour measurement is not labelled 24h');
+  const daily = v.live[0].daily_earnings;
+  check(daily.available && daily.complete, true, 'Complete owner fee history supports a daily average');
+  check(daily.earned_usd, 10, 'Daily income includes claimed and unclaimed owner fees once');
+  near(daily.usd_per_day, 10, 'Daily income uses the full lifetime, not the recent APR window');
+  check(daily.start_ts, P.opened_ts, 'Daily average starts at the original opening');
+  check(daily.end_ts, NOW, 'Daily average ends at the verified reading');
+  const longer = position('longer', { opened_ts: NOW - 2.5 * DAY,
+    deposits: [{ ts: NOW - 2.5 * DAY, a0: 10, a1: 100, usd: 120 }] });
+  near(render(ledger([longer]), { [longer.key]: row(longer) }).live[0].daily_earnings.usd_per_day,
+    4, 'Daily averages preserve fractional elapsed days');
+  near(render(book, { [P.key]: row(P, { in_range: false, liquidity_usd: 15 }) }).live[0].daily_earnings.usd_per_day,
+    10, 'Out-of-range time and principal losses do not become fee income');
+  const claimed = structuredClone(P); claimed.fees = { [token]: 1.5, [stable]: 4 };
+  const claimedRow = row(claimed); claimedRow.raw.fee0 = 0; claimedRow.raw.fee1 = 0;
+  near(render(ledger([claimed]), { [claimed.key]: claimedRow }).live[0].daily_earnings.usd_per_day,
+    10, 'Claiming fees preserves the daily earning average at unchanged prices and time');
+  for (const bad of [position('no-start', { opened_ts: 0 }), position('future', { opened_ts: NOW + HOUR }),
+    position('initial-fees', { start_uncollected: { [token]: 1 } }), position('unverified', { tracking_incomplete: true })]) {
+    const unknown = render(ledger([bad]), { [bad.key]: row(bad) }).live[0].daily_earnings;
+    check(unknown.available, false, 'Incomplete lifetime income stays unavailable: ' + bad.id);
+    check(unknown.usd_per_day, null, 'Unknown daily earnings are never a reported zero: ' + bad.id);
+  }
   check(v.cards.comparison.available_count, 1, 'Summary counts supported positions');
   check(v.cards.comparison.expected_count, 1, 'Summary counts all applicable positions');
   check(v.cards.comparison.difference_usd, 5, 'A complete summary uses the same complete comparison');
@@ -99,6 +121,10 @@ try {
   c = v.live[0].comparison;
   check(c.hold_usd, 843.78, 'Fractional holding value is stated at displayed cents');
   check(c.earned_usd, .12, 'Fractional income is stated at displayed cents');
+  near(v.live[0].daily_earnings.usd_per_day, .1249, 'Daily average retains raw income before display rounding');
+  const short = structuredClone(fractional); short.opened_ts = NOW - DAY / 2; short.deposits[0].ts = short.opened_ts;
+  near(render(ledger([short]), { [short.key]: row(short, { raw: structuredClone(fractionalRow.raw) }) }).live[0].daily_earnings.usd_per_day,
+    .2498, 'A fractional-day rate never multiplies a pre-rounded fee total');
   check(c.lp_outcome_usd, 843.89, 'Fractional LP outcome adds the displayed components');
   check(c.difference_usd, .11, 'Advantage is $843.89 minus $843.78, not a separately rounded raw delta');
   identities(c, 'Fractional-cent position');
@@ -123,9 +149,17 @@ try {
   check(v.live[0].comparison.earned_usd, 10, 'Katana comparison counts only this position\'s Merkl rewards');
   check(v.live[0].comparison.difference_usd, 5, 'DAO trading fees are excluded from the LP result');
   check(v.live[0].apr_detail.earned_usd, 10, 'Katana APR excludes DAO trading fees too');
+  near(v.live[0].daily_earnings.usd_per_day, 10, 'Daily rewards exclude trading fees paid to the DAO');
+  const carried = ledger([KP]); carried.reward_rollover_basis = { [KP.key]: 3 };
+  near(render(carried, { [KP.key]: KR }, { merkl: freshMerkl }).live[0].daily_earnings.usd_per_day,
+    4, 'Three inherited KAT do not masquerade as rewards earned by the current LP');
+  const owner = structuredClone(KP); owner.fee_accounting_version = 1; owner.fees = { [katToken]: 1 };
+  near(render(ledger([owner]), { [owner.key]: row(owner, { chain: 'katana', fees_mine: true }) }, { merkl: freshMerkl }).live[0].daily_earnings.usd_per_day,
+    19, 'Verified owner trading fees and KAT rewards contribute to daily income once');
   v = render(ledger([KP]), { [KP.key]: KR }, { merkl: { ...freshMerkl, error: true } });
   unavailable(v.live[0].comparison, 'Unavailable current Merkl reading');
   unavailableRate(v.live[0].apr_detail, 'Unavailable current Merkl reading');
+  check(v.live[0].daily_earnings.usd_per_day, null, 'Failed current reward reads do not produce a daily zero');
   v = render(ledger([KP]), { [KP.key]: KR }, { merkl: { earned_tokens_by_id: {} } });
   unavailable(v.live[0].comparison, 'Saved positive rewards without a fresh per-ID reading');
 
@@ -140,6 +174,7 @@ try {
   check(v.live[0].apr_detail.capital_usd, 150, 'Recent post-top-up APR uses the capital present throughout that interval');
   v = render(ledger([topup], [observation(topup, 20)]), { [topup.key]: row(topup) });
   unavailableRate(v.live[0].apr_detail, 'Top-up without a post-deposit earning baseline');
+  near(v.live[0].daily_earnings.usd_per_day, 10, 'A known full-lifetime average survives a top-up without inventing recent APR');
 
   const independentBook = ledger([topup], [observation(topup, 20)]);
   independentBook.apr_series = [observation(topup, 6)];
@@ -176,6 +211,7 @@ try {
   v = render(ledger([KP]), { [KP.key]: priceLess }, { merkl: freshMerkl, prices: {} });
   unavailable(v.live[0].comparison, 'Missing reward price');
   unavailableRate(v.live[0].apr_detail, 'Missing reward price');
+  check(v.live[0].daily_earnings.usd_per_day, null, 'Unpriced reward tokens cannot become a daily zero');
   v = render(ledger([KP]), { [KP.key]: KR }, { merkl: freshMerkl, prices: { [reward]: 0 } });
   unavailable(v.live[0].comparison, 'Zero reward price');
   v = render(ledger([P]), { [P.key]: row(P, { raw: undefined }) });
@@ -186,6 +222,7 @@ try {
   unavailableRate(v.live[0].apr_detail, 'Zero required earning-token dollar price');
   v = render(ledger([P]), { [P.key]: R }, { errors: { 'robinhood (live)': 'unavailable' } });
   unavailable(v.live[0].comparison, 'Live chain error');
+  check(v.live[0].daily_earnings.usd_per_day, null, 'A failed chain read cannot report a fresh daily average');
   v = render(ledger([P]), { [P.key]: R }, { behind: { robinhood: 5 } });
   unavailable(v.live[0].comparison, 'Incomplete chain catch-up');
 
@@ -202,6 +239,7 @@ try {
   check(v.live[0].apr_detail.available, true, 'A verified zero-earning interval is valid');
   check(v.live[0].apr_detail.earned_usd, 0, 'Verified no income is zero dollars');
   check(v.live[0].apr_detail.pct, 0, 'Verified no income has zero APR');
+  check(v.live[0].daily_earnings.usd_per_day, 0, 'Verified zero fees are a valid zero daily average');
   check(v.live[0].comparison.difference_usd, -5, 'With no fees, comparison still includes IL');
 
   v = render(ledger([P], [observation(P, 23.25), observation(P, 6)]), { [P.key]: R });
