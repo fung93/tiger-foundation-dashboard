@@ -40,8 +40,6 @@ function render(){
  const quotes=display?.quotes||market?.quotes||{};
  const quote=quotes.base||quotes.bnb;
  $('uniCurrentPrice').textContent=money(quote?.priceUsd);
- const balances=display?.wallets||market?.wallets||[];
- $('walletUni').textContent=balances.length?'Wallet UNI: '+num(balances.reduce((s,w)=>s+w.uni,0))+' · '+money(balances.reduce((s,w)=>s+w.valueUsd,0)):'Wallet balances are being read.';
  const selected=$('tradeNetwork').value,networks=selected==='all'?['base','bnb']:[selected],
   readFailed=failed||networks.some(c=>trade?.errors?.[c]),pending=!!trade&&networks.some(c=>!trade.coverage[c].current),
   rows=(trade?.trades||[]).filter(t=>selected==='all'||t.chain===selected);

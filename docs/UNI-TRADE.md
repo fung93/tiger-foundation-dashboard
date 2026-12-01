@@ -476,3 +476,22 @@ main page and LP guide secondary, push**.
 
 Validation evidence: `/workspace/tiger-agent-validation/uni-hub/`.
 No new route, redirect, configuration, service, secret or wallet permission.
+
+## UNI Hub caption cleanup — 1 December 2026
+
+The owner requests removal of the standalone wallet UNI/value line and
+"Includes unclaimed UNI fees", and explicitly authorizes **push**.
+
+- [x] Remove both captions and the wallet-caption renderer. Keep the UNI held
+  breakdown and all holdings, fee, capital, value and P&L calculations.
+- [x] Bump the changed Trade script and app shell to **195**; update the
+  existing offline-asset assertion. Other module versions remain unchanged.
+- [x] Existing browser checks pass **161 assertions** across six accounting
+  scenarios, both languages/themes and mobile/desktop sizes.
+- [x] `npm run check` passes all **100 suites**, including syntax and identical
+  Portfolio copies. `git diff --check` passes.
+- [ ] Verify the production deployment; direct requests currently return
+  HTTP 403 from this workspace.
+
+Validation evidence: `/workspace/tiger-agent-validation/uni-captions/`.
+No financial records, readers, settings or configuration are changed.
