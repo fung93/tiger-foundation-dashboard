@@ -1821,16 +1821,16 @@
     },
     {
       "date": "2026-12-01",
-      "timestamp": "2026-12-01T02:19:43.141Z",
-      "onchain_usd": 5.34,
+      "timestamp": "2026-12-01T21:16:18.039Z",
+      "onchain_usd": 5.79,
       "pending_usd": 0,
-      "lp_usd": 659.09,
-      "solana_usd": 0,
-      "robinhood_usd": 3.3,
+      "lp_usd": 663.5,
+      "solana_usd": 0.44,
+      "robinhood_usd": 3.01,
       "arc_usd": 0.06,
       "base_usd": 0.01,
-      "total_usd": 1596.45,
-      "vault_usd": 2665.84
+      "total_usd": 1590.65,
+      "vault_usd": 2667.2
     }
   ]
 }
