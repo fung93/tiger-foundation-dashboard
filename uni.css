@@ -1,8 +1,7 @@
-/* Keep the decorative token above the shared Agent launcher and out of hit testing. */
 .uni-watermark{
   position:fixed;
   right:max(18px,env(safe-area-inset-right));
-  bottom:calc(max(22px,env(safe-area-inset-bottom)) + 54px);
+  bottom:max(18px,env(safe-area-inset-bottom));
   width:clamp(72px,10vw,132px);
   aspect-ratio:1;
   opacity:.7;
