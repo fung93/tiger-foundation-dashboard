@@ -1,6 +1,7 @@
 /* Small, read-only table view. Receipt evidence stays in the source ledger;
    removing table details must never change execution amounts or strategy cost. */
 const chains=['base','bnb'],address=v=>/^0x[0-9a-f]{40}$/.test(v||''),positive=v=>Number.isFinite(v)&&v>0;
+const newestFirst=(a,b)=>b.ts-a.ts||a.id.localeCompare(b.id);
 export function validUniTradeFeed(v){
  if(v?.schemaVersion!=='uni-trade-feed-v1'||!Array.isArray(v.book?.wallets)||v.book.wallets.length!==2||!v.book.wallets.every(address)||new Set(v.book.wallets).size!==2
   ||!Array.isArray(v.trades)||v.trades.length>10000||typeof v.complete!=='boolean'||typeof v.historyComplete!=='boolean'||!v.coverage||!v.errors||typeof v.errors!=='object'||!Number.isSafeInteger(v.at)||v.at<=0)return false;
@@ -17,7 +18,8 @@ export function savedUniTradeFeed(book){
   return [chain,{current:false,checkedAt:caught&&!book.errors?.[chain]?s.ts:null,historyComplete:book.historyComplete===true,remainingBlocks:s?Math.max(0,s.head-(s.recentCursor??s.head)):null}];}));
  const value={schemaVersion:'uni-trade-feed-v1',book:{wallets:book.wallets},trades:book.trades.map(({id,chain,side,ts,uni,usd,price,verified})=>({id,chain,side,ts,uni,usd,price,verified})),coverage,
   complete:false,historyComplete:book.historyComplete===true,errors:book.errors||{},at:book.lastAttempt||Math.max(...Object.values(book.chains).map(s=>s.ts))};
- if(!validUniTradeFeed(value))throw Error('Invalid saved UNI trades');return value;
+ if(!validUniTradeFeed(value))throw Error('Invalid saved UNI trades');
+ value.trades.sort(newestFirst);return value;
 }
 export function mergeUniTradeFeeds(previous,next){
  if(!validUniTradeFeed(next)||previous&&!validUniTradeFeed(previous))throw Error('Invalid UNI trade reading');
@@ -27,5 +29,12 @@ export function mergeUniTradeFeeds(previous,next){
   if(old&&(old.side!==t.side||old.uni!==t.uni||old.ts!==t.ts||old.verified&&t.verified&&(old.usd!==t.usd||old.price!==t.price)))throw Error('Recorded UNI execution changed');
   rows.set(t.id,old?.verified&&!t.verified?old:t);
  }
- return {...next,trades:[...rows.values()].sort((a,b)=>b.ts-a.ts||a.id.localeCompare(b.id))};
+ // A cold worker or partial read can lack a check already verified by another
+ // response. Keep its date for display while retaining this attempt's status.
+ const coverage=Object.fromEntries(chains.map(chain=>{
+  const reading=next.coverage[chain],priorAt=previous?.coverage[chain].checkedAt;
+  const checkedAt=!reading.current&&priorAt>reading.checkedAt?priorAt:reading.checkedAt;
+  return [chain,{...reading,checkedAt}];
+ }));
+ return {...next,coverage,trades:[...rows.values()].sort(newestFirst)};
 }

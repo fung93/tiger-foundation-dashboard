@@ -98,3 +98,29 @@ Release gate passed all 99 project suites. The updated maker-fill reader passed
 71 assertions, and the 58 feed / 54 legacy API / 60 fallback assertions passed
 with the final bounded-pass settings. After rebasing the latest bot-only trade
 snapshot, focused trade, strategy, accounting and fallback checks passed again.
+
+## 2 December 2026 — UNI Hub startup and trade checks
+
+Restoring saved trades used to set the live request failure flag immediately.
+A saved collector error could also appear before the page checked either chain.
+The page now scopes warnings to the current check and selected network. It shows
+confirmed rows on arrival and retains the last verified check time for each chain.
+The market, LP and strategy responses can populate the cards while history is
+pending. The saved ledger can supply a dated price until the market responds.
+
+The history function reads the trade ledger from its deployment bundle. Both
+chains check the latest block in parallel. Foreground log reads prefer a working
+public provider and try the throttled archive last. If the batch fails, the next
+warm check starts at the same verified cursor with a smaller interval. Verified
+progress allows larger intervals again. Receipt and checkpoint proofs still
+apply to every new fill. Foreground reads start every ten seconds while visible,
+with one outstanding history request per page and a 12-second browser deadline.
+
+The current pool reader also batches token decimals and pool state at the same
+block. In the single-pool fixture the quote path takes four serial reads,
+including the final block-hash check. This count excludes transport chain-ID
+verification and the separate wallet balance read.
+
+Run `node scripts/test-uni-hub-loading.mjs` for startup and failure recovery,
+`node scripts/test-uni-trade-feed.mjs` for history coverage and immutable
+prices, and `node scripts/test-uni-transfer-fallback.mjs` for provider recovery.

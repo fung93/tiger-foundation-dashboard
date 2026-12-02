@@ -13,6 +13,12 @@ const S={slot:'0x3850c7bd',liquidity:'0x1a686502',spacing:'0xd0c93a7c',factory:'
 export function uniLogRangeError(error){const text=String(error?.message||'');return !/rate limit|too many requests|HTTP 429|quota/i.test(text)&&(/log.*limit|more than.*(?:results|logs)|block range|range.*(?:large|exceed)|too many results|response size|limited to.*blocks|limit.*(?:blocks|results|logs|range)|query.*(?:exceed|limit)/i.test(text)||error?.rpcCode===-32005);}
 const unavailableMethod=error=>error?.rpcCode===-32601||/method.*(?:not supported|disabled|not available|not found|does not exist)|unsupported method/i.test(String(error?.message||''));
 
+function validBlock(row, tag) {
+  if (!/^0x[0-9a-f]+$/i.test(row?.number) || !/^0x[0-9a-f]+$/i.test(row?.timestamp) || !/^0x[0-9a-f]{64}$/i.test(row?.hash)) return false;
+  const number = Number(row.number), ts = Number(row.timestamp);
+  return Number.isSafeInteger(number) && Number.isSafeInteger(ts) && ts > 0 && (tag === 'latest' ? number > 0 : number === Number(tag));
+}
+
 const livePeers=new Map();
 export function createUniRpc(chain,{fetcher=fetch,timeoutMs=14000,maxRequests=64,nowMs=()=>Date.now(),minIntervalMs=0,rateRetries=0,retryDelayMs=250,requestTimeoutMs=3500,preferHealthy=false}={}){
   const deadline=nowMs()+timeoutMs,verified=new Set(),disabled=new Map(),peerKey=chain.id+':'+chain.rpcs.join(','),prior=preferHealthy&&livePeers.get(peerKey);
@@ -40,7 +46,7 @@ export function createUniRpc(chain,{fetcher=fetch,timeoutMs=14000,maxRequests=64
       if(disabled.get(url)?.has(method))continue;
       try{if(!verified.has(url)){if(Number(BigInt(await send(url,'eth_chainId',[])))!==chain.id)throw Error('RPC chain does not match');verified.add(url);}
         const value=await send(url,method,params);
-        if(method==='eth_getBlockByNumber'&&(!value?.timestamp||!/^0x[0-9a-f]{64}$/i.test(value.hash||'')||Number(BigInt(value.number))!==Number(BigInt(params[0]))))throw Error('Incomplete block reading from this provider');
+        if(method==='eth_getBlockByNumber'&&!validBlock(value,params[0]))throw Error('Incomplete block reading from this provider');
         if(method==='eth_blockNumber'&&(!/^0x[0-9a-f]+$/i.test(value||'')||BigInt(value)<=0n))throw Error('Incomplete block number from this provider');
         if(validate&&!validate(value))throw Error('Incomplete contract readings from this provider');preferred=index;
         if(preferHealthy){livePeers.set(peerKey,{url});if(livePeers.size>32)livePeers.delete(livePeers.keys().next().value);}return value;
@@ -116,21 +122,29 @@ export function uniInitialProtocol(logs,pool,from,to){
   return protocol;
 }
 export function uniFailureReason(error){const message=String(error?.message||'');return /budget|reading limit/i.test(message)?'budget_exhausted':/chain.*match/i.test(message)?'chain_mismatch':/behind/i.test(message)?'stale_chain':/timeout|timed out|abort/i.test(message)?'timeout':/429|rate limit/i.test(message)?'rate_limited':uniLogRangeError(error)?'log_range_limit':unavailableMethod(error)?'method_unavailable':/archive|historical|missing trie/i.test(message)?'archive_unavailable':/contract|multicall|batch/i.test(message)?'contract_read_failed':/HTTP (\d{3})/.test(message)?'source_http_'+message.match(/HTTP (\d{3})/)[1]:'source_unavailable';}
+export async function readCurrentUniTip(rpc, now, minBlock=0) {
+  const fresh = row => validBlock(row, 'latest') && Number(row.number)>=minBlock && Math.abs(now - Number(row.timestamp)) <= 180;
+  const row = await rpc('eth_getBlockByNumber', ['latest', false], {validate: fresh});
+  if (!fresh(row)) throw Error('Current UNI block is missing or behind');
+  return {number:Number(row.number), ts:Number(row.timestamp), hash:row.hash};
+}
 export async function readUniChain(chain,{rpc,historyRpc,archiveRpc,now=Math.floor(Date.now()/1000),savedPools=[],currentTimeoutMs=14000,historyTimeoutMs=24000,archiveTimeoutMs=8000,maxHistoryRequests=140,currentOnly=false}={}){
   const supplied=rpc;rpc=rpc||createUniRpc(chain,{timeoutMs:currentTimeoutMs,...(currentOnly?{requestTimeoutMs:1000,preferHealthy:true}:{})});
-  const clock=await uniReadingClock(rpc),{tip}=clock;if(Math.abs(now-tip.ts)>180)throw Error('The chain reading is behind; keeping the previous figures');
+  const tip=currentOnly?await readCurrentUniTip(rpc,now):(await uniReadingClock(rpc)).tip;if(Math.abs(now-tip.ts)>180)throw Error('The chain reading is behind; keeping the previous figures');
   const candidates=chain.stables.flatMap(stable=>UNI_FEE_TIERS.map(fee=>({stable,fee}))),calls=candidates.map(c=>({to:chain.factory,data:'0x1698ee82'+pad(chain.uni.address)+pad(c.stable.address)+pad(c.fee.toString(16))}));
   const discovered=await multi(rpc,calls,tip.number),catalog=[],notes=[];
   for(let i=0;i<candidates.length;i++){try{const pool=addr(need(discovered[i]));if(pool!=='0x'+'0'.repeat(40))catalog.push({...candidates[i],pool});}catch{notes.push('Some fee tiers could not be checked.');}}
   if(notes.length&&catalog.length===0)throw Error('Pool discovery is incomplete');
   if(new Set(catalog.map(p=>p.pool)).size!==catalog.length)throw Error('Conflicting pool discovery');
   if(!catalog.length)return {key:chain.key,name:chain.name,status:'fresh',at:tip.ts,block:tip.number,pools:[],notes,quoteComplete:notes.length===0};
-  const usedTokens=[chain.uni,...new Map(catalog.map(c=>[c.stable.address,c.stable])).values()],identity=await multi(rpc,usedTokens.map(t=>({to:t.address,data:S.decimals})),tip.number);
-  for(let i=0;i<identity.length;i++)if(Number(word(need(identity[i])))!==usedTokens[i].decimals)throw Error('Token identity/decimals could not be verified');
+  const usedTokens=[chain.uni,...new Map(catalog.map(c=>[c.stable.address,c.stable])).values()];
   const selectors=[S.slot,S.liquidity,S.spacing,S.factory,S.token0,S.token1,S.fee,...(currentOnly?[]:[S.g0,S.g1])],width=selectors.length+2;
   const stateCalls=catalog.flatMap(c=>selectors.map(data=>({to:c.pool,data})).concat(
     [{to:chain.uni.address,data:S.balance+pad(c.pool)},{to:c.stable.address,data:S.balance+pad(c.pool)}]));
-  const state=await multi(rpc,stateCalls,tip.number),pools=[];
+  const identityCalls=usedTokens.map(token=>({to:token.address,data:S.decimals}));
+  const readings=await multi(rpc,[...identityCalls,...stateCalls],tip.number);
+  for(let i=0;i<usedTokens.length;i++)if(Number(word(need(readings[i])))!==usedTokens[i].decimals)throw Error('Token identity/decimals could not be verified');
+  const state=readings.slice(usedTokens.length),pools=[];
   for(let i=0;i<catalog.length;i++){const c=catalog[i];try{
     const raw=state.slice(i*width,i*width+width),r=raw.map((v,k)=>!currentOnly&&(k===7||k===8)?v?.data:need(v)),tokens=[chain.uni,c.stable].sort((a,b)=>a.address.localeCompare(b.address));
     if(addr(r[3])!==chain.factory||addr(r[4])!==tokens[0].address||addr(r[5])!==tokens[1].address||Number(word(r[6]))!==c.fee)throw Error('Pool identity does not match Uniswap');

@@ -2375,3 +2375,12 @@ Incomplete readings remain unavailable/retained with their original time.
 App/changed vKAT assets and Chinese copy use **198**; revenue stays **197**.
 No financial reader, ledger, schedule or configuration changes. Evidence:
 `docs/VKAT-INCOME-TABLE.md` and its personal-card section.
+
+### 2 December 2026 — UNI Hub loading and trade checks
+
+UNI Hub renders market, LP and strategy readings independently of confirmed
+trade history. Restore saved swaps with their original check times and scope
+live errors to the affected network. The history and strategy readers use the
+bundled trade ledger for their baseline. Preserve contiguous hash-verified
+progress when retrying smaller log intervals. The app shell, UNI Hub script
+and history helper use version 199. See `docs/UNI-HISTORY.md`.

@@ -26,7 +26,7 @@ const read=async(method,params)=>{
  if(method==='eth_call'){if(params[0].to===base.uni.address)return H(0);if(params[0].to===ONEINCH_PROTOCOL)return '0x'+hash('1901'+domain+hash(type+params[0].data.slice(10)));throw Error('Unexpected contract');}
  if(method==='eth_getTransactionReceipt'){if(failReceipt&&params[0]==='0x4e569b5d534451f8b56c73ab45513507bd1ed841fb40b3526568c5e60595b814')return null;return entries.find(e=>e.receipt.transactionHash===params[0])?.receipt;}
  if(method==='eth_getTransactionByHash')return entries.find(e=>e.transaction.hash===params[0])?.transaction;
- if(method==='eth_getBlockByNumber'){const number=Number(BigInt(params[0])),entry=entries.find(e=>Number(BigInt(e.receipt.blockNumber))===number);return {number:params[0],hash:entry?.receipt.blockHash||H(number),timestamp:hex(entry?.ts||tip.ts)};}
+ if(method==='eth_getBlockByNumber'){const number=params[0]==='latest'?head:Number(BigInt(params[0])),entry=entries.find(e=>Number(BigInt(e.receipt.blockNumber))===number);return {number:hex(number),hash:entry?.receipt.blockHash||H(number),timestamp:hex(entry?.ts||tip.ts)};}
  throw Error('Unexpected read '+method);
 };
 const readBatch=async filters=>filters.map(f=>entries.flatMap(e=>e.receipt.logs).filter(l=>l.address===base.uni.address&&l.topics[0]===TRANSFER&&BigInt(l.blockNumber)>=BigInt(f.fromBlock)&&BigInt(l.blockNumber)<=BigInt(f.toBlock)&&f.topics.slice(1).every((topics,i)=>!topics||topics.includes(l.topics[i+1]))));

@@ -5,12 +5,16 @@ import {TRANSFER} from '../uni-trade-core.mjs';
 import {CFG,pad} from './_core.mjs';
 import {uniLogRangeError} from './_uni-reader.mjs';
 const extra={base:['https://base.drpc.org','https://base.llamarpc.com'],bnb:['https://56.rpc.thirdweb.com']};
-const unsupportedBatches=new Map();
-export function createUniTransferBatch(chain,{fetcher=fetch,timeoutMs=jobTimeout(),maxRequests=8000,requestTimeoutMs=10000,tokenAddresses=[chain.uni.address]}={}){
+const unsupportedBatches=new Map(),livePeers=new Map();
+export function createUniTransferBatch(chain,{fetcher=fetch,timeoutMs=jobTimeout(),maxRequests=8000,requestTimeoutMs=10000,tokenAddresses=[chain.uni.address],preferHealthy=false}={}){
  const allowed=new Set([chain.uni.address,...chain.stables.map(t=>t.address)]);
  if(!Array.isArray(tokenAddresses)||!tokenAddresses.length||tokenAddresses.some(a=>!allowed.has(a)))throw Error('Invalid fixed strategy token set');
- const until=Date.now()+timeoutMs,verified=new Set(),owners=CFG.wallets.map(w=>'0x'+pad(w.address)),sources=[...chain.rpcs.filter(u=>u.includes('publicnode')),...(extra[chain.key]||[]),...chain.rpcs.filter(u=>!u.includes('publicnode'))];let used=0,preferred=0,nextArchiveSend=0;
- async function send(url,payload){if(url.includes('rpc.thirdweb.com')){const slot=Math.max(Date.now(),nextArchiveSend);nextArchiveSend=slot+1100;if(slot>Date.now())await new Promise(resolve=>setTimeout(resolve,slot-Date.now()));}
+ const first=chain.rpcs.filter(u=>u.includes('publicnode')),other=chain.rpcs.filter(u=>!u.includes('publicnode')),extras=extra[chain.key]||[];
+ const sources=preferHealthy?[...first,...other,...extras]:[...first,...extras,...other];
+ const peerKey=chain.id+':'+sources.join(','),until=Date.now()+timeoutMs,verified=new Set(),owners=CFG.wallets.map(w=>'0x'+pad(w.address));
+ let used=0,preferred=preferHealthy?livePeers.get(peerKey):null,nextArchiveSend=0;
+ async function send(url,payload){if(url.includes('rpc.thirdweb.com')){const slot=Math.max(Date.now(),nextArchiveSend);
+   if(slot>=until)throw Error('UNI transfer reading limit reached');nextArchiveSend=slot+1100;if(slot>Date.now())await new Promise(resolve=>setTimeout(resolve,slot-Date.now()));}
   if(Date.now()>=until||used+(Array.isArray(payload)?payload.length:1)>maxRequests)throw Error('UNI transfer reading limit reached');used+=Array.isArray(payload)?payload.length:1;
   const controller=new AbortController();let timer;const expired=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('UNI transfer source timed out'));},Math.max(1,Math.min(requestTimeoutMs,until-Date.now())));});
   try{return await Promise.race([(async()=>{const r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});if(!r.ok)throw Error('UNI transfer source HTTP '+r.status);return r.json();})(),expired]);}finally{clearTimeout(timer);}
@@ -21,7 +25,10 @@ export function createUniTransferBatch(chain,{fetcher=fetch,timeoutMs=jobTimeout
    if(reply?.id!==1||!Array.isArray(reply.result))throw Error('Incomplete UNI transfer result');
    if(reply.result.length>=10000)throw Error('UNI log result limit reached');return reply.result;
   }catch(error){const from=Number(BigInt(filter.fromBlock)),to=Number(BigInt(filter.toBlock));
-   if(!uniLogRangeError(error)||from>=to)throw error;const middle=Math.floor((from+to)/2);
+   // Foreground checks try another peer first and can shrink the next interval.
+   // Archive jobs have a longer budget to split and exhaust this exact range.
+   if(preferHealthy||!uniLogRangeError(error)||from>=to)throw error;
+   const middle=Math.floor((from+to)/2);
    return [...await single(url,{...filter,toBlock:'0x'+middle.toString(16)}),...await single(url,{...filter,fromBlock:'0x'+(middle+1).toString(16)})];
   }
  }
@@ -35,8 +42,9 @@ export function createUniTransferBatch(chain,{fetcher=fetch,timeoutMs=jobTimeout
   for(const f of filters){const sides=f.topics?.slice(1).filter(Array.isArray);if(!tokenAddresses.includes(f.address)||f.topics?.[0]!==TRANSFER||sides.length!==1||JSON.stringify(sides[0])!==JSON.stringify(owners)
    ||Number(BigInt(f.toBlock))-Number(BigInt(f.fromBlock))<0||Number(BigInt(f.toBlock))-Number(BigInt(f.fromBlock))>=50000)throw Error('Invalid fixed UNI transfer query');}
   let last;
-  for(let n=0;n<sources.length;n++){
-   const index=(preferred+n)%sources.length,url=sources[index];
+  const prioritize=preferred&&(!preferHealthy||!preferred.includes('rpc.thirdweb.com'));
+  const ordered=prioritize?[preferred,...sources.filter(url=>url!==preferred)]:sources;
+  for(const url of ordered){
    try{
     if(!verified.has(url)){const j=await send(url,{jsonrpc:'2.0',id:1,method:'eth_chainId',params:[]});if(j.error||Number(BigInt(j.result))!==chain.id)throw Error('UNI transfer chain mismatch');verified.add(url);}
     const pieces=filters.flatMap((filter,parent)=>{const from=Number(BigInt(filter.fromBlock)),to=Number(BigInt(filter.toBlock)),step=url.includes('rpc.thirdweb.com')?1000:50000,result=[];
@@ -53,11 +61,15 @@ export function createUniTransferBatch(chain,{fetcher=fetch,timeoutMs=jobTimeout
       });
       if(!shape){unsupportedBatches.set(url,Date.now()+600000);if(unsupportedBatches.size>32)unsupportedBatches.delete(unsupportedBatches.keys().next().value);return singles(url,part,rows);}
       const failed=replies.find(reply=>reply.error||!Array.isArray(reply.result)||reply.result.length>=10000);
-      if(failed){if(/429|rate limit|too many requests|quota|capacity/i.test(failed.error?.message||''))throw Error(failed.error.message);return singles(url,part,rows);}
+      if(failed){
+       const error=Object.assign(Error(failed.error?.message||'Incomplete UNI log result'),{rpcCode:failed.error?.code});
+       if(/429|rate limit|too many requests|quota|capacity/i.test(error.message)||preferHealthy&&uniLogRangeError(error))throw error;
+       return singles(url,part,rows);
+      }
       for(const reply of replies)rows[part[reply.id].parent].push(...reply.result);
     }));
     if(rows.some(row=>row.length>=10000))throw Error('UNI transfer result limit reached');
-    preferred=index;return rows;
+    preferred=url;if(preferHealthy){livePeers.set(peerKey,url);if(livePeers.size>32)livePeers.delete(livePeers.keys().next().value);}return rows;
    }catch(error){last=error;}
   }
   throw last||Error('UNI transfer history unavailable');

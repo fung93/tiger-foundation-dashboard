@@ -13,8 +13,16 @@ const fast=await readUniChain(fresh.chain,{...fresh,currentOnly:true,savedPools:
 eq(fast.quoteComplete,true,'Complete current pool proof does not depend on fee history');ok(Math.abs(p.price-8)<1e-10,'Current price is observed');ok(Math.abs(p.tvlUsd-18000)<1e-8,'Saved TVL is replaced by current balances');
 eq(p.feeWindow.toTs,old.feeWindow.toTs,'Fee history keeps its source clock');eq(p.tradingWindow.toTs,old.tradingWindow.toTs,'Pool fee totals keep their original period');
 ok(fresh.requests.slice(start).every(r=>r.method!=='eth_getLogs'),'The fast path performs no log scans');
-ok(fresh.requests.filter(r=>r.method==='eth_getBlockByNumber').every(r=>Number(BigInt(r.params[0]))===fresh.requests.filter(q=>q.method==='eth_getBlockByNumber').map(q=>Number(BigInt(q.params[0])))[0]),'The fast path performs no historical block search');
-ok(fresh.requests.length<=7,'A healthy current-only guide read is at most seven RPC calls per network');
+const pinned='0x'+p.block.toString(16);
+eq(fresh.requests.map(r=>r.method),['eth_getBlockByNumber','eth_call','eth_call','eth_getBlockByNumber'],'One healthy pool needs four serial requests including the final hash check');
+eq(fresh.requests.map(r=>r.method==='eth_call'?r.params[1]:r.params[0]),['latest',pinned,pinned,pinned],'All discovery, state and final verification use the observed block');
+for(const [flag,reason] of [['wrongDecimals',/decimals/],['reorg',/block changed/]]){
+ const bad=uniFixture('base',{[flag]:true});
+ await assert.rejects(readUniChain(bad.chain,{...bad,currentOnly:true}),reason);n++;
+}
+const staleTip=uniFixture();
+await assert.rejects(readUniChain(staleTip.chain,{...staleTip,currentOnly:true,now:staleTip.now+181}),/behind/);n++;
+eq(staleTip.requests.length,1,'A stale latest header is rejected before reading any balance');
 ok(uniEstimate(p,uniDefaultInput(p,'balanced')).activeFeesPerDay>0,'Live liquidity still supports a dated, evidence-backed fee estimate');
 const optional=uniFixture('base',{currentGrowthFailure:true});const noGrowth=await readUniChain(optional.chain,{...optional,currentOnly:true,savedPools:[old]});eq(noGrowth.quoteComplete,true,'Unsupported fee-growth methods cannot block current refresh');
 const latest={...p,at:p.at+40,price:9,tvlUsd:19000},lateHistory={...history.pools[0],at:p.at+20,feeWindow:{...p.feeWindow,toTs:p.at+20,fromTs:p.at+20-86400},tradingWindow:{toTs:p.at+20,fromTs:p.at+20-86400},fees24hUsd:7,volume24hUsd:14000,apr:.1};

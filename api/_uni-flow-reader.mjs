@@ -5,7 +5,7 @@ import {TRANSFER,uniTransfers,receiptUniTrade} from '../uni-trade-core.mjs';
 import {verifyUniOrders} from './_uni-orders.mjs';
 const owners=CFG.wallets.map(w=>w.address.toLowerCase()),hex=n=>'0x'+n.toString(16),hash=v=>/^0x[0-9a-f]{64}$/i.test(v||'');
 const collect='0x40d0efd1a53d60ecbf40971b9daf7dc90178c3aadc7aab1765632738fa8b8f01',npms={base:'0x03a520b32c04bf3beef7beb72e919cf822ed34f1',bnb:'0x7b8a01b39d58278b5de7e48c8449c9f4f5170613'};
-export async function scanUniFlows(book,chain,rpc,tip,{maxWindows=32,recent=false,deadlineMs=Infinity,readBatch,provePool,readReturnPrice,quote,verifyInventory=true}={}){
+export async function scanUniFlows(book,chain,rpc,tip,{maxWindows=32,recent=false,deadlineMs=Infinity,readBatch,provePool,readReturnPrice,quote,verifyInventory=true,windowBlocks=50000}={}){
  const original=book.chains[chain.key];if(!original)throw Error('UNI history baseline unavailable');
  let state=original;
  if(recent){
@@ -35,7 +35,7 @@ export async function scanUniFlows(book,chain,rpc,tip,{maxWindows=32,recent=fals
  }
  const read=readBatch||createUniTransferBatch(chain,{timeoutMs:Math.min(maxWindows>32?200000:18000,deadlineMs-Date.now()),maxRequests:maxWindows>32?120000:4000}),blocks=new Map(),known=new Set((book.flows||[]).map(f=>f.id));book.flows ||= [];
  for(let done=0;state.transferCursor<tip.number&&done<maxWindows;){
-  const windows=Array.from({length:Math.min(chain.key==='bnb'&&!recent?1:20,maxWindows-done,Math.ceil((tip.number-state.transferCursor)/50000))},(_,i)=>({from:state.transferCursor+1+i*50000,to:Math.min(tip.number,state.transferCursor+(i+1)*50000)}));
+  const windows=Array.from({length:Math.min(chain.key==='bnb'&&!recent?1:20,maxWindows-done,Math.ceil((tip.number-state.transferCursor)/windowBlocks))},(_,i)=>({from:state.transferCursor+1+i*windowBlocks,to:Math.min(tip.number,state.transferCursor+(i+1)*windowBlocks)}));
   const filters=windows.flatMap(w=>[1,2].map(side=>{const topics=[TRANSFER,null,null];topics[side]=owners.map(o=>'0x'+pad(o));return {address:chain.uni.address,topics,fromBlock:hex(w.from),toBlock:hex(w.to)};})),results=await read(filters);
   if(!Array.isArray(results)||results.length!==filters.length)throw Error('Incomplete UNI transfer interval');
   for(let index=0;index<windows.length;index++){

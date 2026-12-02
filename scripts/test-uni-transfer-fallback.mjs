@@ -26,4 +26,44 @@ const capped=createUniTransferBatch({...chain,rpcs:['https://cap.publicnode.inva
 await assert.rejects(()=>capped([filter()]),/limit reached/);n++;
 let denied=0;const wrong=createUniTransferBatch({...chain,rpcs:['https://wrong.publicnode.invalid']},{fetcher:async(_u,options)=>{const q=JSON.parse(options.body);if(q.method!=='eth_chainId')denied++;return Response.json({id:q.id,result:'0x38'});}});
 await assert.rejects(()=>wrong([filter()]),/chain mismatch/);n++;eq(denied,0,'Wrong-chain peers never receive a log query');
+const fastChain={...UNI_CHAINS.bnb,rpcs:['https://slow.publicnode.invalid','https://fast-live.invalid']};
+let publicReads=0,archiveReads=0,fastReads=0,recoveredPublic=false,failedFast=false;
+const fetchFast=async(url,options)=>{
+ const q=JSON.parse(options.body);
+ if(url.includes('thirdweb')){archiveReads++;return q.method==='eth_chainId'?Response.json({id:q.id,result:'0x38'}):new Promise(()=>{});}
+ if(url.includes('publicnode')){publicReads++;if(!recoveredPublic)return new Response('',{status:429});}
+ else{fastReads++;if(failedFast)return new Response('',{status:503});}
+ return Response.json(q.method==='eth_chainId'?{id:q.id,result:'0x38'}:Array.isArray(q)?q.map(r=>({id:r.id,result:[]})):{id:q.id,result:[]});
+};
+const liveFilter={...filter(),address:fastChain.uni.address};
+const fastOptions={fetcher:fetchFast,timeoutMs:600,requestTimeoutMs:20,maxRequests:20,preferHealthy:true};
+eq(await createUniTransferBatch(fastChain,fastOptions)([liveFilter]),[[]],'A rate-limited first peer recovers through a live peer within the short history budget');
+eq(archiveReads,0,'A slow throttled archive cannot starve a healthy foreground peer');ok(fastReads>0&&publicReads>0,'The foreground test actually verifies both the failed and recovered sources');
+const firstPublicReads=publicReads;
+eq(await createUniTransferBatch(fastChain,fastOptions)([liveFilter]),[[]],'A later poll reuses the last working transfer peer');
+eq(publicReads,firstPublicReads,'Short subsequent polls avoid repeatedly waiting for the same failed first peer');
+failedFast=true;recoveredPublic=true;
+eq(await createUniTransferBatch(fastChain,fastOptions)([liveFilter]),[[]],'A failed remembered peer can recover through a previously failed source');
+ok(publicReads>firstPublicReads,'Peer preference does not permanently blacklist a recovered source');
+eq(archiveReads,0,'Live failover still avoids unnecessary archive reads');
+const cappedChain={...fastChain,rpcs:['https://capped.publicnode.invalid','https://usable.invalid']};
+let cappedReads=0;
+const rangeLimited=async(url,options)=>{
+ const q=JSON.parse(options.body);
+ if(q.method==='eth_chainId')return Response.json({id:q.id,result:'0x38'});
+ if(url.includes('capped')){
+  cappedReads++;
+  const error={code:-32005,message:'block range exceeded'};
+  return Response.json(Array.isArray(q)?q.map(r=>({id:r.id,error})):{id:q.id,error});
+ }
+ return Response.json(q.map(r=>({id:r.id,result:[]})));
+};
+eq(await createUniTransferBatch(cappedChain,{...fastOptions,fetcher:rangeLimited})([liveFilter]),[[]],'A range-limited peer yields immediately to a working provider');
+eq(cappedReads,1,'A foreground range rejection cannot consume the whole scan budget splitting one peer');
+const archiveOnly={...UNI_CHAINS.bnb,rpcs:[]};let archiveCalls=0;
+const queued=createUniTransferBatch(archiveOnly,{timeoutMs:100,requestTimeoutMs:20,maxRequests:20,preferHealthy:true,fetcher:async(_url,options)=>{archiveCalls++;const q=JSON.parse(options.body);return Response.json({id:q.id,result:'0x38'});}});
+let queueTimer;
+try{await assert.rejects(()=>Promise.race([queued([{...liveFilter}]),new Promise((_,reject)=>{queueTimer=setTimeout(()=>reject(Error('Archive wait escaped its deadline')),500);})]),/UNI transfer reading limit reached/);n++;}
+finally{clearTimeout(queueTimer);}
+eq(archiveCalls,1,'An archive send queued beyond the read deadline fails before issuing or waiting for another request');
 console.log(`UNI batch rejection recovery, exact range splitting and read-only limits: ${n} assertions passed.`);
