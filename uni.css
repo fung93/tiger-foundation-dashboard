@@ -4,12 +4,21 @@
   right:max(18px,env(safe-area-inset-right));
   bottom:calc(max(22px,env(safe-area-inset-bottom)) + 54px);
   width:clamp(72px,10vw,132px);
-  height:auto;
-  opacity:.18;
-  filter:saturate(.7);
+  aspect-ratio:1;
+  opacity:.7;
+  filter:drop-shadow(0 -1px 1px #000) drop-shadow(0 1px 0 #777);
   z-index:1;
   pointer-events:none;
   user-select:none;
+}
+/* The dark upper edge and lighter lower lip suggest a cut into the surface. */
+.uni-watermark::before{
+  content:"";
+  display:block;
+  height:100%;
+  background:linear-gradient(155deg,#242424 15%,#3c3c3c 85%);
+  -webkit-mask:url('/icons/uni-mark.svg') center / contain no-repeat;
+  mask:url('/icons/uni-mark.svg') center / contain no-repeat;
 }
 @media print{.uni-watermark{display:none}}
 .uni-content{padding-bottom:26px}
