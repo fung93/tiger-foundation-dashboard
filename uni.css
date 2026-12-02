@@ -1,3 +1,17 @@
+/* Keep the decorative token above the shared Agent launcher and out of hit testing. */
+.uni-watermark{
+  position:fixed;
+  right:max(18px,env(safe-area-inset-right));
+  bottom:calc(max(22px,env(safe-area-inset-bottom)) + 54px);
+  width:clamp(72px,10vw,132px);
+  height:auto;
+  opacity:.18;
+  filter:saturate(.7);
+  z-index:1;
+  pointer-events:none;
+  user-select:none;
+}
+@media print{.uni-watermark{display:none}}
 .uni-content{padding-bottom:26px}
 .uni-intro{margin:28px 0 30px;max-width:650px}
 .uni-intro h2{font:400 42px/1.1 var(--serif);margin:12px 0 10px;letter-spacing:-.02em}
