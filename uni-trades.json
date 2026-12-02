@@ -9,14 +9,14 @@
       "chainId": 8453,
       "uni": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
       "startBlock": 58688016,
-      "cursor": 64684920,
-      "cursorHash": "0xff1f993b9237e384f58ee550e6c7e52840e0c34af32b56f590430a1274739787",
-      "head": 64684920,
-      "ts": 1796127359,
-      "readAt": 1796127359,
+      "cursor": 65100109,
+      "cursorHash": "0xdbf34dc6d62dc1a47a0fe3f7924ae117a6c892f3b1cf0efc55d55b326f3445ae",
+      "head": 65100109,
+      "ts": 1796210397,
+      "readAt": 1796210397,
       "nonces": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": 4,
-        "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": 65
+        "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": 66
       },
       "transferStart": 58688016,
       "transferCursor": 59477833,
@@ -26,8 +26,8 @@
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": "0"
       },
       "recentStart": 59427834,
-      "recentCursor": 64684920,
-      "recentHash": "0xff1f993b9237e384f58ee550e6c7e52840e0c34af32b56f590430a1274739787",
+      "recentCursor": 65100109,
+      "recentHash": "0xdbf34dc6d62dc1a47a0fe3f7924ae117a6c892f3b1cf0efc55d55b326f3445ae",
       "recentOpeningUni": {
         "combined": "13614"
       }
@@ -38,8 +38,8 @@
       "startBlock": 94965697,
       "cursor": 136804542,
       "cursorHash": "0xc41d617f5e81dcd8f68833f75ee516df8bfcc4f43fe5f081d6d9c69ff4244d49",
-      "head": 136804542,
-      "ts": 1796127363,
+      "head": 136988965,
+      "ts": 1796210407,
       "readAt": 1796127363,
       "nonces": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": 7,
@@ -402,12 +402,6 @@
   ],
   "runs": [
     {
-      "at": 1795562205,
-      "complete": true,
-      "historyComplete": false,
-      "errors": {}
-    },
-    {
       "at": 1795585273,
       "complete": true,
       "historyComplete": false,
@@ -524,22 +518,30 @@
       "complete": true,
       "historyComplete": false,
       "errors": {}
+    },
+    {
+      "at": 1796210397,
+      "complete": false,
+      "historyComplete": false,
+      "errors": {
+        "bnb": "Pool source timed out"
+      }
     }
   ],
   "quotes": {
     "base": {
-      "priceUsd": 4.9519168335873704,
+      "priceUsd": 4.8496466800708316,
       "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
-      "block": 64684920,
-      "ts": 1796127359,
-      "tvl": 123697.09424150563
+      "block": 65100109,
+      "ts": 1796210397,
+      "tvl": 132529.85191359202
     },
     "bnb": {
-      "priceUsd": 4.954772778678469,
+      "priceUsd": 4.854568162528924,
       "pool": "0xbd045175d2a1451a015079f5f3f59ca5c05524ea",
-      "block": 136804542,
-      "ts": 1796127363,
-      "tvl": 96191.6827266861
+      "block": 136988965,
+      "ts": 1796210407,
+      "tvl": 95008.10454083093
     }
   },
   "walletReadings": [
@@ -549,17 +551,17 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1796127359,
-      "block": 64684920
+      "ts": 1796210397,
+      "block": 65100109
     },
     {
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
       "chain": "base",
-      "raw": "866441356811096825",
-      "uni": 0.8664413568110968,
-      "valueUsd": 4.290545540109152,
-      "ts": 1796127359,
-      "block": 64684920
+      "raw": "1640889969222297747",
+      "uni": 1.6408899692222978,
+      "valueUsd": 7.957736591600446,
+      "ts": 1796210397,
+      "block": 65100109
     },
     {
       "owner": "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1",
@@ -567,8 +569,8 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1796127363,
-      "block": 136804542
+      "ts": 1796210407,
+      "block": 136988965
     },
     {
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
@@ -576,12 +578,14 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1796127363,
-      "block": 136804542
+      "ts": 1796210407,
+      "block": 136988965
     }
   ],
-  "lastAttempt": 1796127359,
-  "errors": {},
+  "lastAttempt": 1796210397,
+  "errors": {
+    "bnb": "Pool source timed out"
+  },
   "flows": [
     {
       "id": "base:0xcd1bd20573b07cbafa7a0f9a73326977c516f8acb992b2001139bde6a034fa4f",
@@ -1610,10 +1614,26 @@
           "id": "6684331"
         }
       ]
+    },
+    {
+      "id": "base:0x1d5ba54d6606064f255e5c116e981be20aa0a97ce1f1cad150c758f13c0c329e",
+      "returnPriceUsd": 4.782703152032391,
+      "chain": "base",
+      "hash": "0x1d5ba54d6606064f255e5c116e981be20aa0a97ce1f1cad150c758f13c0c329e",
+      "block": 64937490,
+      "blockHash": "0xc6a506eb73c0ec8f302aa90ebf5d50345cb5082feae7837e8b926e912f842ba5",
+      "index": 7,
+      "ts": 1796177873,
+      "raw": "774448612411200922",
+      "uni": 0.7744486124112009,
+      "kind": "lp_return",
+      "collections": [
+        {
+          "id": "6684331"
+        }
+      ]
     }
   ],
-  "historyErrors": {
-    "bnb": "limit exceeded"
-  },
+  "historyErrors": {},
   "historyComplete": false
 }
