@@ -1,10 +1,11 @@
-/* Live Katana network totals. Personal holdings stay available to other readers. */
+/* Live Katana network totals and personal avKAT at the same pinned block. */
 const $=id=>document.getElementById(id),MYT='Asia/Kuala_Lumpur';
 const fmt=(n,dp=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:dp,maximumFractionDigits:dp}):'—';
 const big=n=>!Number.isFinite(n)?'—':n>=1e9?fmt(n/1e9)+'B':n>=1e6?fmt(n/1e6)+'M':fmt(n,0);
 const share=n=>Number.isFinite(n)?fmt(n*100,1)+'%':'—',when=ts=>new Date(ts*1000).toLocaleString('en-GB',{timeZone:MYT,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const KEY='tf_vkat_holdings_v1',POLL=60000,FRESH=150;let view=null,readAt=0,lastOk=false,busy=false,failure='';
-const usable=v=>v?.schemaVersion==='katana-holdings-v1'&&v.network;
+const usable=v=>v?.schemaVersion==='katana-holdings-v1'&&v.network&&v.holdings?.avkat
+ &&['amount','wallet_amount','collateral_amount'].every(k=>Number.isFinite(v.holdings.avkat[k])&&v.holdings.avkat[k]>=0);
 function metric(cells,i,value,sub,unit=''){const box=cells[i].querySelector('.overview-value');box.textContent=value;
  if(unit){const span=document.createElement('span');span.className='unit';span.textContent=' '+unit;box.append(span);}cells[i].querySelector('.metric-sub').textContent=sub;}
 function render(){
@@ -13,6 +14,8 @@ function render(){
   metric(c,1,big(n.avkat_supply),'Backed by '+big(n.avkat_kat)+' KAT · '+share(n.avkat_kat/n.locked)+' of network vKAT','avKAT');
   const change=n.avkat_rate_7d>0?(n.avkat_rate/n.avkat_rate_7d-1)*100:null;
   metric(c,2,fmt(n.avkat_rate,4),'KAT per avKAT'+(change===null?'':' · '+(change>=0?'+':'')+fmt(change)+'% in 7 days'));
+  const h=view.holdings.avkat;
+  metric($('personalAvkat').children,0,fmt(h.amount),'Wallet '+fmt(h.wallet_amount)+' · Lending collateral '+fmt(h.collateral_amount),'avKAT');
  }
  $('health').textContent=failure;$('health').classList.toggle('on',!!failure);stamp();
 }

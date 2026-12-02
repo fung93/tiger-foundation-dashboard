@@ -14,13 +14,13 @@
 <link rel="stylesheet" href="/lpcards.css?v=196">
 <link rel="stylesheet" href="/lpbook.css">
 <link rel="stylesheet" href="/kat.css">
-<link rel="stylesheet" href="/vkat.css?v=197">
+<link rel="stylesheet" href="/vkat.css?v=198">
 <link rel="stylesheet" href="/theme.css">
 <!--
-  vKAT: live Katana network totals and revenue by source.
+  vKAT: live Katana network totals, personal avKAT and revenue by source.
   The primary KAT destination; the separate KAT trades tab opens the swap-only book.
 -->
-<script src="/i18n-zh.js?v=197"></script>
+<script src="/i18n-zh.js?v=198"></script>
 <script src="/i18n.js?v=194"></script>
 <link rel="stylesheet" href="/i18n.css?v=194">
 </head>
@@ -60,6 +60,9 @@
     <div class="card overview-card"><div class="metric-label">avKAT minted</div><div class="overview-value">—</div><div class="metric-sub">&nbsp;</div></div>
     <div class="card overview-card"><div class="metric-label">avKAT / KAT</div><div class="overview-value">—</div><div class="metric-sub">&nbsp;</div></div>
   </div>
+  <div class="kat-overview avkat-overview" id="personalAvkat" aria-live="polite">
+    <div class="card overview-card"><div class="metric-label">Your avKAT</div><div class="overview-value">—</div><div class="metric-sub">Wallet + lending collateral</div></div>
+  </div>
   <noscript><div class="card">Turn on JavaScript to read Katana network data.</div></noscript>
   <section class="revenue-section" aria-labelledby="revenueTitle">
     <div class="revenue-heading"><h2 id="revenueTitle">Katana income sources</h2><span class="revenue-status" id="revenueStatus" role="status">Loading</span></div>
@@ -72,7 +75,7 @@
     <p class="revenue-health" id="revenueHealth" role="status"></p>
   </section>
 </main>
-<script type="module" src="/vkat.js?v=197"></script>
+<script type="module" src="/vkat.js?v=198"></script>
 <script type="module" src="/katana-revenue.js?v=197"></script>
 <script src="/agent-launcher.js" defer></script>
 </body>

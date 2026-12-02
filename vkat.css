@@ -7,6 +7,9 @@
 .kat-overview.net-overview{grid-template-columns:repeat(3,minmax(0,1fr))}
 .net-overview .overview-value{font-size:clamp(18px,2.4vw,30px)}
 .net-overview .unit{font-size:.6em;color:var(--dim);letter-spacing:0}
+.kat-overview.avkat-overview{grid-template-columns:minmax(0,1fr);margin-top:16px}
+.avkat-overview .overview-value{font-size:clamp(22px,3.6vw,36px)}
+.avkat-overview .unit{font-size:.6em;color:var(--dim);letter-spacing:0}
 @media(max-width:720px){.kat-overview.net-overview{grid-template-columns:repeat(2,minmax(0,1fr))}.net-overview .card:last-child{grid-column:1/-1}}
 @media(max-width:359px){.kat-overview.net-overview{grid-template-columns:minmax(0,1fr)}.net-overview .card:last-child{grid-column:auto}}
 .votes td{vertical-align:top}

@@ -2,6 +2,9 @@
 (function () {
   'use strict';
   window.TF_ZH = Object.freeze({
+    "Your avKAT":"我的 avKAT",
+    "Wallet + lending collateral":"钱包 + 借贷抵押品",
+    "Lending collateral":"借贷抵押品",
     "vKAT network and income":"vKAT 网络及收入",
     "Katana income sources":"Katana 收入来源",
     "Katana income by reporting period":"Katana 各统计周期收入",

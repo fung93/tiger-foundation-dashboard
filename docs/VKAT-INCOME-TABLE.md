@@ -36,3 +36,28 @@ translation runtime/styles stay **194**, LP cards **196**, UNI Hub script **195*
 No financial JSON, provider configuration, secret or wallet permission changes.
 
 Validation evidence: `/workspace/tiger-agent-validation/vkat-income-table/`.
+
+## Personal avKAT card — 2 December 2026
+
+The owner's next instruction explicitly requests a personal avKAT card and push.
+
+- [x] Add **Your avKAT** beneath the network row. Show the full token quantity
+  to two decimal places, with wallet and lending-collateral amounts beneath.
+  Reuse `holdings.avkat.amount` and its existing components from the live API.
+  This is the gross wallet/collateral holding; debt remains on Lending.
+- [x] Require verified, finite, nonnegative amounts. Unknown readings do not
+  become zero; a failed refresh keeps the prior reading and original time.
+- [x] Keep the network row, income table and page name; leave personal vKAT
+  hidden. Add no RPC calls, polling schedules or financial calculations.
+- [x] Existing personal holdings **160 assertions** and language **73** pass.
+- [x] `npm run check` passes all **100 suites**. **250 browser assertions**
+  pass across both languages/themes and 320/375/1366 px, including exact
+  totals/components, zero, invalid/missing data, retained source times,
+  recovery and unchanged polling. Portfolio copies and `git diff --check` pass.
+- [ ] Verify the production deployment from an accessible environment.
+
+Changed vKAT page/script/style, Chinese copy and app shell use **198**. Revenue
+assets stay **197**, translation runtime/styles **194**, LP cards **196** and
+UNI Hub script **195**. No financial JSON or configuration changes.
+
+Validation evidence: `/workspace/tiger-agent-validation/avkat-holding-card/`.

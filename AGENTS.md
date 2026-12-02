@@ -2364,3 +2364,14 @@ four revenue sources plus a recorded subtotal, with evidence in a disclosure.
 missing rows are not extrapolated. Preserve buyback records in the backend.
 App/changed vKAT/revenue assets and Chinese copy use **197**; other asset versions
 remain intact. Evidence and remaining source gaps: `docs/VKAT-INCOME-TABLE.md`.
+
+### 2 December 2026 — personal avKAT card (push authorized)
+
+The owner's next request adds **Your avKAT** on the existing `/vkat.html` page
+and authorizes **push**. Reuse the existing live `holdings.avkat.amount` (both
+wallets plus Morpho avKAT collateral), with the two components underneath.
+Keep the page named vKAT, the network row/income table and personal vKAT removal.
+Incomplete readings remain unavailable/retained with their original time.
+App/changed vKAT assets and Chinese copy use **198**; revenue stays **197**.
+No financial reader, ledger, schedule or configuration changes. Evidence:
+`docs/VKAT-INCOME-TABLE.md` and its personal-card section.
