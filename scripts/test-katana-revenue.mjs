@@ -21,6 +21,9 @@ check(REVENUE_ANNOUNCEMENT.purchasedKatToAvkatBps,10000,'100% applies to purchas
 check(REVENUE_ANNOUNCEMENT.feeFlowDate,'2026-11-17','The announced fee-flow date remains explicit');
 check(REVENUE_ANNOUNCEMENT.buybackLaunchDate,null,'A fee-flow date is not a buyback launch date');
 check(view.sources.map(s=>s.id),['swap','perps','vault_bridge','sequencer'],'The four article sources are separate');
+check(view.reporting.periods,[1,7,21,30],'Reporting exposes every requested income-table period');
+check(view.sources[0].periods[21].usd,null,'An unconnected 21-day source is unavailable, not zero');
+check(view.totals[21].knownUsd,null,'An empty 21-day network subtotal is unavailable, not zero');
 ledger.observations.perps=[row(1,10)];view=buildRevenueView(ledger,now);
 check(view.sources[1].periods[1].usd,10,'A complete recorded day shows its actual income');
 check(view.sources[1].periods[7].usd,null,'One day is never multiplied into a verified weekly figure');
@@ -33,6 +36,38 @@ ledger.observations.perps=[row(1,-3)];check(buildRevenueView(ledger,now).sources
 for(const s of REVENUE_SOURCES){ledger.observations[s.id]=Array.from({length:30},(_,i)=>row(30-i,1));ledger.sourceState[s.id]={status:'reported',completeRevenue:true};}
 view=buildRevenueView(ledger,now);check(view.totals[30].usd,120,'Thirty observed days across four sources reconcile to the full sum');
 check(view.sources[0].periods[7].usd,7,'Weekly means seven completed reporting days');
+const rolling=emptyRevenueLedger();
+for(const [i,s]of REVENUE_SOURCES.entries()){
+ rolling.observations[s.id]=Array.from({length:30},(_,j)=>row(30-j,(i+1)*(30-j)));
+ rolling.observations[s.id].push(row(0,999999));
+ rolling.sourceState[s.id]={status:'reported',completeRevenue:true};
+}
+rolling.grossFees.sequencer=Array.from({length:30},(_,j)=>row(30-j,3*(30-j)));
+const rollingBefore=JSON.stringify(rolling);let rollingView=buildRevenueView(rolling,now);
+check(rollingView.sources[0].periods[21].from,end-21*REVENUE_DAY,'21D starts exactly 21 completed UTC days before the reporting cutoff');
+check(rollingView.sources[0].periods[21].to,end,'21D ends at the same completed-day cutoff as the other columns');
+check(rollingView.sources.map(s=>s.periods[21].usd),[231,462,693,924],'21D sums each source’s 21 actual daily readings without extrapolation');
+check(rollingView.sources[0].periods[21].coveredDays,21,'The 21D boundary includes its first day and excludes earlier/current days');
+check(rollingView.sources[0].grossPeriods[21].usd,null,'Missing 21D gross-fee coverage stays separate from observed retained income');
+check(rollingView.sources[3].grossPeriods[21].usd,693,'21D gross context uses its own actual fee readings');
+check(rollingView.totals[21].usd,2310,'The complete 21D network total reconciles to all four source sums');
+check(rollingView.sources[0].periods[7].usd,28,'Adding 21D preserves the existing seven-day calculation');
+check(rollingView.sources[0].periods[30].usd,465,'Adding 21D preserves the existing thirty-day calculation');
+check(JSON.stringify(rolling),rollingBefore,'21D views never modify recorded revenue history or source evidence');
+rolling.observations.perps=rolling.observations.perps.filter(r=>r.day!==row(11,0).day);
+rollingView=buildRevenueView(rolling,now);
+check(rollingView.sources[1].periods[21].complete,false,'A missing middle day invalidates complete 21D source coverage');
+check(rollingView.sources[1].periods[21].usd,null,'A 20-day subtotal cannot be presented as full 21D income');
+check(rollingView.sources[1].periods[21].coveredDays,20,'21D reports the exact number of known daily readings');
+check(rollingView.sources[1].periods[21].knownUsd,440,'The known 21D source subtotal retains only the recorded twenty days');
+check(rollingView.totals[21].usd,null,'Missing source-day coverage blocks a complete 21D network total');
+check(rollingView.totals[21].knownUsd,2288,'The 21D network subtotal includes available amounts without filling the gap');
+check(rollingView.totals[21].completeSources,3,'The 21D total retains its exact complete-source coverage');
+rolling.observations.perps=JSON.parse(rollingBefore).observations.perps;
+rolling.sourceState.swap.completeRevenue=false;
+check(buildRevenueView(rolling,now).totals[21].complete,false,'Full 21-day history from only part of a product cannot establish complete network income');
+const zeroWindow=emptyRevenueLedger();zeroWindow.observations.perps=Array.from({length:21},(_,i)=>row(21-i,0));
+check(buildRevenueView(zeroWindow,now).sources[1].periods[21].usd,0,'Twenty-one completely read zero-income days remain a verified zero');
 ledger.sourceState.swap.completeRevenue=false;check(buildRevenueView(ledger,now).totals[30].complete,false,'A subset of a product cannot be called full network coverage');
 ledger.observations.swap=[row(1,.1)];ledger.observations.perps=[row(1,.2)];ledger.observations.vault_bridge=[];ledger.observations.sequencer=[];
 check(buildRevenueView(ledger,now).totals[1].knownUsd,.3,'Integer USD accounting prevents floating-point sum drift');
@@ -55,6 +90,22 @@ funded.buybackCoverage={...funded.allocationCoverage};funded.buybacks=[{id:'buy-
  evidenceUrl:'https://fixture.invalid/tx',transactionHash:'0x'+'a'.repeat(64),verified:true}];
 view=buildRevenueView(funded,now);check(view.buybacks[1].allocated.usd,5,'An allocated budget is not spending');check(view.buybacks[1].purchased.usd,2,'Actual recorded spending stays separate');
 check(view.buybacks[1].purchased.kat,500,'Only purchased KAT enters execution totals');
+check(view.buybacks[21].allocated.usd,5,'21D allocation remains a separately verified budget amount');
+check(view.buybacks[21].purchased.usd,2,'21D spending contains only recorded open-market purchases');
+const bounded=structuredClone(funded);
+bounded.allocations.push({id:'first-21d',ts:end-21*REVENUE_DAY,usdMicros:'3000000',evidenceUrl:'https://fixture.invalid/budget'},
+ {id:'before-21d',ts:end-21*REVENUE_DAY-1,usdMicros:'7000000',evidenceUrl:'https://fixture.invalid/budget'},
+ {id:'current-day',ts:end,usdMicros:'11000000',evidenceUrl:'https://fixture.invalid/budget'});
+const purchase=(id,ts,usd,kat)=>({...funded.buybacks[0],id,ts,usdMicros:usdMicros(usd),katRaw:String(BigInt(kat)*10n**18n)});
+bounded.buybacks.push(purchase('first-21d',end-21*REVENUE_DAY,3,300),purchase('before-21d',end-21*REVENUE_DAY-1,7,700),purchase('current-day',end,11,1100));
+let boundedView=buildRevenueView(bounded,now);
+check(boundedView.buybacks[21].allocated.usd,8,'21D includes allocation at the first boundary, excluding older and incomplete-day records');
+check(boundedView.buybacks[21].purchased.usd,5,'21D purchases use the same exact inclusive-start/exclusive-end boundaries');
+check(boundedView.buybacks[21].purchased.kat,800,'21D KAT quantities reconcile only to purchases within that exact window');
+bounded.buybackCoverage.from=end-20*REVENUE_DAY;
+boundedView=buildRevenueView(bounded,now);
+check(boundedView.buybacks[21].purchased.usd,null,'Insufficient execution coverage cannot establish a verified 21D spend');
+check(boundedView.buybacks[21].purchased.knownUsd,5,'Known purchases remain inspectable when 21D execution coverage is incomplete');
 await rejects(Promise.resolve().then(()=>validateRevenueLedger({...funded,buybacks:[{...funded.buybacks[0],verified:false}]})),'An unverified transfer is not a verified buyback');
 const response={name:'SushiSwap V3',chains:['Ethereum','Katana'],totalDataChart:[[end-REVENUE_DAY,999999]],totalDataChartBreakdown:[[end-REVENUE_DAY,{Ethereum:{V3:999},Katana:{V3:2.5}}]]};
 check(llamaRevenueDays(response,'swap',now)[0].usdMicros,'2500000','Only the explicit Katana branch is used');

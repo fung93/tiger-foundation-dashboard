@@ -2353,3 +2353,14 @@ readings remain unavailable. Keep full numeric precision until the shared card
 formats two decimal places. Existing APR, accounting and ledgers remain intact.
 LP cards and Chinese copy/app cache use **196**; unchanged translator/CSS stay
 **194**, and UNI Hub script stays **195**. Evidence: `docs/LP-DAILY-EARNINGS.md`.
+
+### 2 December 2026 — vKAT network income table (push authorized)
+
+The owner requests the page name **vKAT**, removal of personal holdings and a
+Katana income-source table with **1D / 7D / 21D / 30D**, then **push**. Keep the
+three live network cards and existing holdings APIs. The page now shows the
+four revenue sources plus a recorded subtotal, with evidence in a disclosure.
+21D uses completed UTC days through the existing deterministic aggregation;
+missing rows are not extrapolated. Preserve buyback records in the backend.
+App/changed vKAT/revenue assets and Chinese copy use **197**; other asset versions
+remain intact. Evidence and remaining source gaps: `docs/VKAT-INCOME-TABLE.md`.

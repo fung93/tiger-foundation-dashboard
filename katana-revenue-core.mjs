@@ -67,7 +67,7 @@ function expenditurePeriod(records,coverage,days,end,kat=false){
   kat:kat&&(complete||rows.length)?Number(rows.reduce((n,r)=>n+BigInt(r.katRaw),0n))/1e18:null};
 }
 export function buildRevenueView(file,now=Math.floor(Date.now()/1000)){
- validateRevenueLedger(file);const end=reportingEnd(now),periods=[1,7,30],
+ validateRevenueLedger(file);const end=reportingEnd(now),periods=[1,7,21,30],
   sources=REVENUE_SOURCES.map(s=>({...s,state:file.sourceState[s.id]||{status:'unconfigured'},
    scope:s.id==='swap'&&Array.isArray(file.swapCatalog?.pools)?file.swapCatalog.pools.length+' priced V3 pools · partial coverage':s.id==='perps'?'Normal trades only · funding excluded':null,
    periods:Object.fromEntries(periods.map(d=>[d,revenuePeriod(file.observations[s.id],d,end)])),

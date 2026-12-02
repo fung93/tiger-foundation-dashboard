@@ -2,6 +2,22 @@
 (function () {
   'use strict';
   window.TF_ZH = Object.freeze({
+    "vKAT network and income":"vKAT 网络及收入",
+    "Katana income sources":"Katana 收入来源",
+    "Katana income by reporting period":"Katana 各统计周期收入",
+    "Scroll to see all periods →":"横向滑动查看所有周期 →",
+    "USD totals over completed reporting days.":"按已结束统计日计算的美元收入合计。",
+    "Through":"截至",
+    "days recorded":"天已记录",
+    "No verified data":"暂无已核实数据",
+    "Partial coverage":"数据不完整",
+    "Recorded subtotal":"已记录小计",
+    "Data sources":"数据来源",
+    "Last reporting day":"最近统计日",
+    "Partial figures cover recorded days only.":"不完整数据只包含已记录的统计日。",
+    "Turn on JavaScript to read Katana network data.":"请启用 JavaScript 以读取 Katana 网络数据。",
+    "Could not read Katana network data yet.":"暂时无法读取 Katana 网络数据。",
+    "Revenue sources could not be read yet. Network totals continue to refresh independently.":"暂时无法读取收入来源，网络总量仍会独立刷新。",
     "Avg. earnings / day":"平均每日收益",
     "Claimed and unclaimed earnings at current prices, averaged since opening. Includes time out of range.":"已领取和待领取的收益按当前价格计值，除以开仓至今的天数，包含区间外时间。",
     "Complete earnings history is not available for this position.":"此仓位的完整收益历史暂不可用。",
