@@ -1,3 +1,9 @@
+.themed-page > header,
+.themed-page > .menu-wrap,
+.themed-page > main{
+  position:relative;
+  z-index:1;
+}
 .uni-watermark{
   position:fixed;
   right:max(18px,env(safe-area-inset-right));
@@ -6,7 +12,7 @@
   aspect-ratio:1;
   opacity:.7;
   filter:drop-shadow(0 -1px 1px #000) drop-shadow(0 1px 0 #777);
-  z-index:1;
+  z-index:0;
   pointer-events:none;
   user-select:none;
 }
