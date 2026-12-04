@@ -9,11 +9,11 @@
       "chainId": 8453,
       "uni": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
       "startBlock": 58688016,
-      "cursor": 65898927,
-      "cursorHash": "0x752ab216f77275d71e87d8c647d67ae133a1e3fb14a9ab2575cd7bf7fddb5503",
-      "head": 65898927,
-      "ts": 1796370161,
-      "readAt": 1796370161,
+      "cursor": 65908273,
+      "cursorHash": "0x8434e68e899428bd387fae37f62f6282c2b9e112f108773a525df9d958700cf6",
+      "head": 65908273,
+      "ts": 1796372030,
+      "readAt": 1796372030,
       "nonces": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": 4,
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": 77
@@ -26,8 +26,8 @@
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": "0"
       },
       "recentStart": 59427834,
-      "recentCursor": 65898927,
-      "recentHash": "0x752ab216f77275d71e87d8c647d67ae133a1e3fb14a9ab2575cd7bf7fddb5503",
+      "recentCursor": 65908273,
+      "recentHash": "0x8434e68e899428bd387fae37f62f6282c2b9e112f108773a525df9d958700cf6",
       "recentOpeningUni": {
         "combined": "13614"
       }
@@ -36,11 +36,11 @@
       "chainId": 56,
       "uni": "0xbf5140a22578168fd562dccf235e5d43a02ce9b1",
       "startBlock": 94965697,
-      "cursor": 137341014,
-      "cursorHash": "0x79b487b5a15d0545bc5cb9bec340054393a67a1b014860a1497c802f3500d9a9",
-      "head": 137341014,
-      "ts": 1796370163,
-      "readAt": 1796370163,
+      "cursor": 137345165,
+      "cursorHash": "0x9d12f44ced0bfcdd54eb78569537fcfb60ecce31f7b7b973599557bb18200af2",
+      "head": 137345165,
+      "ts": 1796372032,
+      "readAt": 1796372032,
       "nonces": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": 7,
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": 7
@@ -466,12 +466,6 @@
   ],
   "runs": [
     {
-      "at": 1795684170,
-      "complete": true,
-      "historyComplete": false,
-      "errors": {}
-    },
-    {
       "at": 1795720665,
       "complete": true,
       "historyComplete": false,
@@ -594,22 +588,30 @@
       "errors": {
         "bnb": "UNI transfer reading limit reached"
       }
+    },
+    {
+      "at": 1796372030,
+      "complete": false,
+      "historyComplete": false,
+      "errors": {
+        "bnb": "UNI transfer reading limit reached"
+      }
     }
   ],
   "quotes": {
     "base": {
-      "priceUsd": 4.3155940791500225,
+      "priceUsd": 4.25499779008178,
       "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
-      "block": 65898927,
-      "ts": 1796370161,
-      "tvl": 117122.34543600543
+      "block": 65908273,
+      "ts": 1796372030,
+      "tvl": 115848.78468173556
     },
     "bnb": {
-      "priceUsd": 4.320617789832355,
+      "priceUsd": 4.2571985499758265,
       "pool": "0xbd045175d2a1451a015079f5f3f59ca5c05524ea",
-      "block": 137341014,
-      "ts": 1796370163,
-      "tvl": 85914.26561963867
+      "block": 137345165,
+      "ts": 1796372032,
+      "tvl": 84789.75719581677
     }
   },
   "walletReadings": [
@@ -619,17 +621,17 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1796370161,
-      "block": 65898927
+      "ts": 1796372030,
+      "block": 65908273
     },
     {
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
       "chain": "base",
       "raw": "25795",
       "uni": 2.5795e-14,
-      "valueUsd": 1.1132074927167482e-13,
-      "ts": 1796370161,
-      "block": 65898927
+      "valueUsd": 1.097576679951595e-13,
+      "ts": 1796372030,
+      "block": 65908273
     },
     {
       "owner": "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1",
@@ -637,8 +639,8 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1796370163,
-      "block": 137341014
+      "ts": 1796372032,
+      "block": 137345165
     },
     {
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
@@ -646,11 +648,11 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1796370163,
-      "block": 137341014
+      "ts": 1796372032,
+      "block": 137345165
     }
   ],
-  "lastAttempt": 1796370160,
+  "lastAttempt": 1796372030,
   "errors": {
     "bnb": "UNI transfer reading limit reached"
   },
