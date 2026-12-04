@@ -56,22 +56,30 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
 }
 
 export async function waitForShell(expected,{origin=WEBSITE,fetcher=fetch,attempts=18,delayMs=10000,
-  pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+  pause=ms=>new Promise(r=>setTimeout(r,ms)),onAttempt=()=>{}}={}){
   for(let attempt=0;attempt<attempts;attempt++){
     try{
       const response=await fetcher(origin+'/sw.js?t='+Date.now(),{signal:AbortSignal.timeout(8000),cache:'no-store',redirect:'manual'});
-      if(response.ok&&(await response.text()).match(/CACHE_VERSION\s*=\s*['"]([^'"]+)/)?.[1]===expected)return true;
-    }catch{/* The next bounded attempt can observe a finished deployment. */}
+      const text=await response.text(),found=text.match(/CACHE_VERSION\s*=\s*['"](tiger-v\d+)['"]/)?.[1],ok=response.ok&&found===expected;
+      onAttempt({path:'/sw.js',status:response.status,ok,...(found?{observedVersion:found}:{}),...(!ok?{reason:response.ok?'release_not_active':failureCategory(text)}:{})},attempt);
+      if(ok)return true;
+    }catch(error){onAttempt({path:'/sw.js',status:0,ok:false,reason:failureCategory(String(error))},attempt);}
     if(attempt+1<attempts)await pause(delayMs);
   }
   return false;
 }
 
+export function reportProbe(result,{log=console.log,actions=process.env.GITHUB_ACTIONS==='true',level}={}){
+  const text=JSON.stringify(result);log(text);
+  if(actions)log('::'+(level||(result.ok?'notice':'error'))+' title=Cloudflare refresh::'+text.replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A'));
+}
+
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
   const source=await readFile(new URL('../sw.js',import.meta.url),'utf8'),version=source.match(/CACHE_VERSION\s*=\s*['"]([^'"]+)/)?.[1];
-  if(!version||!await waitForShell(version))throw Error('The expected Cloudflare website release was not observed.');
-  console.log('Verified deployed shell '+version);
-  let failed=false;
-  for(const [path]of CHECKS){const result=await probe(path);console.log(JSON.stringify(result));failed||=!result.ok;}
+  let lastShell;
+  const ready=!!version&&await waitForShell(version,{onAttempt:(result,attempt)=>{lastShell=result;if(attempt===0)reportProbe(result,{level:'notice'});}});
+  reportProbe(lastShell||{path:'/sw.js',status:0,ok:false,reason:'missing_source_version'});
+  let failed=!ready;
+  for(const [path]of CHECKS){const result=await probe(path);reportProbe(result);failed||=!result.ok;}
   if(failed)process.exitCode=1;
 }

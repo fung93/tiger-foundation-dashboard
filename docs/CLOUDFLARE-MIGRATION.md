@@ -170,7 +170,7 @@ calculation changed. The service-worker shell advances to version 206.
 - [x] Verify missing-asset failures and immediate recovery.
 - [x] Compile the native Worker bundle.
 - [x] Finish the native/browser and complete project checks.
-- [ ] Push the repair and observe the Cloudflare build.
+- [x] Push the repair and observe the Cloudflare build.
 - [ ] Run the deployed API probe and resolve or record real runtime failures.
 
 The new `Verify Cloudflare live refresh` GitHub workflow waits for the source
@@ -180,9 +180,16 @@ It has read-only repository permissions, no schedule and no private agent
 requests. This workspace's proxy still prevents direct `workers.dev` reads.
 
 Local evidence for the repair includes 103 passing project test suites,
-60 website/asset assertions, 13 live-probe metadata assertions and 196 browser
+60 website/asset assertions, 16 live-probe metadata assertions and 196 browser
 assertions across the 11 routes in both themes at mobile/desktop widths. Native
 `workerd` returned all four lending markets from ABI-shaped RPC fixtures and
 ran the real scoped LP/UNI strategy handlers while public self-fetches were
 explicitly forbidden. The Wrangler dry-run passed. These fixture results do
 not establish live provider availability or Free-plan CPU compliance.
+
+Repair commit `d11ccb3` successfully built in the real Cloudflare account as
+website version `f9d6b8ec-a150-49e2-81ae-8ffc3de539a5`. The first live probe did
+not pass. Its result was not recoverable through this workspace's blocked log
+download transport. The probe now publishes sanitized results as GitHub check
+annotations and continues checking API responses even when the shell gate
+fails. Live-refresh success remains unverified until those readings pass.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {probe,waitForShell,failureCategory} from './verify-cloudflare.mjs';
+import {probe,waitForShell,failureCategory,reportProbe} from './verify-cloudflare.mjs';
 let n=0;const eq=(a,b,note)=>{assert.deepEqual(a,b,note);n++;};
 const response=value=>async()=>Response.json(value);
 eq((await probe('/api/morpho',{fetcher:response({full:true,markets:[{},{},{},{}],ts:123})})).ok,true,'A complete financial reading passes');
@@ -18,4 +18,9 @@ let reads=0,pauses=0;
 eq(await waitForShell('tiger-v206',{attempts:3,pause:async()=>{pauses++;},fetcher:async()=>new Response("var CACHE_VERSION = 'tiger-v"+(++reads===1?'205':'206')+"';")}),true,'A deploy finishing after the first poll is verified');
 eq(reads,2,'Deployment polling stops as soon as the expected release is present');eq(pauses,1,'Only unfinished deployments pause');
 eq(await waitForShell('tiger-v206',{attempts:2,pause:async()=>{},fetcher:async()=>new Response('old')}),false,'An old deployment cannot be called verified');
+const notices=[];reportProbe({path:'/api/morpho',status:500,ok:false,reason:'cpu_limit'},{log:line=>notices.push(line),actions:true});
+eq(notices.length,2,'Each production result has an accessible Actions annotation as well as a log');
+eq(notices[1].includes('::error title=Cloudflare refresh::'),true,'Failed probes remain visible when log downloads are unavailable');
+let shellFailure;await waitForShell('tiger-v206',{attempts:1,onAttempt:value=>{shellFailure=value;},fetcher:async()=>new Response('access denied',{status:403})});
+eq(shellFailure.status,403,'A blocked production probe records its actual HTTP status');
 console.log('Cloudflare live-probe coverage, deployment gates and private metadata: '+n+' assertions passed.');
