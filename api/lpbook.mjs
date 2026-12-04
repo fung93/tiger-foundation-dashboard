@@ -42,9 +42,15 @@ async function readBook(origin, {uniOnly=false,snapshotFetch}={}) {
   /* Resume a warm function's validated ledger instead of replaying the same six-hour
      backlog on every page poll. A new committed snapshot replaces the checkpoint whole;
      advanceBook itself rolls back a failed chain while retaining successful chains. */
+  const windows=checkpoint.windowBlocks||{base:50000,robinhood:100000};
   const { book: now, errors, behind, merkl = rawMerkl } = await withReadAllowance(uniOnly?28:22,()=>advanceBook(checkpoint.book,
-    { merkl: rawMerkl, maxWindows: snapshotFetch&&!uniOnly?2:4, ranges: 'new', ...(uniOnly?{onlyChains:['base']}:{}),
-      ...(snapshotFetch?{windowBlocks:{base:1000,robinhood:1000}}:{}) }));
+    { merkl: rawMerkl, maxWindows: snapshotFetch&&!uniOnly?1:4, ranges: 'new', ...(uniOnly?{onlyChains:['base']}:{}),
+      ...(snapshotFetch?{windowBlocks:windows}:{}) }));
+  if(snapshotFetch){
+    checkpoint.windowBlocks={...windows};
+    for(const chain of ['base','robinhood'])if(errors[chain]&&/reading budget|query limit|block range|log.*limit/i.test(errors[chain]))
+      checkpoint.windowBlocks[chain]=Math.max(1,Math.floor(windows[chain]/4));
+  }
   checkpoint.book = now;
   const reads=uniOnly?{...now,positions:Object.fromEntries(Object.entries(now.positions).filter(([,p])=>p.chain==='base')),tokens:Object.fromEntries(Object.entries(now.tokens).filter(([,t])=>t.chain==='base'))}:now;
   const [live, prices] = await Promise.all([bookLiveRows(reads), livePrices(reads, merkl?.token_price)]);

@@ -28,7 +28,7 @@ export function strategyRpcFixture(scenario='reuse',options={}){
    if(selector==='0x6352211e')return data(p.owner);
    if(selector==='0x99fbab88'){
     const ops=f.book.events.filter(e=>e.block<=at).flatMap(e=>e.lp.filter(op=>op.id===id)),L=ops.reduce((q,op)=>q+(op.kind==='add'?BigInt(op.liquidity):op.kind==='remove'?-BigInt(op.liquidity):0n),0n),owed=f.book.owed['base:'+id]||{a0:'0',a1:'0'};
-    return data(0,0,p.token0,p.token1,3000,0,1,L,0,0,owed.a0,owed.a1);
+    return data(0,0,options.badPosition&&id==='900002'?ZERO:p.token0,p.token1,3000,0,1,L,0,0,owed.a0,owed.a1);
    }
   }
   if(to===POOL){if(selector==='0x0dfe1681')return data(USDC);if(selector==='0xd21220a7')return data(UNI);if(selector==='0x3850c7bd')return data(BigInt(Math.floor(Math.sqrt(1e11)*2**96)),0,0,0,0,0,1);}

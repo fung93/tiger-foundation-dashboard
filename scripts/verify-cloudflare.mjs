@@ -57,7 +57,9 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
     const sourceFailures=Array.isArray(failures)?Object.fromEntries(failures.map((error,i)=>['reading_'+i,failureCategory(String(error))])):
       failures&&typeof failures==='object'?Object.fromEntries(Object.entries(failures)
         .filter(([key])=>/^[a-z0-9 ():_-]{1,60}$/i.test(key)).map(([key,error])=>[key,failureCategory(String(error))])):{};
-    const progress=value?.health?.behind||Object.fromEntries(Object.entries(value?.coverage||{}).filter(([key])=>!value.scope||value.scope.includes(key)).map(([key,c])=>[key,c?.remainingBlocks]));
+    const progress=value?.health?.behind||(value?.schemaVersion==='uni-strategy-view-v1'
+      ?Object.fromEntries(Object.entries(value.book?.chains||{}).map(([key,state])=>[key,state.head-state.cursor]))
+      :Object.fromEntries(Object.entries(value?.coverage||{}).filter(([key])=>!value.scope||value.scope.includes(key)).map(([key,c])=>[key,c?.remainingBlocks])));
     const remainingBlocks=Object.fromEntries(Object.entries(progress||{}).filter(([key,count])=>
       /^[a-z]{1,15}$/.test(key)&&Number.isSafeInteger(count)&&count>0));
     const backlog=Object.keys(remainingBlocks).length>0&&!Object.keys(sourceFailures).length;
@@ -82,7 +84,7 @@ export async function probeWithRecovery(path,{attempts=8,pause=ms=>new Promise(r
   return result;
 }
 
-export async function waitForShell(expected,{origin=WEBSITE,fetcher=fetch,attempts=18,delayMs=10000,
+export async function waitForShell(expected,{origin=WEBSITE,fetcher=fetch,attempts=36,delayMs=10000,
   pause=ms=>new Promise(r=>setTimeout(r,ms)),onAttempt=()=>{}}={}){
   for(let attempt=0;attempt<attempts;attempt++){
     try{

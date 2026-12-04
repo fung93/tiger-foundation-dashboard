@@ -367,7 +367,7 @@ public provider URLs and integer RPC error codes.
 - [x] Reserve current valuation capacity after failed historical reads.
 - [x] Fault-test the real RPC transport across both reading phases.
 - [x] Finish v210 project/native/build checks.
-- [ ] Publish and verify every provider/network result from the real deployment.
+- [x] Publish and verify every provider/network result from the real deployment.
 - [ ] Resolve or document historical source/coverage blockers without changing accounting.
 
 V210 passed `npm run check` across all 107 suites, including 29 request/phase
@@ -378,3 +378,64 @@ fee histories (31 HTTP requests each), all four lending markets and the private
 relay fixture successfully. The real scoped LP/strategy handlers still expose
 partial coverage when fixture heads do not reach their saved checkpoints.
 Build and Wrangler dry-run passed. Production validation is still pending.
+
+### V210 verified production and v211 history completion
+
+Commit `4e4de5d` built as website version
+`019606f8-06c5-412e-a331-8a3009b6b56b`. The initial push probe reached v209
+while the separate website build was still pending. After that build succeeded,
+manual run `47336535733` confirmed **v210**. It verified live Base UNI trades,
+Base holdings, Lending, vault, widget, Fables, all six Strategy pairs with zero
+partial fee rows, vKAT and KAT trades. All of these remained on keyless sources.
+
+Remaining failures were historical: UNI cash history had an access failure;
+the small LP windows left 87,171 Base blocks unread after bounded retries;
+the full book's two Robinhood windows consumed the historical allowance before
+Base; and BNB recent trades still had a 576,393-block backlog.
+
+V211 uses one full-book window per chain, with the existing maximum public
+spans (50,000 Base / 100,000 Robinhood). RPC subdivision is limited to six
+queries per peer inside the Worker before trying another source. Verified
+warm checkpoints shrink their next window after an explicit range/query-budget
+failure. Node/archive limits and whole-chain rollback remain unchanged.
+UNI cash history uses 5,000-block foreground intervals and retains its 50,000
+archive intervals. Providers which deny JSON batches with HTTP 403 get a
+bounded single-request check using the same fixed, chain-verified filters.
+An actual denied single request still fails; no empty history is invented.
+
+The BNB collector had a separate timeout/progress trap: it requested a large
+group of recent windows before saving any prefix, while its transfer reader
+still had the short 18-second foreground limit. BNB now verifies and saves one
+window before requesting the next, and background jobs receive their existing
+longer transfer allowance within the chain deadline. This changes neither
+receipt verification nor execution prices, and adds no schedule or paid service.
+
+- [x] Verify the deployed v210 shell and all current-reading endpoints.
+- [x] Identify historical starvation, broad cash queries and BNB prefix loss.
+- [x] Fault-test streaming BNB prefixes and unchanged small-window accounting.
+- [x] Complete v211 project/native/build validation (107 suites).
+- [ ] Publish and validate v211 history against the real Cloudflare account.
+
+Focused v211 evidence: 29 request/phase assertions, 84 trade-feed assertions,
+82 transfer-fallback assertions, 77 cash-history reader assertions, 144 API
+refresh assertions, 18 UNI scope assertions and 24 probe assertions passed.
+The probe now identifies valid cash-history backlogs and allows a longer
+website-build gate so it cannot mistake a still-pending build for the new code.
+
+The saved UNI strategy already contained 25 LP NFTs. Its final liquidity and
+receivable proof previously made one HTTP request for each unburned NFT, even
+when an old LP had no remaining liquidity. The reader now combines these with
+the pinned token-balance/decimal reads in bounded Multicalls. It still verifies
+every NFT's token identity, liquidity and owed amounts, and rolls back a
+provisional interval if any proof fails. Closed positions, execution prices and
+cash calculations are unchanged. Warm fixture reads use one contract request
+for both one and two historical NFTs; identity-failure/rollback checks pass.
+The existing dashboard writer also rebases before pushing so concurrent UNI
+snapshot commits cannot discard or reject its completed refresh silently.
+
+V211 passed all 107 project suites and the native Worker/concurrency checks;
+the final Wrangler dry-run passed. A separate read-only browser verification
+job opens Portfolio and UNI Hub from a clean profile to test actual public-page
+rendering and cross-origin RPC access. Private agent requests are intercepted
+locally, and no conversations, cookies, screenshots or financial values are
+recorded. Playwright is temporary CI tooling only, with no production dependency.

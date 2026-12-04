@@ -10,7 +10,8 @@ import {STRATEGY_ASSETS,strategyTokens,validateUniStrategy} from '../uni-strateg
 const ZERO='0x'+'0'.repeat(40),hex=n=>'0x'+n.toString(16),hash=v=>/^0x[0-9a-f]{64}$/i.test(v||''),
  INC='0x3067048beee31b25b2f1681f88dac838c8bba36af25bfb2b7cf7473a5847e35f',DEC='0x26f6a048ee9138f2c0ce266f322cb99228e8d619ae2bff30c67f8dcf9d2377b4',COL='0x40d0efd1a53d60ecbf40971b9daf7dc90178c3aadc7aab1765632738fa8b8f01';
 const word=(s,i=0)=>{if(!/^0x[0-9a-f]*$/i.test(s||'')||s.length<66+i*64)throw Error('Incomplete strategy contract reading');return BigInt('0x'+s.slice(2+i*64,66+i*64));},addr=(s,i)=>'0x'+word(s,i).toString(16).padStart(64,'0').slice(-40);
-export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatchFactory,maxWindows=4,job=false,now=Date.now}={}){
+export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatchFactory,maxWindows=4,job=false,windowBlocks=job?50000:5000,now=Date.now}={}){
+ if(!Number.isSafeInteger(windowBlocks)||windowBlocks<1||windowBlocks>50000)throw Error('Choose a bounded strategy history window');
  validateUniStrategy(input);const book=structuredClone(input),errors={},until=Date.now()+(job?240000:22000),owners=book.wallets;
  if(JSON.stringify(owners)!==JSON.stringify(CFG.wallets.map(w=>w.address.toLowerCase())))throw Error('Strategy wallets differ from the configured owners');
  const owned=address=>owners.includes(address?.toLowerCase());
@@ -81,7 +82,7 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
    };
    const readBatch=readBatchFactory?readBatchFactory(chain):createUniTransferBatch(chain,{timeoutMs:Math.max(1,until-Date.now()),maxRequests:job?30000:1500,tokenAddresses:tokens.map(t=>t.address),preferHealthy:!job,...(!job?{requestTimeoutMs:1500}:{})});
    for(let w=0;state.cursor<head&&w<maxWindows&&Date.now()<until;w++){
-    const from=state.cursor+1,to=Math.min(head,from+49999),filters=tokens.flatMap(t=>[1,2].map(side=>{const topics=[TRANSFER,null,null];topics[side]=owners.map(o=>'0x'+pad(o));return {address:t.address,topics,fromBlock:hex(from),toBlock:hex(to)};}));
+    const from=state.cursor+1,to=Math.min(head,from+windowBlocks-1),filters=tokens.flatMap(t=>[1,2].map(side=>{const topics=[TRANSFER,null,null];topics[side]=owners.map(o=>'0x'+pad(o));return {address:t.address,topics,fromBlock:hex(from),toBlock:hex(to)};}));
     const rows=await readBatch(filters);if(!Array.isArray(rows)||rows.length!==filters.length||rows.some(r=>!Array.isArray(r)||r.length>=10000))throw Error('Incomplete strategy token interval.');
     const checkLog=l=>{if(!l||l.removed||!hash(l.transactionHash)||!hash(l.blockHash)||!Number.isSafeInteger(Number(BigInt(l.logIndex)))||Number(BigInt(l.blockNumber))<from||Number(BigInt(l.blockNumber))>to)throw Error('Invalid strategy source log.');};
     const logs=rows.flat();for(const l of logs){checkLog(l);if(!tokens.some(t=>t.address===l.address?.toLowerCase())||l.topics?.[0]!==TRANSFER||l.topics.length!==3)throw Error('Invalid strategy token log.');}
@@ -109,17 +110,23 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
     // the independent trade/LP ledgers already establish historical activity.
     if(trades.some(t=>t.block>head||!book.events.some(e=>e.chain===chain.key&&e.hash===t.hash)))throw Error('A known UNI trade is missing from strategy receipt history.');
     for(const p of known)if(!book.events.some(e=>e.chain===chain.key&&e.lp.some(op=>op.id===String(p.id)&&op.kind==='add')))throw Error('A known UNI LP is missing from strategy receipt history.');
-    const calls=owners.flatMap(owner=>tokens.map(t=>({to:t.address,data:'0x70a08231'+pad(owner)}))).concat(tokens.map(t=>({to:t.address,data:'0x313ce567'}))),results=decodeAgg3(await rpc('eth_call',[{to:UNI_MULTICALL,data:encodeAgg3(calls)},hex(head)]),calls.length);
+    const livePositions=Object.values(book.positions).filter(p=>p.chain===chain.key&&!book.events.filter(e=>e.chain===chain.key)
+      .some(e=>e.lp.some(op=>op.id===p.id&&op.kind==='transfer'&&op.to===ZERO)));
+    const tokenCalls=owners.flatMap(owner=>tokens.map(t=>({to:t.address,data:'0x70a08231'+pad(owner)}))).concat(tokens.map(t=>({to:t.address,data:'0x313ce567'}))),
+      calls=tokenCalls.concat(livePositions.map(p=>({to:c.npm,data:'0x99fbab88'+pad(BigInt(p.id).toString(16))}))),results=[];
+    // Old unburned NFTs still need their liquidity/receivable proof. Read them
+    // with balances at the same block instead of one HTTP request per old LP.
+    for(let offset=0;offset<calls.length;offset+=64){const part=calls.slice(offset,offset+64);
+      results.push(...decodeAgg3(await rpc('eth_call',[{to:UNI_MULTICALL,data:encodeAgg3(part)},hex(head)]),part.length));}
     if(results.some(r=>!r.ok))throw Error('Current strategy balances are unavailable.');
     tokens.forEach((t,i)=>{if(Number(word(results[owners.length*tokens.length+i].data))!==t.decimals)throw Error('Strategy token decimals changed.');});
     const balances=Object.fromEntries(owners.map((owner,i)=>[owner,Object.fromEntries(tokens.map((t,j)=>[t.address,word(results[i*tokens.length+j].data).toString()]))])),opening=structuredClone(balances);
     for(const e of book.events.filter(e=>e.chain===chain.key))for(const m of e.moves){if(owned(m.from))opening[m.from][m.token]=(BigInt(opening[m.from][m.token])+BigInt(m.raw)).toString();if(owned(m.to))opening[m.to][m.token]=(BigInt(opening[m.to][m.token])-BigInt(m.raw)).toString();}
     if(Object.values(opening).some(tokens=>Object.values(tokens).some(q=>BigInt(q)<0n)))throw Error('Strategy token interval does not reconcile.');
     if(state.opening&&JSON.stringify(state.opening)!==JSON.stringify(opening))throw Error('Strategy opening balances changed.');
-    const owed={};for(const p of Object.values(book.positions).filter(p=>p.chain===chain.key)){
-     const actions=book.events.filter(e=>e.chain===chain.key).flatMap(e=>e.lp.filter(op=>op.id===p.id)),burned=actions.some(op=>op.kind==='transfer'&&op.to===ZERO);
-     if(burned)continue;
-     const data=await rpc('eth_call',[{to:c.npm,data:'0x99fbab88'+pad(BigInt(p.id).toString(16))},hex(head)]);
+    const owed={};for(const [index,p]of livePositions.entries()){
+     const actions=book.events.filter(e=>e.chain===chain.key).flatMap(e=>e.lp.filter(op=>op.id===p.id));
+     const data=results[tokenCalls.length+index].data;
      if(addr(data,2)!==p.token0||addr(data,3)!==p.token1)throw Error('Strategy LP token identity changed.');
      const liquidity=actions.reduce((q,op)=>q+(op.kind==='add'?BigInt(op.liquidity):op.kind==='remove'?-BigInt(op.liquidity):0n),0n);
      if(word(data,7)!==liquidity)throw Error('Strategy LP liquidity does not reconcile.');

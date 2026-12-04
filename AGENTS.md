@@ -2466,3 +2466,14 @@ calls; Strategy allows 46 plus its one source asset/cache operations within
 the platform's 50-subrequest ceiling. The shell is **210**. Preserve whole-chain
 rollback and source clocks. The probe batches sanitized annotations so GitHub's
 per-step notice cap cannot hide later network results.
+
+V210 production verified current readings and Base UNI trades, plus all six
+Strategy fee pairs. Historical coverage still failed. V211 gives full-book
+chains one existing broad window each (Base 50,000 / Robinhood 100,000), caps
+Worker log subdivision at six calls per peer, and shrinks the next warm window
+after range/budget failure. UNI cash foreground intervals are 5,000; archives
+stay 50,000. A batch-only HTTP 403 can recover via verified singles, but denied
+single results must still fail. BNB recent backfills stream one window at a
+time and jobs use their longer allowance instead of the foreground 18 seconds.
+Keep every receipt/hash, cost basis and whole-chain rollback rule. Shell **211**;
+Hub/history modules remain **209**. No agent schedule or financial ledger edits.

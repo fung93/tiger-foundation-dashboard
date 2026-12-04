@@ -5,12 +5,12 @@ import {TRANSFER} from '../uni-trade-core.mjs';
 import {createUniTransferBatch} from '../api/_uni-transfers.mjs';
 let n=0;const eq=(a,b,m)=>{assert.deepEqual(a,b,m);n++;},ok=(v,m)=>{assert.ok(v,m);n++;},hex=n=>'0x'+n.toString(16),chain=UNI_CHAINS.base;
 const filter=(from=10,to=20,side=1)=>{const topics=[TRANSFER,null,null];topics[side]=CFG.wallets.map(w=>'0x'+pad(w.address));return {address:chain.uni.address,topics,fromBlock:hex(from),toBlock:hex(to)};};
-for(const mode of ['envelope','http','null-row','range']){
+for(const mode of ['envelope','http','forbidden-batch','null-row','range']){
  let batches=0,singles=0;const intervals=[];
  const read=createUniTransferBatch({...chain,rpcs:['https://'+mode+'.publicnode.invalid']},{fetcher:async(url,options)=>{
   ok(url.endsWith(mode+'.publicnode.invalid'),'Recovery uses the same chain-verified peer');const q=JSON.parse(options.body);
   if(q.method==='eth_chainId')return Response.json({id:q.id,result:'0x2105'});
-  if(Array.isArray(q)){batches++;return mode==='http'?new Response('',{status:400}):Response.json(mode==='null-row'?[null]:{error:{code:-32600,message:'Batch is not supported'}});}
+  if(Array.isArray(q)){batches++;return ['http','forbidden-batch'].includes(mode)?new Response('',{status:mode==='http'?400:403}):Response.json(mode==='null-row'?[null]:{error:{code:-32600,message:'Batch is not supported'}});}
   singles++;eq(q.method,'eth_getLogs','The fallback only reads fixed transfer intervals');const f=q.params[0],a=Number(BigInt(f.fromBlock)),b=Number(BigInt(f.toBlock));
   if(mode==='range'&&b-a>3)return Response.json({id:q.id,error:{code:-32005,message:'Block range too large'}});
   intervals.push([a,b]);return Response.json({id:q.id,result:[{marker:a}]});

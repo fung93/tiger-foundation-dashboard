@@ -4,10 +4,10 @@ import '../rpc-reader.js';
 const A='https://a.rpc.test',B='https://b.rpc.test',C='https://c.rpc.test',id='0x'+(4663).toString(16);
 let n=0;const eq=(a,b,note)=>{assert.deepEqual(a,b,note);n++;};
 const response=result=>Response.json({jsonrpc:'2.0',id:1,result});
-function fixture(send){
+function fixture(send,options={}){
  let clock=Date.now();const calls=[];
  const read=globalThis.TigerRpc.createPool({urls:[A,B,C],chainId:4663,paceMs:0,timeoutMs:100,totalTimeoutMs:1000,
-  now:()=>clock,sleep:async ms=>{clock+=ms;},fetch:async(url,init)=>{const q=JSON.parse(init.body);calls.push({url,...q});return send(url,q);}});
+  ...options,now:()=>clock,sleep:async ms=>{clock+=ms;},fetch:async(url,init)=>{const q=JSON.parse(init.body);calls.push({url,...q});return send(url,q);}});
  return {read,calls,advance:ms=>{clock+=ms;}};
 }
 {
@@ -53,5 +53,16 @@ function fixture(send){
  eq(await f.read('eth_blockNumber',[]),'0x67','A provider denying historical logs can still supply current wallet readings');
  const before=f.calls.length;await assert.rejects(()=>f.read('eth_getLogs',[{fromBlock:'0x1',toBlock:'0x2'}]),/403/);n++;
  eq(f.calls.length,before,'Historical-method access failures cool down without blocking current reads');
+}
+{
+ const f=fixture((url,q)=>{
+  if(q.method==='eth_chainId')return response(id);
+  if(url!==A)return new Response('',{status:403});
+  const filter=q.params[0],from=Number(filter.fromBlock),to=Number(filter.toBlock);
+  return response(to-from>1?Array(10000).fill({}):[{from,to}]);
+ },{logMaxRequests:2});
+ await assert.rejects(()=>f.read('eth_getLogs',[{fromBlock:'0x1',toBlock:'0x4'}]),/query limit/);n++;
+ eq(await f.read('eth_getLogs',[{fromBlock:'0x1',toBlock:'0x2'}]),[{from:1,to:2}],
+  'An actionable range limit survives denied fallback peers so the next smaller interval can complete');
 }
 console.log('Read-only RPC pools, chain identity, pinned reads and rate-limit recovery: '+n+' assertions passed.');

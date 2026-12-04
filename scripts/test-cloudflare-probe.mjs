@@ -29,6 +29,9 @@ eq((await probe('/api/strategy',{fetcher:response({expected_pair_count:2,fee_poo
 let recoveryReads=0;
 const resumed=await probeWithRecovery('/api/lpbook',{pause:async()=>{},fetcher:async()=>Response.json({health:{errors:{},unread:[],unpriced:[],behind:{base:++recoveryReads<3?1000:0}}})});
 eq(resumed.ok,true,'A bounded verified catch-up can finish across several live reads');eq(recoveryReads,3,'Catch-up stops immediately at the verified head');
+const strategyBacklog=await probe('/api/uni?view=strategy',{fetcher:response({schemaVersion:'uni-strategy-view-v1',complete:false,book:{chains:{base:{head:300,cursor:200}}},errors:{}})});
+eq(strategyBacklog.reason,'history_backlog','A proved cash-history prefix can recover through bounded subsequent probes');
+eq(strategyBacklog.remainingBlocks,{base:100},'Cash catch-up retains its exact unread block count');
 let accessReads=0;await probeWithRecovery('/api/lpbook',{pause:async()=>{},fetcher:async()=>{accessReads++;return Response.json({error:'RPC HTTP 403'});}});
 eq(accessReads,1,'A denied provider is reported rather than hidden behind repeated probes');
 console.log('Cloudflare live-probe coverage, deployment gates and private metadata: '+n+' assertions passed.');

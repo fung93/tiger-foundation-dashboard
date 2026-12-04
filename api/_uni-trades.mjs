@@ -152,7 +152,7 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
       }
       if ((await rpc('eth_getBlockByNumber', [hex(head), false])).hash !== tip.hash) throw Error('UNI source head changed during reading');
       state.head = head; state.ts = tip.ts;
-      const flowOptions={deadlineMs:chainDeadline,provePool:poolProof,readReturnPrice:readUniReturnPrice,quote:quotes[chain.key]||book.quotes?.[chain.key],
+      const flowOptions={deadlineMs:chainDeadline,...(job?{transferTimeoutMs:200000}:{}),provePool:poolProof,readReturnPrice:readUniReturnPrice,quote:quotes[chain.key]||book.quotes?.[chain.key],
         readBatch:readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):undefined};
       // Current fills have their own checkpoint and budget. An archive backfill
       // must not hold live reads behind months of old empty BNB blocks.

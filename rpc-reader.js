@@ -135,7 +135,7 @@
       async function logs(query) {
         var left = deadline - now();
         if (left <= 0) throw fault('RPC log read timed out', false);
-        if (++calls > maxCalls) throw fault('RPC log read exceeded its query limit', false);
+        if (++calls > maxCalls) { var bounded = fault('RPC log read exceeded its query limit', false); bounded.logLimit = true; throw bounded; }
         var result, overflow;
         try {
           result = await request(url, method, [query], Object.assign({}, config, { totalTimeoutMs: left }));
@@ -179,7 +179,7 @@
     return async function (method, params, overrides) {
       if (allowed.indexOf(method) < 0) throw Error('Read-only RPC methods only');
       var config = Object.assign({ maxAttempts: 1, totalTimeoutMs: 16000 }, options, overrides || {});
-      var deadline = now() + config.totalTimeoutMs, last;
+      var deadline = now() + config.totalTimeoutMs, last, logRangeError;
       var ordered = urls.slice(facts.preferred).concat(urls.slice(0, facts.preferred));
       for (var url of ordered) {
         var methodKey = url + '|' + method, blockedUntil = Math.max(cooldown.get(url) || 0, facts.methodCooldown.get(methodKey) || 0);
@@ -205,6 +205,7 @@
           last = error; failures.set(url, error);
           verified.delete(url);
           var text = String(error && error.message || error);
+          if (method === 'eth_getLogs' && error.logLimit) logRangeError = error;
           if (/chain ID does not match/.test(text)) cooldown.set(url, Infinity);
           else if (error.limited || /429|rate.?limit|too many requests|quota|capacity/i.test(text))
             cooldown.set(url, now() + Math.max(10000, error.retryAfter || 0));
@@ -216,7 +217,7 @@
           }
         }
       }
-      throw last || Error('No verified RPC peer is available');
+      throw logRangeError || last || Error('No verified RPC peer is available');
     };
   }
   root.TigerRpc = { create: create, createPool: createPool };

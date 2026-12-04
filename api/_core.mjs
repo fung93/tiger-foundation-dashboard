@@ -109,7 +109,7 @@ const baseRead = globalThis.TigerRpc.createPool(poolOptions('base',BASE.rpcs,BAS
 function requestPool(key,urls,id,fallback){
   return requestResource('core:'+key,()=>{
     const options=poolOptions(key,urls,id);
-    return globalThis.TigerRpc.createPool({...options,health:peerHealth(id+':'+options.urls.join(','))});
+    return globalThis.TigerRpc.createPool({...options,logMaxRequests:6,health:peerHealth(id+':'+options.urls.join(','))});
   },()=>fallback);
 }
 

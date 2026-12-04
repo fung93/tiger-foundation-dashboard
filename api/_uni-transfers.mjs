@@ -58,7 +58,7 @@ export function createUniTransferBatch(chain,{fetcher=publicReadFetch,timeoutMs=
       if((unsupportedBatches.get(url)||0)>Date.now())return singles(url,part,rows);
       let replies;
       try{replies=await send(url,part.map(({filter},id)=>({jsonrpc:'2.0',id,method:'eth_getLogs',params:[filter]})));}
-      catch(error){if(!/HTTP (400|405|413|415)|batch.*(?:unsupported|not supported|disabled)/i.test(error.message))throw error;replies=null;}
+      catch(error){if(!/HTTP (400|403|405|413|415)|batch.*(?:unsupported|not supported|disabled)/i.test(error.message))throw error;replies=null;}
       const ids=new Set(),shape=Array.isArray(replies)&&replies.length===part.length&&replies.every(reply=>{
         if(!reply||!Number.isInteger(reply.id)||reply.id<0||reply.id>=part.length||ids.has(reply.id))return false;ids.add(reply.id);return true;
       });

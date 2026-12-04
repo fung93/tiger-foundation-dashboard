@@ -6,6 +6,7 @@ import {validUniTradeFeed,savedUniTradeFeed,mergeUniTradeFeeds} from '../uni-his
 import {UNI_CHAINS} from '../api/_uni-config.mjs';
 import {uniTradeFixture,H,hex} from './fixtures/uni-trades.mjs';
 import {uniStrategyReview} from './fixtures/uni-strategy-review.mjs';
+import {scanUniFlows} from '../api/_uni-flow-reader.mjs';
 let n=0;const eq=(a,b,m)=>{assert.deepEqual(a,b,m);n++;},ok=(v,m)=>{assert.ok(v,m);n++;},fx={base:uniTradeFixture('base'),bnb:uniTradeFixture('bnb',{entries:[]})},now=()=>fx.base.now*1000;
 function source(){const book=emptyUniTradeBook();for(const [key,f]of Object.entries(fx))book.chains[key]={chainId:f.chain.id,uni:f.chain.uni.address,startBlock:f.head-100,cursor:f.head-60,cursorHash:H(f.head-60),head:f.head-60,ts:f.now-120,recentStart:f.head-100,recentCursor:f.head-60,recentHash:H(f.head-60),recentOpeningUni:{combined:'0'}};return book;}
 const original=source(),frozen=structuredClone(original),result=await advanceUniTradeFeed(original,{rpcFactory:c=>fx[c.key].rpc,now});
@@ -50,6 +51,15 @@ eq(smaller.book.chains.base.recentCursor,50000,'Retry verifies a bounded contigu
 eq(smaller.nextWindowSizes.base,25000,'Retry widens after progress so a temporary outage cannot leave a tiny scan rate');
 eq(smaller.checked.base,undefined,'A smaller successful prefix cannot claim full coverage');
 const recovered=await advanceUniTradeFeed(missing.book,{rpcFactory:c=>fx[c.key].rpc,now});eq(recovered.book.trades,result.book.trades,'Receipt recovery finds each actual execution once');
+const backlog=source();backlog.chains.bnb.recentStart=1;backlog.chains.bnb.recentCursor=0;backlog.chains.bnb.recentHash=null;
+let transferWindows=0;
+await assert.rejects(()=>scanUniFlows(backlog,UNI_CHAINS.bnb,fx.bnb.rpc,{number:100000,hash:H(100000)},
+ {recent:true,verifyInventory:false,maxWindows:2,readBatch:async filters=>{
+  eq(filters.length,2,'BNB backlogs read one complete inbound/outbound window before requesting the next');
+  if(++transferWindows===2)throw Error('Controlled later-window outage');return filters.map(()=>[]);
+ }}),/later-window outage/);n++;
+eq(backlog.chains.bnb.recentCursor,50000,'A slow later BNB batch cannot discard the already verified first interval');
+eq(backlog.chains.bnb.recentHash,H(50000),'The retained BNB prefix keeps its verified source block hash');
 const saved=savedUniTradeFeed({...result.book,lastAttempt:fx.base.now,historyComplete:false});ok(validUniTradeFeed(saved),'The saved book can paint confirmed rows immediately');eq(saved.complete,false,'A saved response never claims a new live check');
 const partial=uniTradeFeedView(failed),merged=mergeUniTradeFeeds(saved,partial);eq(merged.trades.length,2,'Partial current coverage retains confirmed saved trades');eq(merged.coverage.bnb.current,false,'Merging rows does not turn failed coverage into success');
 const lostCheck=structuredClone(partial);lostCheck.coverage.bnb.checkedAt=null;
