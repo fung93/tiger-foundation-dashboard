@@ -10,7 +10,7 @@ const hash=s=>'0x'+keccakHex(Buffer.from(s).toString('hex')).replace(/^0x/,'');
 export const UNI_SWAP_TOPIC=hash('Swap(address,address,int256,int256,uint160,uint128,int24)');
 export const UNI_PROTOCOL_TOPIC=hash('SetFeeProtocol(uint8,uint8,uint8,uint8)');
 const S={slot:'0x3850c7bd',liquidity:'0x1a686502',spacing:'0xd0c93a7c',factory:'0xc45a0155',token0:'0x0dfe1681',token1:'0xd21220a7',fee:'0xddca3f43',g0:'0xf3058399',g1:'0x46141319',balance:'0x70a08231',decimals:'0x313ce567'};
-export function uniLogRangeError(error){const text=String(error?.message||'');return !/rate limit|too many requests|HTTP 429|quota/i.test(text)&&(/log.*limit|more than.*(?:results|logs)|block range|range.*(?:large|exceed)|too many results|response size|limited to.*blocks|limit.*(?:blocks|results|logs|range)|query.*(?:exceed|limit)/i.test(text)||error?.rpcCode===-32005);}
+export function uniLogRangeError(error){const text=String(error?.message||'');return !/rate.?limit|request.?limit|too many requests|HTTP 429|quota|capacity|compute units/i.test(text)&&/log.*limit|more than.*(?:results|logs)|block range|range.*(?:large|exceed)|too many results|response size|limited to.*blocks|limit.*(?:blocks|results|logs|range)|query.*(?:exceed|limit)/i.test(text);}
 const unavailableMethod=error=>error?.rpcCode===-32601||/method.*(?:not supported|disabled|not available|not found|does not exist)|unsupported method/i.test(String(error?.message||''));
 
 function validBlock(row, tag) {

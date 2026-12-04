@@ -42,7 +42,7 @@ export function createUniTransferBatch(chain,{fetcher=fetch,timeoutMs=jobTimeout
   for(const f of filters){const sides=f.topics?.slice(1).filter(Array.isArray);if(!tokenAddresses.includes(f.address)||f.topics?.[0]!==TRANSFER||sides.length!==1||JSON.stringify(sides[0])!==JSON.stringify(owners)
    ||Number(BigInt(f.toBlock))-Number(BigInt(f.fromBlock))<0||Number(BigInt(f.toBlock))-Number(BigInt(f.fromBlock))>=50000)throw Error('Invalid fixed UNI transfer query');}
   let last;
-  const prioritize=preferred&&(!preferHealthy||!preferred.includes('rpc.thirdweb.com'));
+  const prioritize=!!preferred;
   const ordered=prioritize?[preferred,...sources.filter(url=>url!==preferred)]:sources;
   for(const url of ordered){
    try{
@@ -63,7 +63,8 @@ export function createUniTransferBatch(chain,{fetcher=fetch,timeoutMs=jobTimeout
       const failed=replies.find(reply=>reply.error||!Array.isArray(reply.result)||reply.result.length>=10000);
       if(failed){
        const error=Object.assign(Error(failed.error?.message||'Incomplete UNI log result'),{rpcCode:failed.error?.code});
-       if(/429|rate limit|too many requests|quota|capacity/i.test(error.message)||preferHealthy&&uniLogRangeError(error))throw error;
+       if(/429|rate limit|too many requests|quota|capacity/i.test(error.message)
+         ||error.rpcCode===-32005&&!uniLogRangeError(error)||preferHealthy&&uniLogRangeError(error))throw error;
        return singles(url,part,rows);
       }
       for(const reply of replies)rows[part[reply.id].parent].push(...reply.result);

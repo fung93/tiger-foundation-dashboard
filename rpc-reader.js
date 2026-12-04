@@ -47,7 +47,7 @@
           if (payload.error) {
             var detail = payload.error, message = String(detail.message || 'JSON-RPC error');
             // A full log window must be narrowed, not retried unchanged as a rate limit.
-            var logLimit = task.method === 'eth_getLogs' && !/rate.?limit|too many requests|429|quota/i.test(message)
+            var logLimit = task.method === 'eth_getLogs' && !/rate.?limit|request.?limit|too many requests|429|quota|capacity|compute units/i.test(message)
               && /logs?.*(?:exceed|limit|too (?:many|large))|(?:query|response|result).*(?:exceed|more than|too (?:many|large)).*(?:logs?|results?|size)|block range.*(?:exceed|limit|too (?:wide|large))|limit.*(?:query|block range).*blocks/i.test(message);
             if (logLimit) { var overflow = fault(message, false); overflow.logLimit = true; throw overflow; }
             var limited = /too many|rate.?limit|429|quota/i.test(message) || detail.code === -32005;

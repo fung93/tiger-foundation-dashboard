@@ -42,7 +42,8 @@ async function readBook(origin, {uniOnly=false,snapshotFetch}={}) {
      backlog on every page poll. A new committed snapshot replaces the checkpoint whole;
      advanceBook itself rolls back a failed chain while retaining successful chains. */
   const { book: now, errors, behind, merkl = rawMerkl } = await advanceBook(checkpoint.book,
-    { merkl: rawMerkl, maxWindows: 4, ranges: 'new', ...(uniOnly?{onlyChains:['base']}:{}) });
+    { merkl: rawMerkl, maxWindows: 4, ranges: 'new', ...(uniOnly?{onlyChains:['base']}:{}),
+      ...(snapshotFetch?{windowBlocks:{base:1000,robinhood:1000}}:{}) });
   checkpoint.book = now;
   const reads=uniOnly?{...now,positions:Object.fromEntries(Object.entries(now.positions).filter(([,p])=>p.chain==='base')),tokens:Object.fromEntries(Object.entries(now.tokens).filter(([,t])=>t.chain==='base'))}:now;
   const [live, prices] = await Promise.all([bookLiveRows(reads), livePrices(reads, merkl?.token_price)]);

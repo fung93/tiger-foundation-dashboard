@@ -2433,3 +2433,13 @@ use the same pool. UNI foreground receipt reads prefer healthy peers and begin
 with smaller 5,000-block transfer windows; full archival writers keep their
 original limits. Shell version 207 carries the transport change. Persistent
 accounting and agent policy are unchanged.
+
+V207 live checks restored Fables, the widget and all six Strategy pairs (zero
+partial fee readings). Base log history and some RPC quotas still failed. V208
+adds registry-listed keyless Base/BNB log peers and caps Cloudflare LP Book
+windows at 1,000 blocks on Base/Robinhood. Complete windows resume at the last
+verified cursor; failures retain the existing whole-chain rollback. Ordinary
+Node and archive writers keep their original spans. Ambiguous provider quota
+code -32005 alone is no longer treated as evidence to recursively split logs.
+The read-only probe distinguishes a verified history backlog from a failed
+provider and allows bounded catch-up retries before reporting success.

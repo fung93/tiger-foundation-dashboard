@@ -51,13 +51,28 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
     const sourceFailures=Array.isArray(failures)?Object.fromEntries(failures.map((error,i)=>['reading_'+i,failureCategory(String(error))])):
       failures&&typeof failures==='object'?Object.fromEntries(Object.entries(failures)
         .filter(([key])=>/^[a-z0-9 ():_-]{1,60}$/i.test(key)).map(([key,error])=>[key,failureCategory(String(error))])):{};
-    return {path,status:response.status,ok,...(!ok?{reason:response.ok&&!value?.error?'incomplete_reading':failureCategory(value?.error||text)}:{}),
+    const progress=value?.health?.behind||Object.fromEntries(Object.entries(value?.coverage||{}).map(([key,c])=>[key,c?.remainingBlocks]));
+    const remainingBlocks=Object.fromEntries(Object.entries(progress||{}).filter(([key,count])=>
+      /^[a-z]{1,15}$/.test(key)&&Number.isSafeInteger(count)&&count>0));
+    const backlog=Object.keys(remainingBlocks).length>0&&!Object.keys(sourceFailures).length;
+    return {path,status:response.status,ok,...(!ok?{reason:response.ok&&!value?.error?(backlog?'history_backlog':'incomplete_reading'):failureCategory(value?.error||text)}:{}),
       ...(sourceAt!==null?{sourceAt}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
+      ...(Object.keys(remainingBlocks).length?{remainingBlocks}:{}),
       ...(Array.isArray(value?.health?.notes)&&value.health.notes.length?{noteCategories:[...new Set(value.health.notes.map(note=>failureCategory(String(note))))]}:{}),
       ...(Array.isArray(value?.fee_pools)?{poolCoverage:{pairs:new Set(value.fee_pools.map(p=>p.pairKey)).size,expected:value.expected_pair_count,partialFeeReadings:value.fee_pools.filter(p=>p.status!=='fresh').length}}:{}),
     };
   }catch(error){return {path,status:0,ok:false,reason:failureCategory(String(error))};}
+}
+
+export async function probeWithRecovery(path,{attempts=8,pause=ms=>new Promise(r=>setTimeout(r,ms)),...options}={}){
+  let result;
+  for(let attempt=0;attempt<attempts;attempt++){
+    result=await probe(path,options);
+    if(result.ok||result.reason!=='history_backlog')return result;
+    if(attempt+1<attempts)await pause(5000);
+  }
+  return result;
 }
 
 export async function waitForShell(expected,{origin=WEBSITE,fetcher=fetch,attempts=18,delayMs=10000,
@@ -85,6 +100,6 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const ready=!!version&&await waitForShell(version,{onAttempt:(result,attempt)=>{lastShell=result;if(attempt===0)reportProbe(result,{level:'notice'});}});
   reportProbe(lastShell||{path:'/sw.js',status:0,ok:false,reason:'missing_source_version'});
   let failed=!ready;
-  for(const [path]of CHECKS){const result=await probe(path);reportProbe(result);failed||=!result.ok;}
+  for(const [path]of CHECKS){const result=await probeWithRecovery(path);reportProbe(result);failed||=!result.ok;}
   if(failed)process.exitCode=1;
 }

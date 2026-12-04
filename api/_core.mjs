@@ -1528,9 +1528,11 @@ export async function repairKatanaOpenPositions(book,ch){
    the others still move. A run takes at most `maxWindows` windows a chain, so it always
    finishes, and a book that has fallen behind catches up over several runs rather than
    timing out on one and never moving at all. */
-export async function advanceBook(input, { merkl, maxWindows = 60, pos, data, ranges = false, persistRollovers = false, onlyChains } = {}) {
+export async function advanceBook(input, { merkl, maxWindows = 60, pos, data, ranges = false, persistRollovers = false, onlyChains, windowBlocks = {} } = {}) {
   if (onlyChains && (!Array.isArray(onlyChains) || !onlyChains.length || onlyChains.some(key => !chainOf(key))))
     throw Error('Choose configured LP Book chains');
+  if (!windowBlocks || typeof windowBlocks!=='object' || Array.isArray(windowBlocks) || Object.entries(windowBlocks).some(([key,size])=>
+    !chainOf(key)||!Number.isSafeInteger(size)||size<1||size>chainOf(key).logSpan))throw Error('Choose bounded LP Book windows');
   const book = JSON.parse(JSON.stringify(input));
   const errors = {}, behind = {};
   const rawMerkl = merkl;
@@ -1563,7 +1565,7 @@ export async function advanceBook(input, { merkl, maxWindows = 60, pos, data, ra
       let from = (book.last_block[ch.key] ?? head) + 1;
       const tsCache = {};
       for (let n = 0; from <= head && n < maxWindows; n++) {
-        const to = Math.min(from + ch.logSpan - 1, head);
+        const to = Math.min(from + (windowBlocks[ch.key] || ch.logSpan) - 1, head);
         await applyWindow(book, ch, from, to, merkl, tsCache, { ranges });
         book.last_block[ch.key] = to;
         from = to + 1;

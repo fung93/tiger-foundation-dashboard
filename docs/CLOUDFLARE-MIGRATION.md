@@ -223,10 +223,42 @@ changed by the transport repair. The shell version is 207.
 - [x] Add and fault-test chain-verified RPC failover.
 - [x] Verify complete transfer prefixes and unchanged maker-fill costs.
 - [x] Complete project/native checks for v207.
-- [ ] Publish v207 and repeat the live API checks.
+- [x] Publish v207 and repeat the live API checks.
 
 V207 local evidence includes 104 passing project suites, 14 RPC pool fault
 assertions, 406 Base portfolio/accounting assertions, 139 Portfolio Robinhood
 assertions, 65 trade-feed assertions and 71 recorded maker-fill/batch assertions.
 The native Worker/browser check passed 196 assertions again, and the Wrangler
 dry-run passed. The two Portfolio HTML copies remain byte-identical.
+
+### Remaining historical-log failures and v208
+
+The real v207 check restored Fables and the widget and verified six Strategy
+pairs with zero partial fee readings. It still found denied Base historical
+log reads and delayed UNI history. V208 adds further keyless, chain-verified
+Base/BNB peers from the network registry. Base uses the same provider list in
+both its portfolio and UNI readers.
+
+Inside Cloudflare, LP Book now advances Base/Robinhood through verified
+1,000-block windows. It returns the remaining block count while catching up,
+and the next poll resumes its checkpoint. Historical Node collectors keep
+their existing spans. No failed interval advances a cursor, and the old
+whole-chain rollback rule is retained.
+
+The transfer reader also had a quota amplification path: ambiguous error
+code -32005 could cause repeated log subdivision before trying another
+provider. Quota failures now fail over. Explicit result/range limits still
+split into exact, disjoint intervals. Successful foreground archive peers
+can be reused within the existing bounded history budget.
+
+- [x] Fault-test small complete windows, rollback and exact continuation.
+- [x] Fault-test quota/range distinction and archive failover.
+- [x] Run `npm run check` across all 106 suites.
+- [x] Finish the v208 native/browser check.
+- [ ] Publish v208.
+- [ ] Verify the actual v208 financial APIs.
+
+V208 passed all 106 project suites, 16 bounded-ledger assertions, 10 quota
+classification/failover assertions, 21 probe assertions and 196 native browser
+assertions. The final Wrangler dry-run passed and the public snapshot files
+remain unedited by the repair.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {probe,waitForShell,failureCategory,reportProbe} from './verify-cloudflare.mjs';
+import {probe,probeWithRecovery,waitForShell,failureCategory,reportProbe} from './verify-cloudflare.mjs';
 let n=0;const eq=(a,b,note)=>{assert.deepEqual(a,b,note);n++;};
 const response=value=>async()=>Response.json(value);
 eq((await probe('/api/morpho',{fetcher:response({full:true,markets:[{},{},{},{}],ts:123})})).ok,true,'A complete financial reading passes');
@@ -25,4 +25,9 @@ let shellFailure;await waitForShell('tiger-v206',{attempts:1,onAttempt:value=>{s
 eq(shellFailure.status,403,'A blocked production probe records its actual HTTP status');
 eq((await probe('/api/strategy',{fetcher:response({expected_pair_count:2,fee_pools:[{pairKey:'A/B'},{pairKey:'A/B'},{pairKey:'C/D'}]})})).ok,true,'Multiple fee tiers do not disguise complete token-pair coverage');
 eq((await probe('/api/strategy',{fetcher:response({expected_pair_count:2,fee_pools:[{pairKey:'A/B'},{pairKey:'A/B'}]})})).ok,false,'Duplicate tiers cannot conceal a missing token pair');
+let recoveryReads=0;
+const resumed=await probeWithRecovery('/api/lpbook',{pause:async()=>{},fetcher:async()=>Response.json({health:{errors:{},unread:[],unpriced:[],behind:{base:++recoveryReads<3?1000:0}}})});
+eq(resumed.ok,true,'A bounded verified catch-up can finish across several live reads');eq(recoveryReads,3,'Catch-up stops immediately at the verified head');
+let accessReads=0;await probeWithRecovery('/api/lpbook',{pause:async()=>{},fetcher:async()=>{accessReads++;return Response.json({error:'RPC HTTP 403'});}});
+eq(accessReads,1,'A denied provider is reported rather than hidden behind repeated probes');
 console.log('Cloudflare live-probe coverage, deployment gates and private metadata: '+n+' assertions passed.');
