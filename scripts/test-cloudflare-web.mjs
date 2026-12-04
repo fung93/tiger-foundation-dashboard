@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { createDashboardWorker } from '../cloudflare/web/worker.mjs';
 import { buildCloudflare } from './build-cloudflare.mjs';
+import { fetchJSON } from '../api/_live-cache.mjs';
 
 let checks = 0;
 const eq = (actual, expected, note) => { assert.deepEqual(actual, expected, note); checks++; };
@@ -100,6 +101,36 @@ try {
   } });
   eq(redirect.status, 503, 'Private redirects are refused before any secret can be forwarded elsewhere');
   eq((await worker.fetch(req('/api/agent'), env)).status, 503, 'Unconfigured agent settings leave a clear private-service response');
+
+  const assetReads = [], sourceWorker = createDashboardWorker({ handlers: new Map([['/api/lpbook', async (req, res) => {
+    const origin = 'https://' + req.headers.host;
+    const source=new URL(req.query.source || '/lpbook.json',origin);source.searchParams.set('t','1');
+    res.json(await fetchJSON(source.href, { fetcher: req.snapshotFetch }));
+  }]]) });
+  const sourceEnv = { ...env, ASSETS: { async fetch(request) {
+    assetReads.push(request);
+    return Response.json({ at: savedAt, host: new URL(request.url).host });
+  } } };
+  const [sourceA, sourceB] = await Promise.all([
+    sourceWorker.fetch(req('/api/lpbook', { headers: { cookie: 'private-owner-session', 'x-agent-gateway-secret': 'private-value' } }), sourceEnv),
+    sourceWorker.fetch(new Request('https://other.test/api/lpbook'), sourceEnv),
+  ]);
+  eq(await sourceA.json(), { at: savedAt, host: 'web.test' }, 'The API reads its exact deployed snapshot without a public self-fetch');
+  eq(await sourceB.json(), { at: savedAt, host: 'other.test' }, 'Concurrent request origins retain their own asset context');
+  eq(assetReads.length, 2, 'Each source read goes directly through the asset binding');
+  ok(assetReads.every(request => !request.headers.has('cookie') && !request.headers.has('x-agent-gateway-secret')), 'Private request headers cannot reach the public snapshot binding');
+  eq(assetReads[0].method, 'GET', 'The source transport is read-only');
+  for (const source of ['/api/agent', '/AGENTS.md', 'https://untrusted.test/data.json']) {
+    const response = await sourceWorker.fetch(req('/api/lpbook?source=' + encodeURIComponent(source)), sourceEnv);
+    eq(response.status, 502, 'The snapshot adapter refuses non-public paths and foreign origins');
+  }
+  eq(assetReads.length, 2, 'Rejected source requests never reach any transport');
+  const sourceFailed = await sourceWorker.fetch(req('/api/lpbook'), { ...sourceEnv, ASSETS: {
+    fetch: async () => new Response('', { status: 404 }),
+  } });
+  eq(sourceFailed.status, 502, 'A missing asset is a source failure rather than an empty financial reading');
+  eq(sourceFailed.headers.get('cache-control'), 'no-store', 'A source failure cannot be cached as fresh');
+  eq((await sourceWorker.fetch(req('/api/lpbook'), sourceEnv)).status, 200, 'The next source attempt recovers without a failure cache');
 } finally { globalThis.fetch = originalFetch; }
 
 const root = fileURLToPath(new URL('../', import.meta.url));

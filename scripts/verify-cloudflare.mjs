@@ -1,0 +1,77 @@
+/* Read-only production probe. Logs status/source metadata, never response bodies,
+   balances, credentials or owner conversations. No schedule or collector. */
+import {readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+
+export const WEBSITE='https://tiger-foundation-web.evalissol.workers.dev';
+export const CHECKS=[
+  ['/api/morpho',v=>v.full===true&&Array.isArray(v.markets)&&v.markets.length===4],
+  ['/api/uni?view=live',v=>Array.isArray(v.chains)&&v.chains.length===2&&v.chains.every(c=>c.quoteComplete===true)],
+  ['/api/uni?view=market',v=>v.complete===true&&v.schemaVersion==='uni-market-view-v1'],
+  ['/api/uni?view=history',v=>v.complete===true&&Array.isArray(v.trades)],
+  ['/api/uni?view=strategy',v=>v.complete===true&&!!v.book],
+  ['/api/lpbook?scope=uni',v=>v.uni?.complete===true],
+  ['/api/lpbook',v=>!!v.health&&!Object.keys(v.health.errors||{}).length
+    &&!(v.health.unread||[]).length&&!(v.health.unpriced||[]).length
+    &&Object.values(v.health.behind||{}).every(n=>n===0)],
+  ['/api/vault',v=>v.complete===true],
+  ['/api/lp',v=>Array.isArray(v.positions)&&!(v.errors||[]).length],
+  ['/api/fables',v=>Array.isArray(v.lps)&&Array.isArray(v.locks)],
+  ['/api/strategy',v=>Array.isArray(v.fee_pools)&&v.fee_pools.length===v.expected_pair_count],
+  ['/api/vkat?view=holdings',v=>v.schemaVersion==='katana-holdings-v1'&&!!v.network],
+  ['/api/vkat?view=revenue',v=>v.schemaVersion==='katana-revenue-v1'],
+  ['/api/kat-trades',v=>Array.isArray(v.trades)],
+];
+
+export function failureCategory(text=''){
+  if(/1102|exceeded.*cpu|cpu.*limit|exceeded resource/i.test(text))return 'cpu_limit';
+  if(/1042|same worker|recursive.*fetch/i.test(text))return 'worker_self_fetch';
+  if(/too many subrequests|subrequest.*limit/i.test(text))return 'subrequest_limit';
+  if(/1101|script threw exception/i.test(text))return 'runtime_exception';
+  if(/timed?\s*out|timeout|abort/i.test(text))return 'timeout';
+  if(/429|rate.limit/i.test(text))return 'rate_limited';
+  if(/saved.*HTTP|snapshot|malformed/i.test(text))return 'snapshot_unavailable';
+  return 'source_unavailable';
+}
+
+export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}={}){
+  const url=new URL(path,origin);
+  try{
+    const response=await fetcher(url,{signal:AbortSignal.timeout(timeoutMs),cache:'no-store',redirect:'manual'});
+    const text=await response.text();let value;try{value=JSON.parse(text);}catch{}
+    const spec=CHECKS.find(([p])=>p===path),ok=response.ok&&!!value&&!value.error&&!!spec?.[1](value);
+    const at=value?.generated||value?.generated_at||value?.at||value?.ts||value?.checkedAt;
+    const sourceAt=typeof at==='number'&&Number.isFinite(at)&&at>=1e9&&at<1e13?at:
+      typeof at==='string'&&/^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/.test(at)&&Number.isFinite(Date.parse(at))?at:null;
+    const failures=value?.health?.errors||value?.errors;
+    const sourceFailures=Array.isArray(failures)?Object.fromEntries(failures.map((error,i)=>['reading_'+i,failureCategory(String(error))])):
+      failures&&typeof failures==='object'?Object.fromEntries(Object.entries(failures)
+        .filter(([key])=>/^[a-z0-9 ():_-]{1,60}$/i.test(key)).map(([key,error])=>[key,failureCategory(String(error))])):{};
+    return {path,status:response.status,ok,...(!ok?{reason:response.ok&&!value?.error?'incomplete_reading':failureCategory(value?.error||text)}:{}),
+      ...(sourceAt!==null?{sourceAt}:{}),
+      ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
+    };
+  }catch(error){return {path,status:0,ok:false,reason:failureCategory(String(error))};}
+}
+
+export async function waitForShell(expected,{origin=WEBSITE,fetcher=fetch,attempts=18,delayMs=10000,
+  pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+  for(let attempt=0;attempt<attempts;attempt++){
+    try{
+      const response=await fetcher(origin+'/sw.js?t='+Date.now(),{signal:AbortSignal.timeout(8000),cache:'no-store',redirect:'manual'});
+      if(response.ok&&(await response.text()).match(/CACHE_VERSION\s*=\s*['"]([^'"]+)/)?.[1]===expected)return true;
+    }catch{/* The next bounded attempt can observe a finished deployment. */}
+    if(attempt+1<attempts)await pause(delayMs);
+  }
+  return false;
+}
+
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+  const source=await readFile(new URL('../sw.js',import.meta.url),'utf8'),version=source.match(/CACHE_VERSION\s*=\s*['"]([^'"]+)/)?.[1];
+  if(!version||!await waitForShell(version))throw Error('The expected Cloudflare website release was not observed.');
+  console.log('Verified deployed shell '+version);
+  let failed=false;
+  for(const [path]of CHECKS){const result=await probe(path);console.log(JSON.stringify(result));failed||=!result.ok;}
+  if(failed)process.exitCode=1;
+}

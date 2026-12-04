@@ -17,6 +17,24 @@ const routes = new Map([
   ['/api/uni', uni], ['/api/kat-trades', katTrades], ['/api/vkat', vkat],
 ]);
 const privateRoutes = new Set(['/api/agent', '/api/agent-telegram', '/api/agent-monitor']);
+const snapshotPaths = new Set([
+  '/data.json', '/history.json', '/claims.json', '/positions.json', '/lpbook.json',
+  '/morpho-history.json', '/strategy-ranges.json', '/kat-trades.json', '/vkat-votes.json',
+  '/katana-revenue.json', '/uni-pools.json', '/uni-trades.json', '/uni-strategy.json',
+]);
+
+function snapshotReader(request, assets) {
+  const origin = new URL(request.url).origin;
+  return (input, options = {}) => {
+    const url = new URL(input, origin), method = options.method || 'GET';
+    if (url.origin !== origin || !snapshotPaths.has(url.pathname) || !['GET', 'HEAD'].includes(method)) {
+      throw Error('Invalid dashboard snapshot request.');
+    }
+    // The asset binding avoids a recursive public fetch of this Worker and
+    // cannot forward owner cookies or private gateway headers.
+    return assets.fetch(new Request(url, { method, signal: options.signal }));
+  };
+}
 
 function error(status, message, headers = {}) {
   return Response.json({ error: message }, { status, headers: {
@@ -88,7 +106,8 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
         work = (async () => {
           try {
             const response = await invokeNodeHandler(handler,
-              new Request(forwarded, { method: 'GET' }), { privateResponse: false });
+              new Request(forwarded, { method: 'GET' }), { privateResponse: false,
+                snapshotFetch: snapshotReader(request, env.ASSETS) });
             const seconds = cacheSeconds(response);
             if (seconds && shared) {
               const stored = new Response(response.clone().body, { status: response.status, headers: response.headers });

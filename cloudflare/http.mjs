@@ -26,13 +26,14 @@ async function bodyOf(request) {
   } finally { clearTimeout(timer); reader.releaseLock(); }
 }
 
-export async function invokeNodeHandler(handler, request, { privateResponse = true } = {}) {
+export async function invokeNodeHandler(handler, request, { privateResponse = true, snapshotFetch } = {}) {
   const url = new URL(request.url), headers = Object.fromEntries(request.headers);
   const body = await bodyOf(request);
   let ended = false, content = '', statusCode = 200;
   const responseHeaders = new Headers();
   const req = { method: request.method, url: url.pathname + url.search, headers,
     query: Object.fromEntries(url.searchParams), body,
+    ...(snapshotFetch ? { snapshotFetch } : {}),
     socket: { remoteAddress: headers['cf-connecting-ip'] || 'worker' } };
   const res = {
     get statusCode() { return statusCode; },

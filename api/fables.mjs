@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   try {
     const origin = requestOrigin(req);
     const view = await readLive(origin, async () => {
-      const state = savedFables(await fetchJSON(origin + '/data.json'));
+      const state = savedFables(await fetchJSON(origin + '/data.json',{fetcher:req.snapshotFetch}));
       const read = await fablesRead(state);
       if (read.complete === false || Object.keys(read.errors || {}).length
         || !Number.isFinite(read.fables_usd) || read.fables_usd <= 0

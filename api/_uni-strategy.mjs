@@ -6,8 +6,9 @@ import {createLiveCache,fetchJSON,requestOrigin,responseHeaders,savedBookValid} 
 
 export function createUniStrategyLoader({readJSON=fetchJSON,readTrades=readAvailableUniTradeView,advance=advanceUniStrategy}={}){
  const checkpoints=new Map(),cache=createLiveCache({complete:view=>view.complete===true});
- return origin=>cache(origin,async()=>{
-  const [saved,trade,lpBook]=await Promise.all([readJSON(origin+'/uni-strategy.json'),readTrades(origin),readJSON(origin+'/lpbook.json')]);
+ return (origin,{snapshotFetch}={})=>cache(origin,async()=>{
+  const options={fetcher:snapshotFetch};
+  const [saved,trade,lpBook]=await Promise.all([readJSON(origin+'/uni-strategy.json',options),readTrades(origin),readJSON(origin+'/lpbook.json',options)]);
   validateUniStrategy(saved);
   if(!savedBookValid(lpBook,9))throw Error('Saved LP history is unavailable.');
   const identity=JSON.stringify(saved),prior=checkpoints.get(origin),input=prior?.identity===identity?prior.book:saved;
@@ -25,7 +26,7 @@ export async function handleUniStrategy(req,res){
  const query=req.query||Object.fromEntries(new URL(req.url||'/','https://local.invalid').searchParams);
  if(query.view!=='strategy')return false;
  responseHeaders(res);
- try{const view=await read(requestOrigin(req));responseHeaders(res,view.complete);res.status(200).end(JSON.stringify(view));}
+ try{const view=await read(requestOrigin(req),{snapshotFetch:req.snapshotFetch});responseHeaders(res,view.complete);res.status(200).end(JSON.stringify(view));}
  catch{res.status(502).end(JSON.stringify({error:'UNI strategy cash history could not be refreshed.'}));}
  return true;
 }

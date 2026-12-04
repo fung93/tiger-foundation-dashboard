@@ -18,8 +18,8 @@ import { VOTER, VKAT_NFT, ESCROW, KAT, WALLETS, VOTE_TOPIC, RESET_TOPIC, epochOf
 
 const RPC = CFG.katRpc, MERKL = 'https://api.merkl.xyz/v4';
 const revenueCheckpoints=new Map(),readRevenueCached=createLiveCache({ttlMs:300000,complete:v=>v?.schemaVersion==='katana-revenue-v1'});
-async function readRevenue(origin){
-  const saved=await fetchJSON(origin+'/katana-revenue.json'),identity=JSON.stringify(saved),old=revenueCheckpoints.get(origin),
+async function readRevenue(origin,snapshotFetch){
+  const saved=await fetchJSON(origin+'/katana-revenue.json',{fetcher:snapshotFetch}),identity=JSON.stringify(saved),old=revenueCheckpoints.get(origin),
     input=old?.identity===identity?old.ledger:saved,result=await collectKatanaRevenue(input);
   revenueCheckpoints.set(origin,{identity,ledger:result.ledger});
   if(revenueCheckpoints.size>8)revenueCheckpoints.delete(revenueCheckpoints.keys().next().value);
@@ -233,7 +233,7 @@ export default async function handler(req, res) {
   const query=req.query||Object.fromEntries(new URL(req.url||'/','https://dashboard.invalid').searchParams);
   if(query.view==='revenue'){
     try{const origin=requestOrigin(req);res.setHeader('cache-control','s-maxage=300, stale-while-revalidate=30');
-      return res.status(200).end(JSON.stringify(await readRevenueCached(origin,()=>readRevenue(origin))));
+      return res.status(200).end(JSON.stringify(await readRevenueCached(origin,()=>readRevenue(origin,req.snapshotFetch))));
     }catch{res.setHeader('cache-control','no-store');return res.status(502).end(JSON.stringify({error:'The Katana revenue reading is unavailable.'}));}
   }
   if(query.view==='holdings'){
@@ -243,7 +243,7 @@ export default async function handler(req, res) {
   let saved = null;
   try {
     const host = req.headers['x-forwarded-host'] || req.headers.host, proto = req.headers['x-forwarded-proto'] || 'https';
-    const r = await fetch(proto + '://' + host + '/vkat-votes.json?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
+    const r = await (req.snapshotFetch||fetch)(proto + '://' + host + '/vkat-votes.json?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
     if (r.ok) saved = await r.json();
   } catch (e) { /* read everything from the chain instead */ }
   try { res.status(200).end(JSON.stringify(await readVkat(saved))); }

@@ -100,7 +100,7 @@ export default async function handler(req, res) {
   let saved = null;
   try {
     const host = req.headers['x-forwarded-host'] || req.headers.host, proto = req.headers['x-forwarded-proto'] || 'https';
-    const r = await fetch(proto + '://' + host + '/kat-trades.json?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
+    const r = await (req.snapshotFetch||fetch)(proto + '://' + host + '/kat-trades.json?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
     if (r.ok) saved = await r.json();
   } catch (e) { /* read everything since the start instead */ }
   try { res.status(200).end(JSON.stringify(await readKatTrades(saved))); }

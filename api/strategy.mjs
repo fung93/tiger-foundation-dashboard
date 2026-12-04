@@ -402,7 +402,7 @@ export default async function handler(req, res) {
   let ranges = null;
   try {
     const host = req.headers['x-forwarded-host'] || req.headers.host, proto = req.headers['x-forwarded-proto'] || 'https';
-    const r = await fetch(proto + '://' + host + '/strategy-ranges.json?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
+    const r = await (req.snapshotFetch||fetch)(proto + '://' + host + '/strategy-ranges.json?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
     if (r.ok) ranges = await r.json();
   } catch (e) { /* the page still works; the range buttons say they are waiting */ }
   try { res.status(200).end(JSON.stringify(await readStrategy(undefined, { ranges }))); }

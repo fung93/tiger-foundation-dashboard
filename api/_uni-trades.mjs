@@ -223,8 +223,8 @@ export async function readUniTradeFeed(origin,readSaved=readBundledTrades){
  });
 }
 const cache = createLiveCache({ complete: v => v.complete === true && !Object.keys(v.errors).length }), checkpoints = new Map();
-export async function readUniTradeView(origin) {
-  const saved = validUniTradeBook(await fetchJSON(origin + '/uni-trades.json'));
+export async function readUniTradeView(origin,{snapshotFetch}={}) {
+  const saved = validUniTradeBook(await fetchJSON(origin + '/uni-trades.json',{fetcher:snapshotFetch}));
   const identity = JSON.stringify(saved), prior = checkpoints.get(origin), input = prior?.identity === identity ? prior.book : saved;
   const next = await advanceUniTrades(input), quotes = {}, balances = new Map();
   for (const source of [saved.quotes || {}, prior?.quotes || {}, next.quotes]) for (const [key, quote] of Object.entries(source))
@@ -238,7 +238,7 @@ export async function readUniTradeView(origin) {
   if (checkpoints.size > 8) checkpoints.delete(checkpoints.keys().next().value);
   return { schemaVersion: 'uni-trade-view-v1', accountingVersion:2, ...next, quotes, wallets: walletReadings, trades: next.book.trades, flows:next.book.flows||[], summary: replayUniTrades(next.book.trades, quotes) };
 }
-export const readCachedUniTradeView = origin => cache(origin, () => readUniTradeView(origin));
+export const readCachedUniTradeView = (origin,options) => cache(origin, () => readUniTradeView(origin,options));
 /* Other readers can use the latest verified fills without starting or awaiting
    a second trade backfill. An unseen fill remains pending until this reader
    verifies it; it is never priced from the strategy's current market quote. */
@@ -256,7 +256,7 @@ export async function handleUniTrades(req, res, readSaved) {
   }
   if (query.view !== 'trades') return false;
   responseHeaders(res);
-  try { const origin = requestOrigin(req), view = await readCachedUniTradeView(origin); responseHeaders(res, view.complete && !Object.keys(view.errors).length); res.status(200).end(JSON.stringify(view)); }
+  try { const origin = requestOrigin(req), view = await readCachedUniTradeView(origin,{snapshotFetch:req.snapshotFetch}); responseHeaders(res, view.complete && !Object.keys(view.errors).length); res.status(200).end(JSON.stringify(view)); }
   catch { res.status(502).end(JSON.stringify({ error: 'UNI trades could not be refreshed.' })); }
   return true;
 }

@@ -149,3 +149,40 @@ deployment verification requirements.
   cover the source changes. `AGENTS.md` records the migration handover.
 
 No financial JSON ledger or portfolio HTML file was changed.
+
+## 4 December live-refresh repair
+
+The owner confirmed that the website opens, then reported that live readings
+do not refresh. Snapshot-dependent APIs previously fetched their JSON through
+the website's public hostname. Inside Workers this introduces unnecessary
+public routing and can hit same-Worker fetch restrictions. They now read
+known public JSON files directly through the deployed `ASSETS` binding.
+The callback belongs to the incoming request and strips private headers.
+Ordinary Node readers keep their existing fetch behavior.
+
+This covers LP Book, the widget, vault, Fables, strategy ranges, KAT trades,
+vKAT vote/revenue history and UNI trade/strategy history. Lending and UNI
+quotes still use their read-only RPCs directly. No financial ledger or
+calculation changed. The service-worker shell advances to version 206.
+
+- [x] Route API snapshot reads through the asset binding.
+- [x] Verify no public self-fetch, cross-origin source or private-header leak.
+- [x] Verify missing-asset failures and immediate recovery.
+- [x] Compile the native Worker bundle.
+- [x] Finish the native/browser and complete project checks.
+- [ ] Push the repair and observe the Cloudflare build.
+- [ ] Run the deployed API probe and resolve or record real runtime failures.
+
+The new `Verify Cloudflare live refresh` GitHub workflow waits for the source
+shell version and probes public financial APIs from a runner with outbound
+access. It logs status codes, reading times and categorized failures only.
+It has read-only repository permissions, no schedule and no private agent
+requests. This workspace's proxy still prevents direct `workers.dev` reads.
+
+Local evidence for the repair includes 103 passing project test suites,
+60 website/asset assertions, 13 live-probe metadata assertions and 196 browser
+assertions across the 11 routes in both themes at mobile/desktop widths. Native
+`workerd` returned all four lending markets from ABI-shaped RPC fixtures and
+ran the real scoped LP/UNI strategy handlers while public self-fetches were
+explicitly forbidden. The Wrangler dry-run passed. These fixture results do
+not establish live provider availability or Free-plan CPU compliance.

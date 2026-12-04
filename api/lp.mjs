@@ -27,10 +27,11 @@ export default async function handler(req, res) {
     const host = req.headers['x-forwarded-host'] || req.headers.host;
     const proto = req.headers['x-forwarded-proto'] || 'https';
     const base = proto + '://' + host;
+    const sourceFetch=req.snapshotFetch||fetch;
     const [pos, data, book] = await Promise.all([
-      (await fetch(base + '/positions.json?t=' + Date.now())).json(),
-      fetch(base + '/data.json?t=' + Date.now()).then((r) => r.json()).catch(() => ({})),
-      fetch(base + '/lpbook.json?t=' + Date.now()).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      (await sourceFetch(base + '/positions.json?t=' + Date.now())).json(),
+      sourceFetch(base + '/data.json?t=' + Date.now()).then((r) => r.json()).catch(() => ({})),
+      sourceFetch(base + '/lpbook.json?t=' + Date.now()).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
     const seed = ((data.chains || {}).katana || {}).staked_lp_ids || [];
     /* Every chain and Merkl run side by side; none waits on another's discovery. */

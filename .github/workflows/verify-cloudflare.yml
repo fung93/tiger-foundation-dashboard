@@ -1,0 +1,29 @@
+name: Verify Cloudflare live refresh
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'cloudflare/web/**'
+      - 'cloudflare/http.mjs'
+      - 'api/**'
+      - 'morpho-core.mjs'
+      - 'sw.js'
+      - 'scripts/verify-cloudflare.mjs'
+      - '.github/workflows/verify-cloudflare.yml'
+permissions:
+  contents: read
+concurrency:
+  group: verify-cloudflare
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify the published website and live financial APIs
+        run: node scripts/verify-cloudflare.mjs

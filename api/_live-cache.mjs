@@ -39,7 +39,7 @@ export function requestOrigin(req) {
 
 /* The timeout covers response JSON as well as connection/header time. Racing the
    body also bounds implementations that fail to reject promptly after abort. */
-export async function fetchJSON(url, { timeoutMs = 5000 } = {}) {
+export async function fetchJSON(url, { timeoutMs = 5000, fetcher = fetch } = {}) {
   const controller = new AbortController();
   let timer;
   const expired = new Promise((_, reject) => {
@@ -50,7 +50,7 @@ export async function fetchJSON(url, { timeoutMs = 5000 } = {}) {
   });
   try {
     return await Promise.race([(async () => {
-      const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+      const response = await fetcher(url, { signal: controller.signal, cache: 'no-store' });
       if (!response.ok) throw new Error('Saved dashboard reading HTTP ' + response.status);
       const value = await response.json();
       if (!value || typeof value !== 'object' || Array.isArray(value))

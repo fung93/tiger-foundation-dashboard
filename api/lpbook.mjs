@@ -22,8 +22,8 @@ const readUni = createLiveCache({ttlMs:3000,complete:view=>view?.uni?.complete==
 const checkpoints = new Map();
 const readBase = createLiveCache({ complete: view => view?.complete === true });
 
-async function readBook(origin, {uniOnly=false}={}) {
-  const source = await fetchJSON(origin + '/lpbook.json');
+async function readBook(origin, {uniOnly=false,snapshotFetch}={}) {
+  const source = await fetchJSON(origin + '/lpbook.json', {fetcher:snapshotFetch});
   if (!savedBookValid(source, BOOK_VERSION)) throw new Error('The saved LP book is unavailable or malformed.');
   const identity = JSON.stringify(source);
   const checkpointKey=uniOnly?origin+'|uni':origin;
@@ -82,11 +82,11 @@ export default async function handler(req, res) {
       return res.status(200).end(JSON.stringify(base));
     }
     if(query.scope==='uni'){
-      const view=await readUni(origin,()=>readBook(origin,{uniOnly:true}));
+      const view=await readUni(origin,()=>readBook(origin,{uniOnly:true,snapshotFetch:req.snapshotFetch}));
       res.setHeader('cache-control',view.uni?.complete?'public, max-age=0, s-maxage=3, must-revalidate':'no-store');
       return res.status(200).end(JSON.stringify(view));
     }
-    const view = await readLive(origin, () => readBook(origin));
+    const view = await readLive(origin, () => readBook(origin,{snapshotFetch:req.snapshotFetch}));
     if(query.view==='cost-evidence'){
       res.setHeader('cache-control','no-store');
       const result=await readPositionCostEvidence({book:checkpoints.get(origin)?.book,chain:query.chain,positionId:query.positionId});

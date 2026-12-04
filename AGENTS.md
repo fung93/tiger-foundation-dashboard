@@ -2405,3 +2405,19 @@ Read `docs/CLOUDFLARE-MIGRATION.md` for progress, evidence, setup and live-accou
 verification gates. After local review, the owner explicitly requested push on
 4 December 2026. The new website still requires Cloudflare account setup and
 live verification.
+
+### 4 December 2026 — Cloudflare live-refresh repair (fix and push requested)
+
+The owner confirmed the website opens at `tiger-foundation-web.evalissol.workers.dev`
+but reported live refreshes failing. Public API handlers now receive a
+request-scoped `snapshotFetch` from the website Worker. It reads only known
+same-origin public JSON files through `env.ASSETS`, without calling the
+website's public hostname or forwarding private headers. Node/Vercel/preview
+readers retain their ordinary fetch fallback. Financial math, ledgers and the
+agent pause are unchanged. The app shell uses version 206.
+
+`.github/workflows/verify-cloudflare.yml` runs a read-only post-push check of
+the deployed shell and public financial APIs. It has no schedule, collector,
+private endpoint or secret binding. Logs contain status/source timestamps and
+classified failures rather than financial response bodies. Real deployment
+results and remaining limits belong in `docs/CLOUDFLARE-MIGRATION.md`.

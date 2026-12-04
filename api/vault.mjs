@@ -16,7 +16,8 @@ export default async function handler(req, res) {
   try {
     const origin = requestOrigin(req);
     const view = await readLive(origin, async () => {
-      const [book, data] = await Promise.all([fetchJSON(origin + '/lpbook.json'), fetchJSON(origin + '/data.json')]);
+      const options={fetcher:req.snapshotFetch};
+      const [book, data] = await Promise.all([fetchJSON(origin + '/lpbook.json',options), fetchJSON(origin + '/data.json',options)]);
       if (!savedBookValid(book, BOOK_VERSION)) throw new Error('The saved LP book is unavailable or malformed.');
       return vaultValue(undefined, { book, fables: savedFables(data) });
     });
