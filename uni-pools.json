@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "checkedAt": 1796372031,
+  "checkedAt": 1796374403,
   "chains": [
     {
       "key": "base",
       "name": "Base",
       "status": "fresh",
       "quoteComplete": true,
-      "at": 1796372031,
-      "block": 65908280,
+      "at": 1796374404,
+      "block": 65920143,
       "pools": [
         {
           "id": "base:0x1261d6c23a2d719e2543d2d51aec87656050b70d",
@@ -30,38 +30,38 @@
             "symbol": "UNI",
             "address": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
             "decimals": 18,
-            "usd": 4.254475022069393
+            "usd": 4.216187494931989
           },
-          "sqrtPriceX96": "38411086745067420645059511321633915",
-          "sqrtPrice": 484816.0745637871,
-          "tick": 261843,
+          "sqrtPriceX96": "38585099617516719595004010404312229",
+          "sqrtPrice": 487012.4257970745,
+          "tick": 261933,
           "tickSpacing": 60,
-          "activeLiquidity": 147535239139421280,
+          "activeLiquidity": 145121936788384160,
           "feeProtocol": 102,
-          "at": 1796372031,
-          "block": 65908280,
-          "blockHash": "0x4406b9b814adecbb470bb9f0429ce4ff655379c645580c1cd589973ad59945ed",
+          "at": 1796374404,
+          "block": 65920143,
+          "blockHash": "0xfa030682a8929f4524aba7ea51dbdacba94b509399542dff4b73c94fbc1a6809",
           "status": "fresh",
           "feeWindow": {
             "verified": true,
             "method": "fee_growth",
             "seconds": 86400,
-            "fromTs": 1796285631,
-            "toTs": 1796372031,
-            "fromBlock": 65476281,
-            "toBlock": 65908280,
-            "perL0Day": 1.823999291861713e-15,
-            "perL1Day": 4.441499829945673e-16
+            "fromTs": 1796288004,
+            "toTs": 1796374404,
+            "fromBlock": 65488146,
+            "toBlock": 65920143,
+            "perL0Day": 1.878945450302261e-15,
+            "perL1Day": 4.65869245004e-16
           },
-          "volume24hUsd": 242548.0421361186,
-          "fees24hUsd": 606.3701053402966,
-          "apr": 1.9106492640395514,
+          "volume24hUsd": 249433.63467277354,
+          "fees24hUsd": 623.584086681935,
+          "apr": 1.9775907107804178,
           "link": "https://app.uniswap.org/explore/pools/base/0x1261d6c23a2d719e2543d2d51aec87656050b70d",
-          "price": 4.254475022069393,
-          "tvlUsd": 115837.63310973998,
+          "price": 4.216187494931989,
+          "tvlUsd": 115093.6795961613,
           "tradingWindow": {
-            "fromTs": 1796285631,
-            "toTs": 1796372031
+            "fromTs": 1796288004,
+            "toTs": 1796374404
           }
         },
         {
@@ -84,38 +84,38 @@
             "symbol": "UNI",
             "address": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
             "decimals": 18,
-            "usd": 4.2566950553131635
+            "usd": 4.251205362439999
           },
-          "sqrtPriceX96": "38401068995414924280292616295251639",
-          "sqrtPrice": 484689.6327868408,
-          "tick": 261838,
+          "sqrtPriceX96": "38425855149526723430745283842459550",
+          "sqrtPrice": 485002.47803435405,
+          "tick": 261851,
           "tickSpacing": 200,
           "activeLiquidity": 3964173863646590,
           "feeProtocol": 102,
-          "at": 1796372031,
-          "block": 65908280,
-          "blockHash": "0x4406b9b814adecbb470bb9f0429ce4ff655379c645580c1cd589973ad59945ed",
+          "at": 1796374404,
+          "block": 65920143,
+          "blockHash": "0xfa030682a8929f4524aba7ea51dbdacba94b509399542dff4b73c94fbc1a6809",
           "status": "fresh",
           "feeWindow": {
             "verified": true,
             "method": "fee_growth",
             "seconds": 86400,
-            "fromTs": 1796285631,
-            "toTs": 1796372031,
-            "fromBlock": 65476281,
-            "toBlock": 65908280,
-            "perL0Day": 1.6011952114680965e-15,
-            "perL1Day": 4.646981274185195e-16
+            "fromTs": 1796288004,
+            "toTs": 1796374404,
+            "fromBlock": 65488146,
+            "toBlock": 65920143,
+            "perL0Day": 1.6941038508639478e-15,
+            "perL1Day": 4.893036647152071e-16
           },
-          "volume24hUsd": 4261.354254680271,
-          "fees24hUsd": 35.51128545566892,
-          "apr": 0.4966973486560229,
+          "volume24hUsd": 4352.313517595112,
+          "fees24hUsd": 36.26927931329258,
+          "apr": 0.5078940283683849,
           "link": "https://app.uniswap.org/explore/pools/base/0x35d84ae687f0d3bf8548d5470fd04d2abe74f074",
-          "price": 4.2566950553131635,
-          "tvlUsd": 26095.607770790513,
+          "price": 4.251205362439999,
+          "tvlUsd": 26065.05729527857,
           "tradingWindow": {
-            "fromTs": 1796285631,
-            "toTs": 1796372031
+            "fromTs": 1796288004,
+            "toTs": 1796374404
           }
         }
       ],
@@ -126,10 +126,10 @@
     {
       "key": "bnb",
       "name": "BNB Chain",
-      "status": "fresh",
+      "status": "partial",
       "quoteComplete": true,
-      "at": 1796372031,
-      "block": 137345162,
+      "at": 1796374403,
+      "block": 137350432,
       "pools": [
         {
           "id": "bnb:0xbd045175d2a1451a015079f5f3f59ca5c05524ea",
@@ -151,44 +151,48 @@
             "symbol": "UNI",
             "address": "0xbf5140a22578168fd562dccf235e5d43a02ce9b1",
             "decimals": 18,
-            "usd": 4.2571985499758265
+            "usd": 4.221928015727182
           },
-          "sqrtPriceX96": "38398798100040710159688875979",
-          "sqrtPrice": 0.4846609700575517,
-          "tick": -14487,
+          "sqrtPriceX96": "38558858773334969892842046850",
+          "sqrtPrice": 0.4866812197795548,
+          "tick": -14404,
           "tickSpacing": 60,
-          "activeLiquidity": 4.363540340242834e+22,
+          "activeLiquidity": 5.045776976801265e+22,
           "feeProtocol": 102,
-          "at": 1796372031,
-          "block": 137345162,
-          "blockHash": "0x2c1140ab5f7a07bef1c18e4c60346e47f2962b140261ff5cab5ce2189b3adb70",
-          "status": "fresh",
+          "at": 1796374403,
+          "block": 137350432,
+          "blockHash": "0x30bb8d457219c6d890f4b87476753701f953788ebb29cb76bf1c34936978ee1a",
+          "status": "partial",
           "feeWindow": {
             "verified": true,
             "method": "fee_growth",
             "seconds": 86400,
-            "fromTs": 1796285631,
-            "toTs": 1796372031,
-            "fromBlock": 137156018,
-            "toBlock": 137345162,
-            "perL0Day": 1.8548892866471267e-21,
-            "perL1Day": 4.48361251269457e-22
+            "fromTs": 1796288003,
+            "toTs": 1796374403,
+            "fromBlock": 137161285,
+            "toBlock": 137350432,
+            "perL0Day": 1.8217797018696813e-21,
+            "perL1Day": 4.497119747052864e-22
           },
           "volume24hUsd": 94743.14658240735,
           "fees24hUsd": 236.85786645601942,
           "apr": 1.0196175117802129,
           "link": "https://app.uniswap.org/explore/pools/bnb/0xbd045175d2a1451a015079f5f3f59ca5c05524ea",
-          "price": 4.2571985499758265,
-          "tvlUsd": 84789.75719581677,
+          "price": 4.221928015727182,
+          "tvlUsd": 84167.4518810613,
           "tradingWindow": {
             "fromTs": 1796285631,
             "toTs": 1796372031
-          }
+          },
+          "tradingRetained": true,
+          "note": "Current TVL and price are live. Fee readings keep their own recorded period."
         }
       ],
-      "historyReason": null,
+      "historyReason": "rate_limited",
       "poolsWithTrading": 1,
-      "notes": []
+      "notes": [
+        "Some 24-hour trading data is unavailable. Verified prices and fee growth remain available."
+      ]
     }
   ],
   "pools": [
@@ -212,38 +216,38 @@
         "symbol": "UNI",
         "address": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
         "decimals": 18,
-        "usd": 4.254475022069393
+        "usd": 4.216187494931989
       },
-      "sqrtPriceX96": "38411086745067420645059511321633915",
-      "sqrtPrice": 484816.0745637871,
-      "tick": 261843,
+      "sqrtPriceX96": "38585099617516719595004010404312229",
+      "sqrtPrice": 487012.4257970745,
+      "tick": 261933,
       "tickSpacing": 60,
-      "activeLiquidity": 147535239139421280,
+      "activeLiquidity": 145121936788384160,
       "feeProtocol": 102,
-      "at": 1796372031,
-      "block": 65908280,
-      "blockHash": "0x4406b9b814adecbb470bb9f0429ce4ff655379c645580c1cd589973ad59945ed",
+      "at": 1796374404,
+      "block": 65920143,
+      "blockHash": "0xfa030682a8929f4524aba7ea51dbdacba94b509399542dff4b73c94fbc1a6809",
       "status": "fresh",
       "feeWindow": {
         "verified": true,
         "method": "fee_growth",
         "seconds": 86400,
-        "fromTs": 1796285631,
-        "toTs": 1796372031,
-        "fromBlock": 65476281,
-        "toBlock": 65908280,
-        "perL0Day": 1.823999291861713e-15,
-        "perL1Day": 4.441499829945673e-16
+        "fromTs": 1796288004,
+        "toTs": 1796374404,
+        "fromBlock": 65488146,
+        "toBlock": 65920143,
+        "perL0Day": 1.878945450302261e-15,
+        "perL1Day": 4.65869245004e-16
       },
-      "volume24hUsd": 242548.0421361186,
-      "fees24hUsd": 606.3701053402966,
-      "apr": 1.9106492640395514,
+      "volume24hUsd": 249433.63467277354,
+      "fees24hUsd": 623.584086681935,
+      "apr": 1.9775907107804178,
       "link": "https://app.uniswap.org/explore/pools/base/0x1261d6c23a2d719e2543d2d51aec87656050b70d",
-      "price": 4.254475022069393,
-      "tvlUsd": 115837.63310973998,
+      "price": 4.216187494931989,
+      "tvlUsd": 115093.6795961613,
       "tradingWindow": {
-        "fromTs": 1796285631,
-        "toTs": 1796372031
+        "fromTs": 1796288004,
+        "toTs": 1796374404
       },
       "feeHistoryRetained": false,
       "tradingRetained": false
@@ -268,38 +272,38 @@
         "symbol": "UNI",
         "address": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
         "decimals": 18,
-        "usd": 4.2566950553131635
+        "usd": 4.251205362439999
       },
-      "sqrtPriceX96": "38401068995414924280292616295251639",
-      "sqrtPrice": 484689.6327868408,
-      "tick": 261838,
+      "sqrtPriceX96": "38425855149526723430745283842459550",
+      "sqrtPrice": 485002.47803435405,
+      "tick": 261851,
       "tickSpacing": 200,
       "activeLiquidity": 3964173863646590,
       "feeProtocol": 102,
-      "at": 1796372031,
-      "block": 65908280,
-      "blockHash": "0x4406b9b814adecbb470bb9f0429ce4ff655379c645580c1cd589973ad59945ed",
+      "at": 1796374404,
+      "block": 65920143,
+      "blockHash": "0xfa030682a8929f4524aba7ea51dbdacba94b509399542dff4b73c94fbc1a6809",
       "status": "fresh",
       "feeWindow": {
         "verified": true,
         "method": "fee_growth",
         "seconds": 86400,
-        "fromTs": 1796285631,
-        "toTs": 1796372031,
-        "fromBlock": 65476281,
-        "toBlock": 65908280,
-        "perL0Day": 1.6011952114680965e-15,
-        "perL1Day": 4.646981274185195e-16
+        "fromTs": 1796288004,
+        "toTs": 1796374404,
+        "fromBlock": 65488146,
+        "toBlock": 65920143,
+        "perL0Day": 1.6941038508639478e-15,
+        "perL1Day": 4.893036647152071e-16
       },
-      "volume24hUsd": 4261.354254680271,
-      "fees24hUsd": 35.51128545566892,
-      "apr": 0.4966973486560229,
+      "volume24hUsd": 4352.313517595112,
+      "fees24hUsd": 36.26927931329258,
+      "apr": 0.5078940283683849,
       "link": "https://app.uniswap.org/explore/pools/base/0x35d84ae687f0d3bf8548d5470fd04d2abe74f074",
-      "price": 4.2566950553131635,
-      "tvlUsd": 26095.607770790513,
+      "price": 4.251205362439999,
+      "tvlUsd": 26065.05729527857,
       "tradingWindow": {
-        "fromTs": 1796285631,
-        "toTs": 1796372031
+        "fromTs": 1796288004,
+        "toTs": 1796374404
       },
       "feeHistoryRetained": false,
       "tradingRetained": false
@@ -324,41 +328,42 @@
         "symbol": "UNI",
         "address": "0xbf5140a22578168fd562dccf235e5d43a02ce9b1",
         "decimals": 18,
-        "usd": 4.2571985499758265
+        "usd": 4.221928015727182
       },
-      "sqrtPriceX96": "38398798100040710159688875979",
-      "sqrtPrice": 0.4846609700575517,
-      "tick": -14487,
+      "sqrtPriceX96": "38558858773334969892842046850",
+      "sqrtPrice": 0.4866812197795548,
+      "tick": -14404,
       "tickSpacing": 60,
-      "activeLiquidity": 4.363540340242834e+22,
+      "activeLiquidity": 5.045776976801265e+22,
       "feeProtocol": 102,
-      "at": 1796372031,
-      "block": 137345162,
-      "blockHash": "0x2c1140ab5f7a07bef1c18e4c60346e47f2962b140261ff5cab5ce2189b3adb70",
-      "status": "fresh",
+      "at": 1796374403,
+      "block": 137350432,
+      "blockHash": "0x30bb8d457219c6d890f4b87476753701f953788ebb29cb76bf1c34936978ee1a",
+      "status": "partial",
       "feeWindow": {
         "verified": true,
         "method": "fee_growth",
         "seconds": 86400,
-        "fromTs": 1796285631,
-        "toTs": 1796372031,
-        "fromBlock": 137156018,
-        "toBlock": 137345162,
-        "perL0Day": 1.8548892866471267e-21,
-        "perL1Day": 4.48361251269457e-22
+        "fromTs": 1796288003,
+        "toTs": 1796374403,
+        "fromBlock": 137161285,
+        "toBlock": 137350432,
+        "perL0Day": 1.8217797018696813e-21,
+        "perL1Day": 4.497119747052864e-22
       },
       "volume24hUsd": 94743.14658240735,
       "fees24hUsd": 236.85786645601942,
       "apr": 1.0196175117802129,
       "link": "https://app.uniswap.org/explore/pools/bnb/0xbd045175d2a1451a015079f5f3f59ca5c05524ea",
-      "price": 4.2571985499758265,
-      "tvlUsd": 84789.75719581677,
+      "price": 4.221928015727182,
+      "tvlUsd": 84167.4518810613,
       "tradingWindow": {
         "fromTs": 1796285631,
         "toTs": 1796372031
       },
-      "feeHistoryRetained": false,
-      "tradingRetained": false
+      "tradingRetained": true,
+      "note": "Current TVL and price are live. Fee readings keep their own recorded period.",
+      "feeHistoryRetained": false
     }
   ]
 }
