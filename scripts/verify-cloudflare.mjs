@@ -9,9 +9,11 @@ export const CHECKS=[
   ['/api/morpho',v=>v.full===true&&Array.isArray(v.markets)&&v.markets.length===4],
   ['/api/uni?view=live',v=>Array.isArray(v.chains)&&v.chains.length===2&&v.chains.every(c=>c.quoteComplete===true)],
   ['/api/uni?view=market',v=>v.complete===true&&v.schemaVersion==='uni-market-view-v1'],
-  ['/api/uni?view=history',v=>v.complete===true&&Array.isArray(v.trades)],
+  ['/api/uni?view=history&chain=base',v=>v.scope?.[0]==='base'&&v.coverage?.base.current===true&&Array.isArray(v.trades)],
+  ['/api/uni?view=history&chain=bnb',v=>v.scope?.[0]==='bnb'&&v.coverage?.bnb.current===true&&Array.isArray(v.trades)],
   ['/api/uni?view=strategy',v=>v.complete===true&&!!v.book],
   ['/api/lpbook?scope=uni',v=>v.uni?.complete===true],
+  ['/api/lpbook?view=base-portfolio',v=>v.complete===true&&v.schemaVersion==='base-portfolio-v1'],
   ['/api/lpbook',v=>!!v.health&&!Object.keys(v.health.errors||{}).length
     &&!(v.health.unread||[]).length&&!(v.health.unpriced||[]).length
     &&Object.values(v.health.behind||{}).every(n=>n===0)],
@@ -51,11 +53,12 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
     const sourceFailures=Array.isArray(failures)?Object.fromEntries(failures.map((error,i)=>['reading_'+i,failureCategory(String(error))])):
       failures&&typeof failures==='object'?Object.fromEntries(Object.entries(failures)
         .filter(([key])=>/^[a-z0-9 ():_-]{1,60}$/i.test(key)).map(([key,error])=>[key,failureCategory(String(error))])):{};
-    const progress=value?.health?.behind||Object.fromEntries(Object.entries(value?.coverage||{}).map(([key,c])=>[key,c?.remainingBlocks]));
+    const progress=value?.health?.behind||Object.fromEntries(Object.entries(value?.coverage||{}).filter(([key])=>!value.scope||value.scope.includes(key)).map(([key,c])=>[key,c?.remainingBlocks]));
     const remainingBlocks=Object.fromEntries(Object.entries(progress||{}).filter(([key,count])=>
       /^[a-z]{1,15}$/.test(key)&&Number.isSafeInteger(count)&&count>0));
     const backlog=Object.keys(remainingBlocks).length>0&&!Object.keys(sourceFailures).length;
-    return {path,status:response.status,ok,...(!ok?{reason:response.ok&&!value?.error?(backlog?'history_backlog':'incomplete_reading'):failureCategory(value?.error||text)}:{}),
+    const requests=Number(response.headers.get('x-dashboard-upstream-requests'));
+    return {path,status:response.status,ok,...(response.headers.has('x-dashboard-upstream-requests')&&Number.isInteger(requests)&&requests>=0&&requests<=40?{upstreamRequests:requests}:{}),...(!ok?{reason:response.ok&&!value?.error?(backlog?'history_backlog':'incomplete_reading'):failureCategory(value?.error||text)}:{}),
       ...(sourceAt!==null?{sourceAt}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
       ...(Object.keys(remainingBlocks).length?{remainingBlocks}:{}),

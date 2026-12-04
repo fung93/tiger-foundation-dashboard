@@ -15,6 +15,7 @@
 import '../rpc-reader.js';
 import { BASE } from '../base-config.mjs';
 import {KATANA_ASSETS,KATANA_USD_POOLS} from './_katana-config.mjs';
+import {publicReadFetch,requestResource,peerHealth,rpcSources,safeRpcMessage} from './_read-context.mjs';
 import { attributedAprBaseline, prepareBookRewards, registerKatanaRollovers, anchorRewardRollovers } from './_reward-attribution.mjs';
 export { attributeMerklRewards, prepareBookRewards, REWARD_ATTRIBUTION_VERSION } from './_reward-attribution.mjs';
 
@@ -100,12 +101,20 @@ export const toAddr = (word) => '0x' + word.slice(24);
 export const enc24 = (t) => pad(BigInt.asUintN(256, BigInt(t)).toString(16));
 export const lc = (s) => String(s).toLowerCase();
 export const hx = (n) => '0x' + Number(n).toString(16);
-const robinhoodRpc = globalThis.TigerRpc.createPool({urls:CFG.rhRpcs,chainId:4663,paceMs:150,timeoutMs:4000});
-const baseRead = globalThis.TigerRpc.createPool({urls:BASE.rpcs,chainId:BASE.id,paceMs:120,timeoutMs:3000});
+const poolOptions=(key,urls,chainId)=>({urls:rpcSources(key,urls),chainId,paceMs:key==='base'?120:150,
+  timeoutMs:key==='base'?3000:4000,fetch:publicReadFetch,errorMessage:safeRpcMessage});
+const robinhoodRpc = globalThis.TigerRpc.createPool(poolOptions('robinhood',CFG.rhRpcs,4663));
+const baseRead = globalThis.TigerRpc.createPool(poolOptions('base',BASE.rpcs,BASE.id));
+function requestPool(key,urls,id,fallback){
+  return requestResource('core:'+key,()=>{
+    const options=poolOptions(key,urls,id);
+    return globalThis.TigerRpc.createPool({...options,health:peerHealth(id+':'+options.urls.join(','))});
+  },()=>fallback);
+}
 
 export async function rpc(url, method, params) {
-  if (url === CFG.baseRpc) return baseRead(method, params, {totalTimeoutMs:CFG.patient?20000:8000});
-  if (url === CFG.rhRpc) return robinhoodRpc(method, params, CFG.patient
+  if (url === CFG.baseRpc) return requestPool('base',BASE.rpcs,BASE.id,baseRead)(method, params, {totalTimeoutMs:CFG.patient?20000:8000});
+  if (url === CFG.rhRpc) return requestPool('robinhood',CFG.rhRpcs,4663,robinhoodRpc)(method, params, CFG.patient
     ? { maxAttempts: 7, totalTimeoutMs: 120000, retryMaxMs: 20000 } : {totalTimeoutMs:12000});
   /* The public nodes drop a connection now and then; a figure that fails because of one
      reset socket is a figure nobody trusts, so every call gets a few attempts. */
@@ -116,7 +125,7 @@ export async function rpc(url, method, params) {
   const tries = CFG.patient ? 7 : 3;
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch(url, {
+      const r = await publicReadFetch(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
@@ -124,10 +133,11 @@ export async function rpc(url, method, params) {
       });
       if (!r.ok) throw new Error('RPC HTTP ' + r.status);
       const j = await r.json();
-      if (j.error) throw new Error(j.error.message);
+      if (j.error) throw new Error(safeRpcMessage(j.error.message));
       if (!Object.prototype.hasOwnProperty.call(j, 'result')) throw new Error('JSON-RPC result is missing');
       return j.result;
     } catch (e) {
+      if(e?.budgetExhausted)throw e;
       last = e;
       const limited = /too many|rate.?limit|429/i.test(String((e && e.message) || e));
       const wait = limited && CFG.patient ? Math.min(20000, 1000 * 2 ** i) : 250 * (i + 1);
@@ -696,7 +706,7 @@ export async function merklLp() {
   for (const { address } of CFG.wallets) {
     for (const ch of V3.filter((c) => c.merklChain)) {
       try {
-        const response = await fetch(CFG.merklApi + '/users/' + address + '/rewards?chainId=' + ch.merklChain,
+        const response = await publicReadFetch(CFG.merklApi + '/users/' + address + '/rewards?chainId=' + ch.merklChain,
           { signal: AbortSignal.timeout(6000) });
         if (!response.ok) throw new Error('Rewards HTTP ' + response.status);
         const arr = await response.json();

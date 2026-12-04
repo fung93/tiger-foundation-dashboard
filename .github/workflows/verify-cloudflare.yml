@@ -25,5 +25,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Check additional free public RPC sources
+        run: node scripts/verify-public-rpcs.mjs
       - name: Verify the published website and live financial APIs
+        if: always()
         run: node scripts/verify-cloudflare.mjs

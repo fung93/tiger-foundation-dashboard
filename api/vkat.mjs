@@ -1,3 +1,4 @@
+import {publicReadFetch} from './_read-context.mjs';
 /* ============================================================================
    api/vkat: Alex's vKAT votes and their rewards, for the vKAT page.
 
@@ -69,12 +70,12 @@ export function vkatReaders() {
       return Number.isFinite(price)&&price>0?price:null;
     },
     merklUser: async (wallet) => {
-      const r = await fetch(`${MERKL}/users/${wallet}/rewards?chainId=747474&breakdownPage=0`, { signal: AbortSignal.timeout(12000) });
+      const r = await publicReadFetch(`${MERKL}/users/${wallet}/rewards?chainId=747474&breakdownPage=0`, { signal: AbortSignal.timeout(12000) });
       if (!r.ok) throw new Error('Merkl rewards HTTP ' + r.status);
       return r.json();
     },
     campaign: async (id) => {
-      const r = await fetch(`${MERKL}/campaigns?campaignId=${id}`, { signal: AbortSignal.timeout(10000) });
+      const r = await publicReadFetch(`${MERKL}/campaigns?campaignId=${id}`, { signal: AbortSignal.timeout(10000) });
       if (!r.ok) throw new Error('Merkl campaign HTTP ' + r.status);
       const j = await r.json(), c = Array.isArray(j) ? j[0] : j;
       if (!c || !Number.isFinite(c.startTimestamp)) throw new Error('Merkl has no campaign ' + id.slice(0, 10));

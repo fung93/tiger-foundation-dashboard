@@ -5,6 +5,7 @@ const newestFirst=(a,b)=>b.ts-a.ts||a.id.localeCompare(b.id);
 export function validUniTradeFeed(v){
  if(v?.schemaVersion!=='uni-trade-feed-v1'||!Array.isArray(v.book?.wallets)||v.book.wallets.length!==2||!v.book.wallets.every(address)||new Set(v.book.wallets).size!==2
   ||!Array.isArray(v.trades)||v.trades.length>10000||typeof v.complete!=='boolean'||typeof v.historyComplete!=='boolean'||!v.coverage||!v.errors||typeof v.errors!=='object'||!Number.isSafeInteger(v.at)||v.at<=0)return false;
+ if(v.scope!==undefined&&(!Array.isArray(v.scope)||!v.scope.length||v.scope.length>2||new Set(v.scope).size!==v.scope.length||v.scope.some(c=>!chains.includes(c))))return false;
  const ids=new Set();
  for(const t of v.trades){if(!t||!chains.includes(t.chain)||!new RegExp('^'+t.chain+':0x[0-9a-f]{64}$').test(t.id)||ids.has(t.id)||!['buy','sell'].includes(t.side)||!positive(t.uni)||!Number.isSafeInteger(t.ts)||t.ts<=0||typeof t.verified!=='boolean'
    ||!(t.usd===null&&t.price===null||t.verified&&Number.isFinite(t.usd)&&t.usd>=0&&Number.isFinite(t.price)&&t.price>=0&&Math.abs(t.uni*t.price-t.usd)<=Math.max(1e-8,t.usd*1e-10)))return false;ids.add(t.id);}
@@ -32,9 +33,13 @@ export function mergeUniTradeFeeds(previous,next){
  // A cold worker or partial read can lack a check already verified by another
  // response. Keep its date for display while retaining this attempt's status.
  const coverage=Object.fromEntries(chains.map(chain=>{
+  if(next.scope&&!next.scope.includes(chain)&&previous)return [chain,previous.coverage[chain]];
   const reading=next.coverage[chain],priorAt=previous?.coverage[chain].checkedAt;
   const checkedAt=!reading.current&&priorAt>reading.checkedAt?priorAt:reading.checkedAt;
   return [chain,{...reading,checkedAt}];
  }));
- return {...next,coverage,trades:[...rows.values()].sort(newestFirst)};
+ const errors={...previous?.errors};
+ for(const chain of next.scope||chains){delete errors[chain];if(next.errors[chain])errors[chain]=next.errors[chain];}
+ const result={...next,coverage,errors,trades:[...rows.values()].sort(newestFirst),complete:chains.every(c=>coverage[c].current&&!errors[c]),historyComplete:chains.every(c=>coverage[c].historyComplete)};
+ delete result.scope;return result;
 }

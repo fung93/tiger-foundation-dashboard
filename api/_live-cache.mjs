@@ -1,3 +1,4 @@
+import {publicReadFetch} from './_read-context.mjs';
 /* Short, complete-only serverless reads. In-flight callers share one upstream pass;
    a failed refresh never borrows an expired answer or invents a new reading time. */
 export function createLiveCache({ ttlMs = 8000, maxEntries = 8, complete = () => true } = {}) {
@@ -39,7 +40,7 @@ export function requestOrigin(req) {
 
 /* The timeout covers response JSON as well as connection/header time. Racing the
    body also bounds implementations that fail to reject promptly after abort. */
-export async function fetchJSON(url, { timeoutMs = 5000, fetcher = fetch } = {}) {
+export async function fetchJSON(url, { timeoutMs = 5000, fetcher = publicReadFetch } = {}) {
   const controller = new AbortController();
   let timer;
   const expired = new Promise((_, reject) => {

@@ -1,3 +1,4 @@
+import {publicReadFetch,safeRpcMessage} from './_read-context.mjs';
 /* Fixed, free, read-only sources. No wallet addresses, keys, trade execution or
    fabricated revenue shares. Missing providers leave their own source missing. */
 import {CFG,keccakHex} from './_core.mjs';
@@ -57,16 +58,16 @@ export function llamaRevenueDays(data,id,now){
  if(!rows.size)throw Error('No completed Katana reporting days');return [...rows.values()].sort((a,b)=>a.day.localeCompare(b.day));
 }
 async function jsonGet(url){
- const r=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(10000)});
+ const r=await publicReadFetch(url,{redirect:'manual',signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('Revenue source HTTP '+r.status);return r.json();
 }
 function createRpcBudget({maxRequests=64,timeoutMs=22000}={}){
  let used=0;const deadline=Date.now()+timeoutMs;
  return async(method,params)=>{
   if(++used>maxRequests||Date.now()>=deadline)throw Error('Perps reading budget reached; no partial day was saved');
-  const r=await fetch(CFG.katRpc,{method:'POST',headers:{'content-type':'application/json'},
+  const r=await publicReadFetch(CFG.katRpc,{method:'POST',headers:{'content-type':'application/json'},
    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(Math.max(1,Math.min(8000,deadline-Date.now())))});
-  if(!r.ok)throw Error('Katana RPC HTTP '+r.status);const j=await r.json();if(j.error)throw Error(j.error.message);if(!Object.hasOwn(j,'result'))throw Error('Missing Katana RPC result');return j.result;
+  if(!r.ok)throw Error('Katana RPC HTTP '+r.status);const j=await r.json();if(j.error)throw Error(safeRpcMessage(j.error.message));if(!Object.hasOwn(j,'result'))throw Error('Missing Katana RPC result');return j.result;
  };
 }
 export async function readPerpsRevenueDays(existing,{now=Math.floor(Date.now()/1000),maxDays=1,maxRequests=64,timeoutMs=22000,rpc=createRpcBudget({maxRequests,timeoutMs})}={}){

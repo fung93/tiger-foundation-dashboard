@@ -1,4 +1,4 @@
-import {validUniTradeFeed,savedUniTradeFeed,mergeUniTradeFeeds} from './uni-history.mjs?v=199';
+import {validUniTradeFeed,savedUniTradeFeed,mergeUniTradeFeeds} from './uni-history.mjs?v=209';
 import {fetchUniJSON} from './uni-refresh.mjs?v=190';
 import {uniTradeOverview} from './uni-accounting.mjs?v=188';
 import {replayUniStrategy,valueUniStrategy,validateUniStrategy} from './uni-strategy-core.mjs?v=189';
@@ -132,9 +132,15 @@ async function loadTrades(){
  if(tradeBusy||document.hidden)return;
  tradeBusy=true;
  try{
-  const next=await json('/api/uni?view=history',12000);
-  trade=mergeUniTradeFeeds(trade,next);
-  failedNetworks=Object.keys(next.errors);
+  const selected=$('tradeNetwork').value,networks=selected==='all'?Object.keys(TOKENS):[selected];
+  await Promise.all(networks.map(async chain=>{
+   try{const next=await json('/api/uni?view=history&chain='+chain,12000);
+    if(next.scope?.length!==1||next.scope[0]!==chain)throw Error('Unexpected UNI network');
+    trade=mergeUniTradeFeeds(trade,next);
+    failedNetworks=failedNetworks.filter(key=>key!==chain);
+    if(next.errors[chain])failedNetworks.push(chain);
+   }catch{if(!failedNetworks.includes(chain))failedNetworks.push(chain);}
+  }));
   // The service worker may return a previously complete reading while offline.
   for(const [chain,coverage] of Object.entries(trade.coverage)){
    const age=Date.now()/1000-coverage.checkedAt;
@@ -198,7 +204,7 @@ try{
   trade={...saved,complete:false,coverage:Object.fromEntries(Object.entries(saved.coverage).map(([c,s])=>[c,{...s,current:false}]))};
  }
 }catch{}
-$('tradeNetwork').addEventListener('change',renderHistory);window.addEventListener('tf-language-change',render);
+$('tradeNetwork').addEventListener('change',()=>{renderHistory();loadTrades();});window.addEventListener('tf-language-change',render);
 $('uniPnlRecordBtn').addEventListener('click',()=>{renderPnlRecord(lastStrategyTotals,lastStrategyAt);$('uniPnlRecord').showModal();});
 $('uniPnlRecordClose').addEventListener('click',()=>$('uniPnlRecord').close());
 $('uniPnlRecord').addEventListener('click',event=>{if(event.target!==$('uniPnlRecord'))return;const rect=event.target.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)event.target.close();});

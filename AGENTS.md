@@ -2443,3 +2443,15 @@ Node and archive writers keep their original spans. Ambiguous provider quota
 code -32005 alone is no longer treated as evidence to recursively split logs.
 The read-only probe distinguishes a verified history backlog from a failed
 provider and allows bounded catch-up retries before reporting success.
+
+The real v208 probe still failed: UNI history exceeded the Free subrequest
+ceiling; Base log reads hit denied/rate-limited providers and Robinhood
+vault/Fables timed out. V209 adds the server-only `_read-context.mjs` with
+an aggregate 40-HTTP-call budget and per-invocation RPC queues. Share completed
+health facts only, never active I/O between Worker requests. Optional private
+RPC bindings remain server-only, redact errors and refuse redirects. The
+default UNI Hub history request now checks Base only; each requested network
+uses its own invocation and explicit scope. Client/server merges must retain
+other-chain execution proofs and immutable costs. Changed Hub/history assets
+and shell use **209**. The read-only workflow probes additional public RPCs;
+do not describe a GitHub-runner success as Worker-region verification.

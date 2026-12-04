@@ -47,4 +47,11 @@ function fixture(send){
  eq(await f.read('eth_getLogs',[{fromBlock:'0x1',toBlock:'0x4'}]),[{source:'complete-C',from:1,to:4}],
   'Failover retries the whole original interval and never combines an incomplete provider prefix');
 }
+{
+ const f=fixture((_url,q)=>q.method==='eth_chainId'?response(id):q.method==='eth_getLogs'?new Response('',{status:403}):response('0x67'));
+ await assert.rejects(()=>f.read('eth_getLogs',[{fromBlock:'0x1',toBlock:'0x2'}]),/403/);n++;
+ eq(await f.read('eth_blockNumber',[]),'0x67','A provider denying historical logs can still supply current wallet readings');
+ const before=f.calls.length;await assert.rejects(()=>f.read('eth_getLogs',[{fromBlock:'0x1',toBlock:'0x2'}]),/403/);n++;
+ eq(f.calls.length,before,'Historical-method access failures cool down without blocking current reads');
+}
 console.log('Read-only RPC pools, chain identity, pinned reads and rate-limit recovery: '+n+' assertions passed.');

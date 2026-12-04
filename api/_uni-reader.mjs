@@ -1,6 +1,7 @@
 import {encodeAgg3,decodeAgg3,keccakHex} from './_core.mjs';
 import {UNI_CHAINS,UNI_FEE_TIERS,UNI_MULTICALL} from './_uni-config.mjs';
 import {uniPoolLink,uniPriceFromSqrt} from '../uni-core.mjs';
+import {publicReadFetch,peerHealth,rpcSources,safeRpcMessage} from './_read-context.mjs';
 
 const hex=n=>'0x'+n.toString(16),pad=n=>String(n).replace(/^0x/,'').padStart(64,'0');
 const word=(data,i=0)=>{if(!/^0x[0-9a-f]+$/i.test(data||'')||data.length<66+i*64)throw Error('Incomplete contract reading');return BigInt('0x'+data.slice(2+i*64,66+i*64));};
@@ -20,9 +21,10 @@ function validBlock(row, tag) {
 }
 
 const livePeers=new Map();
-export function createUniRpc(chain,{fetcher=fetch,timeoutMs=14000,maxRequests=64,nowMs=()=>Date.now(),minIntervalMs=0,rateRetries=0,retryDelayMs=250,requestTimeoutMs=3500,preferHealthy=false}={}){
-  const deadline=nowMs()+timeoutMs,verified=new Set(),disabled=new Map(),peerKey=chain.id+':'+chain.rpcs.join(','),prior=preferHealthy&&livePeers.get(peerKey);
-  let used=0,preferred=prior&&chain.rpcs.includes(prior.url)?chain.rpcs.indexOf(prior.url):0,nextSend=0;
+export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxRequests=64,nowMs=()=>Date.now(),minIntervalMs=0,rateRetries=0,retryDelayMs=250,requestTimeoutMs=3500,preferHealthy=false}={}){
+  const urls=rpcSources(chain.key,chain.rpcs),deadline=nowMs()+timeoutMs,disabled=new Map(),peerKey=chain.id+':'+urls.join(','),prior=preferHealthy&&livePeers.get(peerKey);
+  const facts=(fetcher===publicReadFetch&&peerHealth('uni:'+peerKey))||{verified:new Set(),cooldown:new Map(),failures:new Map(),methodCooldown:new Map(),methodFailures:new Map(),preferred:0},verified=facts.verified;
+  let used=0,preferred=prior&&urls.includes(prior.url)?urls.indexOf(prior.url):facts.preferred,nextSend=0;
   async function sendOnce(url,method,params){
     const slot=Math.max(nowMs(),nextSend);nextSend=slot+minIntervalMs;
     if(slot>nowMs())await new Promise(resolve=>setTimeout(resolve,slot-nowMs()));
@@ -30,7 +32,7 @@ export function createUniRpc(chain,{fetcher=fetch,timeoutMs=14000,maxRequests=64
     const controller=new AbortController();let timer;
     const expired=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('Pool source timed out'));},Math.max(1,Math.min(requestTimeoutMs,deadline-nowMs())));});
     try{return await Promise.race([(async()=>{const r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:controller.signal});
-      if(!r.ok)throw Error('Pool source HTTP '+r.status);const j=await r.json();if(j.error)throw Object.assign(Error(String(j.error.message).slice(0,180)),{rpcCode:j.error.code});if(!Object.hasOwn(j,'result'))throw Error('Missing RPC result');return j.result;})(),expired]);}finally{clearTimeout(timer);}
+      if(!r.ok)throw Error('Pool source HTTP '+r.status);const j=await r.json();if(j.error)throw Object.assign(Error(safeRpcMessage(j.error.message)),{rpcCode:j.error.code});if(!Object.hasOwn(j,'result'))throw Error('Missing RPC result');return j.result;})(),expired]);}finally{clearTimeout(timer);}
   }
   async function send(url,method,params){
     for(let attempt=0;;attempt++)try{return await sendOnce(url,method,params);}catch(error){
@@ -41,16 +43,25 @@ export function createUniRpc(chain,{fetcher=fetch,timeoutMs=14000,maxRequests=64
   return async(method,params,{validate}={})=>{
     if(!['eth_chainId','eth_blockNumber','eth_getBlockByNumber','eth_getLogs','eth_call','eth_getCode','eth_getTransactionCount','eth_getTransactionReceipt','eth_getTransactionByHash'].includes(method))throw Error('Read-only RPC methods only');
     let last,rangeError;
-    for(let n=0;n<chain.rpcs.length;n++){
-      const index=(preferred+n)%chain.rpcs.length,url=chain.rpcs[index];
+    for(let n=0;n<urls.length;n++){
+      const index=(preferred+n)%urls.length,url=urls[index];
+      const methodKey=url+'|'+method;
+      if(Math.max(facts.cooldown.get(url)||0,facts.methodCooldown.get(methodKey)||0)>nowMs()){last=facts.methodFailures.get(methodKey)||facts.failures.get(url)||last;continue;}
       if(disabled.get(url)?.has(method))continue;
       try{if(!verified.has(url)){if(Number(BigInt(await send(url,'eth_chainId',[])))!==chain.id)throw Error('RPC chain does not match');verified.add(url);}
         const value=await send(url,method,params);
         if(method==='eth_getBlockByNumber'&&!validBlock(value,params[0]))throw Error('Incomplete block reading from this provider');
         if(method==='eth_blockNumber'&&(!/^0x[0-9a-f]+$/i.test(value||'')||BigInt(value)<=0n))throw Error('Incomplete block number from this provider');
         if(validate&&!validate(value))throw Error('Incomplete contract readings from this provider');preferred=index;
-        if(preferHealthy){livePeers.set(peerKey,{url});if(livePeers.size>32)livePeers.delete(livePeers.keys().next().value);}return value;
-      }catch(e){last=e;if(method==='eth_getLogs'&&uniLogRangeError(e))rangeError=e;
+        facts.preferred=index;if(preferHealthy){livePeers.set(peerKey,{url});if(livePeers.size>32)livePeers.delete(livePeers.keys().next().value);}return value;
+      }catch(e){if(e?.budgetExhausted)throw e;last=e;facts.failures.set(url,e);
+        if(/chain does not match/.test(e.message))facts.cooldown.set(url,Infinity);
+        else if(/HTTP (401|403)/.test(e.message)){
+          if(!verified.has(url))facts.cooldown.set(url,nowMs()+60000);
+          else{facts.methodCooldown.set(methodKey,nowMs()+60000);facts.methodFailures.set(methodKey,e);}
+        }
+        else if(/429|rate.?limit|too many requests|quota|capacity/i.test(e.message))facts.cooldown.set(url,nowMs()+10000);
+        if(method==='eth_getLogs'&&uniLogRangeError(e))rangeError=e;
         if(unavailableMethod(e)){if(!disabled.has(url))disabled.set(url,new Set());disabled.get(url).add(method);}}
     }
     // Preserve an actionable range error even if a later peer disables logs.

@@ -255,10 +255,75 @@ can be reused within the existing bounded history budget.
 - [x] Fault-test quota/range distinction and archive failover.
 - [x] Run `npm run check` across all 106 suites.
 - [x] Finish the v208 native/browser check.
-- [ ] Publish v208.
-- [ ] Verify the actual v208 financial APIs.
+- [x] Publish v208.
+- [x] Probe the actual v208 financial APIs and retain the failures below.
 
 V208 passed all 106 project suites, 16 bounded-ledger assertions, 10 quota
 classification/failover assertions, 21 probe assertions and 196 native browser
 assertions. The final Wrangler dry-run passed and the public snapshot files
 remain unedited by the repair.
+
+### Request isolation and free RPC investigation, v209
+
+V208 (`dd6ef46`, Cloudflare website version
+`53fc6d1c-9fc0-4592-88a2-c4ecebee4912`) built successfully. Probe run
+`47295690125` still failed. It verified Lending, UNI market/current pools, the
+LP widget, all six Strategy pairs, vKAT and KAT trades. UNI trade checks hit the
+platform's subrequest ceiling. Base historical reads hit access/rate limits;
+Robinhood vault/Fables reads timed out. A successful build alone is not a
+successful financial refresh.
+
+The original Vercel code/configuration contains public RPCs rather than an
+RPC account credential. No project `.env`, `.vercel/project.json` or RPC
+environment binding was available in this workspace. The Vercel connector and
+CLI are unavailable, and the GitHub integration cannot list repository secrets
+(HTTP 403). Private Vercel account settings have **not** been inspected, and no
+credential is assumed to exist or to be absent there. No secret values were
+requested or printed.
+
+V209 keeps one aggregate limit of 40 external HTTP requests per public Worker
+invocation, leaving room below Cloudflare Free's 50-subrequest ceiling for
+assets/cache operations. Active RPC queues and identity-check promises belong
+to one invocation. Only completed identity facts, peer preferences and cooldowns
+are shared. Archive jobs retain their original independent budgets.
+
+UNI Hub now requests trade history separately for the selected Base/BNB scope.
+The default Base view does not scan BNB. Scoped client/server merging preserves
+the other chain's fills, raw proofs, check dates and original execution costs.
+No failed interval advances a cursor. Cached source times are unchanged.
+
+Optional **server-only secrets** `BASE_RPC_URL`, `ROBINHOOD_RPC_URL`,
+`BNB_RPC_URL` can prioritize an existing
+provider without publishing its URL in browser assets. They are unnecessary
+when keyless peers work. HTTPS, identity checks, redirect refusal and error
+redaction protect these settings. No paid service is enabled by the code, and
+no new RPC account has been created.
+
+The read-only verification workflow also checks additional keyless providers
+listed by Chainlist, including OnFinality, 1RPC and Pocket. It checks identity,
+current block, contract response and filtered logs, logging only provider names
+and outcome metadata. A GitHub-runner success is preliminary; actual Worker
+API checks must establish availability from the deployed Cloudflare region.
+
+- [x] Inspect available original Vercel configuration and credential names.
+- [x] Fault-test the invocation budget and independent concurrent contexts.
+- [x] Verify scoped UNI trade/coverage merges and immutable accounting.
+- [x] Complete `npm run check` for v209 (107 suites).
+- [x] Complete the native Worker/concurrency checks and Wrangler dry-run.
+- [ ] Publish the repair and run real provider/API checks.
+- [ ] Resolve or explicitly identify remaining live-account/source blockers.
+
+Current focused evidence: 22 request-context assertions, 18 RPC pool
+assertions, 79 trade-feed assertions, 72 transfer-fallback assertions,
+60 website assertions and 21 live-probe assertions passed. The UNI Hub
+startup/retry test also passed. This does not certify live provider availability.
+
+The native `workerd` concurrency fixture reproduced a timed-out Base wallet
+reading while a different LP-history request used the old shared queue. The
+request-isolated implementation returns both successfully, including complete
+Base wallet valuation. The 196 mobile/desktop browser checks passed. Native
+UNI current/market and both scoped fee-history reads passed; each complete
+fee-history fixture used 31 HTTP requests. All four lending markets passed.
+Wrangler compiled the final Worker bundle successfully. The financial ledgers
+were not edited by this code repair. Provider access on the real Worker remains
+the next verification gate.

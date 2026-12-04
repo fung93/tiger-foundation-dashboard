@@ -56,18 +56,18 @@ function aggregateResult(hex) {
   return out;
 }
 let nextId = 0;
-export async function katanaRpc(method, params, { rpcs = RPCS, timeout = 6500 } = {}) {
+export async function katanaRpc(method, params, { rpcs = RPCS, timeout = 6500, fetcher = fetch, errorMessage = String } = {}) {
   let last;
   for (const url of rpcs) {
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+      const r = await fetcher(url, { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: ++nextId, method, params }), signal: AbortSignal.timeout(timeout) });
       if (!r.ok) throw new Error('Katana RPC HTTP ' + r.status);
       const j = await r.json();
-      if (j.error) throw new Error(j.error.message || 'Katana RPC error');
+      if (j.error) throw new Error(errorMessage(j.error.message || 'Katana RPC error'));
       if (j.result == null) throw new Error('Katana RPC returned no result');
       return j.result;
-    } catch (e) { last = e; }
+    } catch (e) { if(e?.budgetExhausted)throw e;last = e; }
   }
   throw last || new Error('No Katana RPC endpoints are configured');
 }

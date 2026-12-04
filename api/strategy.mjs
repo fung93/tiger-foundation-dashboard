@@ -1,3 +1,4 @@
+import {publicReadFetch} from './_read-context.mjs';
 /* ============================================================================
    api/strategy: Katana owner trading-fee pools for the Strategy page. Live pool
    state, complete 24-hour swaps and seven-day fee growth drive the estimates.
@@ -80,7 +81,7 @@ const enc24 = (t) => BigInt.asUintN(24, BigInt(t)).toString(16).padStart(6, '0')
 const need = (r, label) => { if (!r || !r.ok || r.data.length < 66) throw new Error('Could not read ' + label); return r.data; };
 
 async function merkl(path) {
-  const r = await fetch(CFG.merklApi + path, { signal: AbortSignal.timeout(10000) });
+  const r = await publicReadFetch(CFG.merklApi + path, { signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error('Merkl HTTP ' + r.status);
   return r.json();
 }
@@ -222,7 +223,7 @@ const getJson = async (url, retry = 1) => {
   const wait = lastPerpsCall + 250 - Date.now();
   if (wait > 0) await pause(wait);
   lastPerpsCall = Date.now();
-  try { const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('Katana Perps HTTP ' + r.status); return await r.json(); }
+  try { const r = await publicReadFetch(url, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error('Katana Perps HTTP ' + r.status); return await r.json(); }
   catch (e) { if (!retry) throw e; await pause(700); return getJson(url, retry - 1); }
 };
 export async function readPerps(symbols) {

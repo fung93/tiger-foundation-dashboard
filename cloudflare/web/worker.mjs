@@ -10,6 +10,7 @@ import katTrades from '../../api/kat-trades.mjs';
 import vkat from '../../api/vkat.mjs';
 import { forwardAgentRequest } from '../../api/_agent-gateway.mjs';
 import { invokeNodeHandler } from '../http.mjs';
+import {withPublicReadContext,publicReadStats} from '../../api/_read-context.mjs';
 
 const routes = new Map([
   ['/api/lpbook', lpbook], ['/api/vault', vault], ['/api/fables', fables],
@@ -103,11 +104,12 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
       if (hit) return forClient(hit, request.method);
       let work = pending.get(key.url);
       if (!work) {
-        work = (async () => {
+        work = withPublicReadContext(env,async () => {
           try {
             const response = await invokeNodeHandler(handler,
               new Request(forwarded, { method: 'GET' }), { privateResponse: false,
                 snapshotFetch: snapshotReader(request, env.ASSETS) });
+            response.headers.set('x-dashboard-upstream-requests',String(publicReadStats().used));
             const seconds = cacheSeconds(response);
             if (seconds && shared) {
               const stored = new Response(response.clone().body, { status: response.status, headers: response.headers });
@@ -119,7 +121,7 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
           } catch {
             return error(502, 'The live reading could not be refreshed.');
           }
-        })().finally(() => pending.delete(key.url));
+        }).finally(() => pending.delete(key.url));
         pending.set(key.url, work);
       }
       return forClient((await work).clone(), request.method);
