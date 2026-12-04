@@ -86,7 +86,7 @@ globalThis.fetch = async (url, init) => {
   if (mode === 'transport-failed') return { ok: false, status: 503 };
   if (method === 'eth_chainId') result = CFG.rhRpcs.includes(url)?hx(4663):chainWrong && url === BASE.rpcs[0] ? '0x1' : hx(BASE.id);
   else if (method === 'eth_blockNumber') result = hx(head);
-  else if (method === 'eth_getBlockByNumber') result = { number: params[0], timestamp: hx(now / 1000 - (head - Number(BigInt(params[0]))) * 2 - (mode === 'stale-block' ? 100 : 0)) };
+  else if (method === 'eth_getBlockByNumber') {const n=params[0]==='latest'?head:Number(BigInt(params[0]));result={number:hx(n),timestamp:hx(now/1000-(head-n)*2-(mode==='stale-block'?100:0))};}
   else if (method === 'eth_getBalance') result = mode === 'empty' ? '0x0' : hx(10 ** 16);
   else if (method === 'eth_call') {
     if (params[0].to.toLowerCase() === CFG.multicall.toLowerCase()) result = aggregate(calls(params[0].data).map(call => contract(call, params[1])));

@@ -1,7 +1,7 @@
 /* Base holdings use the LP Book's actual V3 reader, not the UNI guide's pool list.
    One tracked wallet per reading; the other wallet is counted by Tiger Vault. */
 import { BASE } from '../base-config.mjs';
-import { CFG, chainOf, rpc, multi, pad, hx, v3Candidates, v3Rows, rowPrices, r2, baseDollarQuote } from './_core.mjs';
+import { CFG, chainOf, rpc, multi, pad, hx, currentBlock, v3Candidates, v3Rows, rowPrices, r2, baseDollarQuote } from './_core.mjs';
 
 const word = (result, index = 0) => {
   if (!result?.ok || !/^0x[0-9a-f]+$/i.test(result.data || '') || result.data.length < 66 + index * 64)
@@ -29,9 +29,9 @@ export async function readBasePortfolio({ address = CFG.wallet, now = Date.now,
   readRpc = rpc, readMulti = multi, discover = v3Candidates, readRows = v3Rows } = {}) {
   const owner = String(address).toLowerCase();
   if (!CFG.wallets.some(w => w.address.toLowerCase() === owner)) throw Error('Choose a tracked Base wallet');
-  const chain = chainOf('base'), number = checkedRaw(await readRpc(CFG.baseRpc, 'eth_blockNumber', []));
+  const chain = chainOf('base'), block = await currentBlock(CFG.baseRpc,{readRpc,now}),number=checkedRaw(block.number);
   if (number > BigInt(Number.MAX_SAFE_INTEGER)) throw Error('Invalid Base block');
-  const tag = hx(Number(number)), block = await readRpc(CFG.baseRpc, 'eth_getBlockByNumber', [tag, false]);
+  const tag = hx(Number(number));
   const ts = Number(checkedRaw(block?.timestamp)) * 1000, at = typeof now === 'function' ? now() : now;
   if (checkedRaw(block?.number) !== number || !Number.isFinite(ts) || at - ts < -30000 || at - ts > 90000)
     throw Error('The Base block is not current');

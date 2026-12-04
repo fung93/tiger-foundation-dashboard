@@ -2477,3 +2477,13 @@ single results must still fail. BNB recent backfills stream one window at a
 time and jobs use their longer allowance instead of the foreground 18 seconds.
 Keep every receipt/hash, cost basis and whole-chain rollback rule. Shell **211**;
 Hub/history modules remain **209**. No agent schedule or financial ledger edits.
+
+V211 real-browser verification passed UNI Hub LIVE with current capital/history
+and LP cards. Both recent trade chains reached verified head without errors;
+older BNB archive coverage remains explicitly incomplete. Portfolio still had
+a Base warning and some 40-call starvation. V212 reads one validated current
+Base header with provider failover, pins valuation to it, and retries malformed
+multicall envelopes without reinterpreting legitimate reverted inner calls.
+Public limits are 46 external calls (45 for the widget with three source assets),
+leaving exact room for source/cache operations under Free's 50 ceiling. Tests
+count the entire allowance, not just RPC calls. Shell **212**. Keep agent paused.

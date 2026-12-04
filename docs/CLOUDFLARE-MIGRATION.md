@@ -439,3 +439,45 @@ job opens Portfolio and UNI Hub from a clean profile to test actual public-page
 rendering and cross-origin RPC access. Private agent requests are intercepted
 locally, and no conversations, cookies, screenshots or financial values are
 recorded. Playwright is temporary CI tooling only, with no production dependency.
+
+### V211 real-browser findings and v212 Portfolio completion
+
+Commit `3a95136` and the subsequent snapshot builds activated shell **211**.
+Run `47341341600` verified Base and BNB current trade history, UNI cash history,
+current UNI LP accounting, Lending, Fables, all six Strategy fee pairs, vKAT and
+KAT trades. The clean-browser check verified UNI Hub as LIVE with capital,
+history and LP cards present and no JavaScript errors. Portfolio still had a
+Base warning; the Base wallet endpoint failed after two requests before reading
+balances, and full LP/vault reads sometimes exhausted the conservative 40-call
+allowance. These failures remain explicit rather than a passing overall check.
+
+The corrected BNB writer completed with both recent cursors exactly at their
+verified heads and no current-source errors (`8f27de3`). Older archive coverage
+remains incomplete and is not relabeled complete. The existing dashboard job
+also refreshed its records successfully (`2473edd`, source 13:12 UTC).
+
+V212 reads the Base header as one coherent `latest` block, validates its number
+and original timestamp inside provider failover, and pins subsequent balances
+and LP values to that block. Missing or stale headers and malformed multicall
+envelopes can try another chain-verified source. A legitimate reverted inner
+contract call still remains an explicit unavailable reading.
+
+The public HTTP allowance now uses the inspected per-route asset counts:
+46 external reads plus up to two source assets/cache lookup/cache write, or
+45 for the widget's three source assets. Their total is at most Free's 50
+subrequests; the test exercises both exact ceilings. No financial calculation,
+ledger or agent policy changes. The shell is **212**.
+
+- [x] Verify UNI Hub LIVE in a clean real browser.
+- [x] Confirm both recent UNI trade collectors reached head without errors.
+- [x] Fault-test coherent current headers and malformed-contract failover.
+- [x] Count all widget/vault asset, cache and external requests within 50.
+- [x] Finish v212 project/native/build checks (107 suites).
+- [ ] Verify Portfolio and every financial API on the deployed v212 site.
+
+V212 passed all 107 project suites, including 414 Base portfolio/ledger
+assertions, 38 request-context/header/failover assertions and 66 website/asset
+budget assertions. Native Worker API and simultaneous LP/wallet reads passed;
+the Wrangler dry-run passed. Real-browser Portfolio verification remains the
+final gate. Both recent UNI collectors and the existing ledger writer already
+completed successfully; no new credentials or paid service are needed for them.

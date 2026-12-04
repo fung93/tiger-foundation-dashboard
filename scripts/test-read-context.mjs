@@ -3,7 +3,7 @@ import {withPublicReadContext,withReadAllowance,publicReadStats,publicReadFetch,
 import {createUniRpc} from '../api/_uni-reader.mjs';
 import {createUniTransferBatch} from '../api/_uni-transfers.mjs';
 import {UNI_CHAINS} from '../api/_uni-config.mjs';
-import {CFG,pad,rpc} from '../api/_core.mjs';
+import {CFG,pad,rpc,currentBlock,multi} from '../api/_core.mjs';
 import {TRANSFER} from '../uni-trade-core.mjs';
 let n=0;const eq=(a,b,m)=>{assert.deepEqual(a,b,m);n++;};
 const previous=globalThis.fetch,requests=[];
@@ -50,6 +50,33 @@ try{
  });
  await assert.rejects(()=>withPublicReadContext({BASE_RPC_URL:'http://rpc.fixture.test'},async()=>rpcSources('base',[])),/HTTPS/);n++;
  eq(PUBLIC_READ_LIMIT<50,true,'The HTTP budget leaves room for the platform cache and asset operations');
+
+ const blockAt=Math.floor(Date.now()/1000);let invalidHeaders=0;
+ globalThis.fetch=async(url,init)=>{
+  const q=JSON.parse(init.body);
+  if(q.method==='eth_chainId')return Response.json({result:'0x2105'});
+  eq(q.method,'eth_getBlockByNumber','The Base valuation obtains its number and timestamp from the same header');
+  eq(q.params,['latest',false],'A fresh tip does not depend on another provider having the previous peer’s newest block');
+  if(url===UNI_CHAINS.base.rpcs[0]){invalidHeaders++;return Response.json({result:null});}
+  return Response.json({result:{number:'0x123',timestamp:'0x'+blockAt.toString(16)}});
+ };
+ await withPublicReadContext({},async()=>{
+  eq((await currentBlock(CFG.baseRpc)).number,'0x123','A missing primary header recovers through another chain-verified provider');
+ });
+ eq(invalidHeaders,1,'An invalid primary header is not accepted or retried as a valid valuation');
+ const W=v=>pad(BigInt(v).toString(16)),complete='0x'+[32,1,32,1,64,32,7].map(W).join('');let malformed=0;
+ globalThis.fetch=async(url,init)=>{
+  const q=JSON.parse(init.body);
+  if(q.method==='eth_chainId')return Response.json({result:'0x'+(4663).toString(16)});
+  if(url===CFG.rhRpcs[0]){malformed++;return Response.json({result:'0x'});}
+  eq(q.params[1],'0x64','Multicall failover keeps the original valuation block');
+  return Response.json({result:complete});
+ };
+ await withPublicReadContext({},async()=>{
+  eq(await multi(CFG.rhRpc,[{to:CFG.rhNpm,data:'0x70a08231'+pad(CFG.wallet)}],'0x64'),[{ok:true,data:'0x'+W(7)}],
+   'Malformed contract data fails over before it can turn into a missing wallet or LP');
+ });
+ eq(malformed,1,'An incomplete multicall source is rejected once');
 
  globalThis.fetch=async(_url,init)=>{
   requests.push({});const q=JSON.parse(init.body);

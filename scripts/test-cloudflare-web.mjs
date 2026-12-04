@@ -7,6 +7,7 @@ import { resolve, join } from 'node:path';
 import { createDashboardWorker } from '../cloudflare/web/worker.mjs';
 import { buildCloudflare } from './build-cloudflare.mjs';
 import { fetchJSON } from '../api/_live-cache.mjs';
+import {publicReadFetch} from '../api/_read-context.mjs';
 
 let checks = 0;
 const eq = (actual, expected, note) => { assert.deepEqual(actual, expected, note); checks++; };
@@ -131,6 +132,19 @@ try {
   eq(sourceFailed.status, 502, 'A missing asset is a source failure rather than an empty financial reading');
   eq(sourceFailed.headers.get('cache-control'), 'no-store', 'A source failure cannot be cached as fresh');
   eq((await sourceWorker.fetch(req('/api/lpbook'), sourceEnv)).status, 200, 'The next source attempt recovers without a failure cache');
+  for(const [path,snapshots,limit]of [['/api/lp',['/positions.json','/data.json','/lpbook.json'],45],['/api/vault',['/data.json','/lpbook.json'],46]]){
+    let external=0,assets=0,cacheCalls=0;
+    globalThis.fetch=async()=>{external++;return Response.json({result:0});};
+    const budgetWorker=createDashboardWorker({cache:{async match(){cacheCalls++;},async put(){cacheCalls++;}},handlers:new Map([[path,async(req,res)=>{
+      for(const source of snapshots)await (await req.snapshotFetch('https://web.test'+source)).text();
+      for(let i=0;i<60;i++)try{await (await publicReadFetch('https://public.fixture.test')).text();}catch(e){if(e.budgetExhausted)break;throw e;}
+      res.setHeader('cache-control','public, s-maxage=3');res.json({checked:true});
+    }]])});
+    const answer=await budgetWorker.fetch(req(path),{...env,ASSETS:{async fetch(){assets++;return Response.json({});}}});
+    eq(answer.status,200,'The endpoint can report a bounded reading without hitting the platform limit');
+    eq(external,limit,'The external allowance leaves room for this endpoint’s actual snapshot count');
+    eq(external+assets+cacheCalls,50,'RPCs, snapshots and cache operations together fit Cloudflare Free’s subrequest ceiling');
+  }
 } finally { globalThis.fetch = originalFetch; }
 
 const root = fileURLToPath(new URL('../', import.meta.url));

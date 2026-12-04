@@ -7,7 +7,7 @@ const storage=new AsyncLocalStorage(),health=new Map();
 const bindings={base:'BASE_RPC_URL',bnb:'BNB_RPC_URL',robinhood:'ROBINHOOD_RPC_URL'};
 export const PUBLIC_READ_LIMIT=46;
 
-export function withPublicReadContext(env,read,{limit=40}={}){
+export function withPublicReadContext(env,read,{limit=PUBLIC_READ_LIMIT}={}){
  if(!Number.isSafeInteger(limit)||limit<1||limit>PUBLIC_READ_LIMIT)throw Error('Invalid public reading budget');
  return storage.run({env,limit,used:0,resources:new Map()},read);
 }

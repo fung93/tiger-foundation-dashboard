@@ -198,6 +198,7 @@
           if (!facts.verified.has(url)) await verified.get(url);
           var value = method === 'eth_chainId' ? '0x' + chain.toString(16) : await read(url, method, params,
             Object.assign({}, config, { totalTimeoutMs: Math.max(1, deadline - now()) }));
+          if (config.validate && !config.validate(value)) throw Error('RPC result could not be verified');
           facts.preferred = urls.indexOf(url);
           return value;
         } catch (error) {

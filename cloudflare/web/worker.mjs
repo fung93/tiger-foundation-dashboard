@@ -121,7 +121,7 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
           } catch {
             return error(502, 'The live reading could not be refreshed.');
           }
-        },{limit:url.pathname==='/api/strategy'?46:40}).finally(() => pending.delete(key.url));
+        },{limit:url.pathname==='/api/lp'?45:46}).finally(() => pending.delete(key.url));
         pending.set(key.url, work);
       }
       return forClient((await work).clone(), request.method);

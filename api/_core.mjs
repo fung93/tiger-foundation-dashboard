@@ -113,10 +113,10 @@ function requestPool(key,urls,id,fallback){
   },()=>fallback);
 }
 
-export async function rpc(url, method, params) {
-  if (url === CFG.baseRpc) return requestPool('base',BASE.rpcs,BASE.id,baseRead)(method, params, {totalTimeoutMs:CFG.patient?20000:8000});
+export async function rpc(url, method, params, overrides={}) {
+  if (url === CFG.baseRpc) return requestPool('base',BASE.rpcs,BASE.id,baseRead)(method, params, {totalTimeoutMs:CFG.patient?20000:8000,...overrides});
   if (url === CFG.rhRpc) return requestPool('robinhood',CFG.rhRpcs,4663,robinhoodRpc)(method, params, CFG.patient
-    ? { maxAttempts: 7, totalTimeoutMs: 120000, retryMaxMs: 20000 } : {totalTimeoutMs:12000});
+    ? { maxAttempts: 7, totalTimeoutMs: 120000, retryMaxMs: 20000,...overrides } : {totalTimeoutMs:12000,...overrides});
   /* The public nodes drop a connection now and then; a figure that fails because of one
      reset socket is a figure nobody trusts, so every call gets a few attempts. */
   /* A node that says "too many requests" is waited out rather than retried at once: patiently
@@ -136,6 +136,7 @@ export async function rpc(url, method, params) {
       const j = await r.json();
       if (j.error) throw new Error(safeRpcMessage(j.error.message));
       if (!Object.prototype.hasOwnProperty.call(j, 'result')) throw new Error('JSON-RPC result is missing');
+      if(overrides.validate&&!overrides.validate(j.result))throw Error('RPC result could not be verified');
       return j.result;
     } catch (e) {
       if(e?.budgetExhausted)throw e;
@@ -146,6 +147,20 @@ export async function rpc(url, method, params) {
     }
   }
   throw last;
+}
+
+/* Read a coherent current header in one request. A missing/stale header must
+   try another verified peer before it can invalidate the wallet's valuation. */
+export async function currentBlock(url,{readRpc=rpc,now=Date.now}={}){
+  const at=typeof now==='function'?now():now;
+  const valid=block=>{
+    if(!/^0x[0-9a-f]{1,64}$/i.test(block?.number||'')||!/^0x[0-9a-f]{1,64}$/i.test(block?.timestamp||''))return false;
+    const number=Number(BigInt(block.number)),ts=Number(BigInt(block.timestamp))*1000;
+    return Number.isSafeInteger(number)&&number>0&&Number.isFinite(ts)&&at-ts>=-30000&&at-ts<=90000;
+  };
+  const block=await readRpc(url,'eth_getBlockByNumber',['latest',false],{validate:valid});
+  if(!valid(block))throw Error('The chain block is not current or valid');
+  return block;
 }
 
 export function encodeAgg3(calls) {
@@ -186,7 +201,9 @@ export function decodeAgg3(hex, expected) {
   return out;
 }
 export const multi = async (url, calls, tag = 'latest') =>
-  calls.length ? decodeAgg3(await rpc(url, 'eth_call', [{ to: CFG.multicall, data: encodeAgg3(calls) }, tag]), calls.length) : [];
+  calls.length ? decodeAgg3(await rpc(url, 'eth_call', [{ to: CFG.multicall, data: encodeAgg3(calls) }, tag],{
+    validate:hex=>{try{decodeAgg3(hex,calls.length);return true;}catch{return false;}}
+  }), calls.length) : [];
 
 function requiredRead(result, words, label) {
   if (!result || !result.ok || typeof result.data !== 'string' || !/^0x[0-9a-f]*$/i.test(result.data)
@@ -1665,7 +1682,7 @@ export async function bookLiveRows(book) {
       .filter((P) => P.chain === ch.key && P.status === 'open' && P.kind !== 'fables').map((P) => [P.id, P.wallet]));
     if (!owner.size) return;
     try {
-      const tag = ch.key === 'base' ? hx(Number(BigInt(await rpc(ch.rpc, 'eth_blockNumber', [])))) : 'latest';
+      const tag = ch.key === 'base' ? (await currentBlock(ch.rpc)).number : 'latest';
       for (const r of await v3Rows(ch, {}, owner, { noEntry: true, tag })) rows[ch.key + ':' + r.id] = r;
     } catch (e) { errors[ch.key] = String((e && e.message) || e).slice(0, 160); }
   }));
