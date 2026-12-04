@@ -174,7 +174,7 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
 export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,maxRecentWindows=4,budgetMs=6500,windowSizes={},now=Date.now}={}){
  validUniTradeBook(input);const book=clone(input),errors={},checked={},nextWindowSizes={},at=Math.floor(now()/1000);
  await Promise.all(Object.values(UNI_CHAINS).map(async chain=>{
-  const windowBlocks=windowSizes[chain.key]||50000;
+  const windowBlocks=windowSizes[chain.key]||5000;
   nextWindowSizes[chain.key]=windowBlocks;
   const state=book.chains[chain.key];if(!state){errors[chain.key]='The saved trade checkpoint is not available yet';return;}
   if(state.tradeCheckAt===undefined)state.tradeCheckAt=state.recentCursor===state.head&&!book.errors?.[chain.key]?state.ts:null;

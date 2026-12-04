@@ -22,6 +22,7 @@ export const CFG = {
   katRpc: 'https://rpc.katanarpc.com',
   arcRpc: 'https://rpc.mainnet.arc.io',
   rhRpc: 'https://rpc.mainnet.chain.robinhood.com',
+  rhRpcs: ['https://robinhood-rpc.publicnode.com', 'https://rpc.mainnet.chain.robinhood.com', 'https://robinhood.drpc.org'],
   baseRpc: BASE.rpcs[0],
   /* Every wallet the LP book follows. Add one here and both chains are scanned for it;
      a label, if given, is what the page shows instead of the shortened address. */
@@ -99,31 +100,13 @@ export const toAddr = (word) => '0x' + word.slice(24);
 export const enc24 = (t) => pad(BigInt.asUintN(256, BigInt(t)).toString(16));
 export const lc = (s) => String(s).toLowerCase();
 export const hx = (n) => '0x' + Number(n).toString(16);
-const robinhoodRpc = globalThis.TigerRpc.create();
-const baseRpc = globalThis.TigerRpc.create(), baseEndpoints = new Map();
-async function baseRead(method, params) {
-  let last;
-  for (const url of [...new Set([CFG.baseRpc, ...BASE.rpcs])]) {
-    try {
-      let verified = baseEndpoints.get(url);
-      if (!verified) {
-        verified = baseRpc(url, 'eth_chainId', [], { maxAttempts: 1, timeoutMs: 3000, totalTimeoutMs: 4000 })
-          .then(id => { if (BigInt(id) !== BigInt(BASE.id)) throw Error('Wrong Base chain ID'); return true; });
-        baseEndpoints.set(url, verified);
-        verified.catch(() => { if (baseEndpoints.get(url) === verified) baseEndpoints.delete(url); });
-      }
-      await verified;
-      return method === 'eth_chainId' ? hx(BASE.id) : await baseRpc(url, method, params,
-        { maxAttempts: 1, timeoutMs: 4000, totalTimeoutMs: CFG.patient ? 20000 : 6500 });
-    } catch (error) { last = error; }
-  }
-  throw last;
-}
+const robinhoodRpc = globalThis.TigerRpc.createPool({urls:CFG.rhRpcs,chainId:4663,paceMs:150,timeoutMs:4000});
+const baseRead = globalThis.TigerRpc.createPool({urls:BASE.rpcs,chainId:BASE.id,paceMs:120,timeoutMs:3000});
 
 export async function rpc(url, method, params) {
-  if (url === CFG.baseRpc) return baseRead(method, params);
-  if (url === CFG.rhRpc) return robinhoodRpc(url, method, params, CFG.patient
-    ? { maxAttempts: 7, totalTimeoutMs: 120000, retryMaxMs: 20000 } : undefined);
+  if (url === CFG.baseRpc) return baseRead(method, params, {totalTimeoutMs:CFG.patient?20000:8000});
+  if (url === CFG.rhRpc) return robinhoodRpc(method, params, CFG.patient
+    ? { maxAttempts: 7, totalTimeoutMs: 120000, retryMaxMs: 20000 } : {totalTimeoutMs:12000});
   /* The public nodes drop a connection now and then; a figure that fails because of one
      reset socket is a figure nobody trusts, so every call gets a few attempts. */
   /* A node that says "too many requests" is waited out rather than retried at once: patiently

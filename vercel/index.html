@@ -1019,7 +1019,7 @@ var CFG={
          there is no log scanning here at all, and the reads are kept to one multicall when
          there is no LP, rising to three when there is (ids, positions, pool price). The
          per-position metadata is fetched once and cached in RH_META rather than re-read. */
-  rhRpcs:['https://rpc.mainnet.chain.robinhood.com'],
+  rhRpcs:['https://robinhood-rpc.publicnode.com','https://rpc.mainnet.chain.robinhood.com','https://robinhood.drpc.org'],
   /* the widest eth_getLogs range this node answers — it dropped from 4,000,000 to this */
   rhLogSpan:100000,
   rhNpm:'0x73991a25c818bf1f1128deaab1492d45638de0d3',      /* Uniswap V3 Positions NFT-V1 */
@@ -1545,8 +1545,8 @@ function getKatanaLive(stakedLpIds,markets){
 /* ============ Robinhood Chain ============ */
 /* Wallet reads and background fee/history scans share one paced reader. A temporary
    rate limit backs off instead of causing a burst of simultaneous retries. */
-var RH_READER=TigerRpc.create({paceMs:120,timeoutMs:5000,totalTimeoutMs:16000,maxAttempts:3,retryBaseMs:1000});
-function rhRpc(method,params){return RH_READER(CFG.rhRpcs[0],method,params);}
+var RH_READER=TigerRpc.createPool({urls:CFG.rhRpcs,chainId:4663,paceMs:150,timeoutMs:4000,totalTimeoutMs:12000});
+function rhRpc(method,params){return RH_READER(method,params);}
 
 /* Required subcalls must succeed before any part of a Robinhood reading replaces the
    last complete one. Unknown balances, positions or fees are never interpreted as zero. */

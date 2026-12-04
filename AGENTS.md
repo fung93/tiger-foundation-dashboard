@@ -2421,3 +2421,15 @@ the deployed shell and public financial APIs. It has no schedule, collector,
 private endpoint or secret binding. Logs contain status/source timestamps and
 classified failures rather than financial response bodies. Real deployment
 results and remaining limits belong in `docs/CLOUDFLARE-MIGRATION.md`.
+
+The deployed v206 probe established healthy Lending, UNI market, vKAT and KAT
+trade responses, with real rate limits/timeouts on Robinhood and receipt/history
+reads. The existing data updater was run successfully to replace a 12-hour-old
+checkpoint. The next repair adds `TigerRpc.createPool` to share paced, read-only
+Robinhood/Base peers, verify each peer's chain ID, prefer successful sources and
+respect rate-limit cooldowns. Robinhood's publicnode/DRPC peers come from the
+chain-4663 network registry and are validated before use. Both Portfolio copies
+use the same pool. UNI foreground receipt reads prefer healthy peers and begin
+with smaller 5,000-block transfer windows; full archival writers keep their
+original limits. Shell version 207 carries the transport change. Persistent
+accounting and agent policy are unchanged.

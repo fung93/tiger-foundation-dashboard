@@ -10,7 +10,7 @@ export function createUniTransferBatch(chain,{fetcher=fetch,timeoutMs=jobTimeout
  const allowed=new Set([chain.uni.address,...chain.stables.map(t=>t.address)]);
  if(!Array.isArray(tokenAddresses)||!tokenAddresses.length||tokenAddresses.some(a=>!allowed.has(a)))throw Error('Invalid fixed strategy token set');
  const first=chain.rpcs.filter(u=>u.includes('publicnode')),other=chain.rpcs.filter(u=>!u.includes('publicnode')),extras=extra[chain.key]||[];
- const sources=preferHealthy?[...first,...other,...extras]:[...first,...extras,...other];
+ const sources=[...new Set(preferHealthy?[...first,...other,...extras]:[...first,...extras,...other])];
  const peerKey=chain.id+':'+sources.join(','),until=Date.now()+timeoutMs,verified=new Set(),owners=CFG.wallets.map(w=>'0x'+pad(w.address));
  let used=0,preferred=preferHealthy?livePeers.get(peerKey):null,nextArchiveSend=0;
  async function send(url,payload){if(url.includes('rpc.thirdweb.com')){const slot=Math.max(Date.now(),nextArchiveSend);

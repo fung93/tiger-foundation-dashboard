@@ -29,13 +29,13 @@ const reorgSource=source();reorgSource.chains.base.recentHash=H(5);const reorg=a
 const stale=await advanceUniTradeFeed(source(),{rpcFactory:c=>fx[c.key].rpc,now:()=>now()+600000});eq(stale.complete,false,'An old head cannot claim the history was just checked');
 const behind=source();behind.chains.base.head=fx.base.head+1;const lag=await advanceUniTradeFeed(behind,{rpcFactory:c=>fx[c.key].rpc,now});ok(lag.errors.base?.includes('behind'),'A lagging provider cannot roll the checkpoint back');
 const bounded=source();bounded.chains.base.recentStart=1;bounded.chains.base.recentCursor=0;bounded.chains.base.recentHash=null;
-const prefix=await advanceUniTradeFeed(bounded,{rpcFactory:c=>fx[c.key].rpc,now,maxRecentWindows:1});eq(prefix.book.chains.base.recentCursor,50000,'A large backlog advances a bounded verified prefix');eq(prefix.checked.base,undefined,'A partial prefix does not claim current coverage');
+const prefix=await advanceUniTradeFeed(bounded,{rpcFactory:c=>fx[c.key].rpc,now,maxRecentWindows:1});eq(prefix.book.chains.base.recentCursor,5000,'A live cold start advances a small verified prefix without a broad log query');eq(prefix.checked.base,undefined,'A partial prefix does not claim current coverage');
 const capped={...bounded,chains:structuredClone(bounded.chains)};
 const limitBatch=async(chain,filters)=>{
  if(filters.some(f=>Number(BigInt(f.toBlock)-BigInt(f.fromBlock))>=12500))throw Error('log range exceeded');
  return Promise.all(filters.map(f=>fx[chain.key].rpc('eth_getLogs',[f])));
 };
-const over=await advanceUniTradeFeed(capped,{rpcFactory:c=>fx[c.key].rpc,readTransferBatch:limitBatch,now});
+const over=await advanceUniTradeFeed(capped,{windowSizes:{base:50000,bnb:50000},rpcFactory:c=>fx[c.key].rpc,readTransferBatch:limitBatch,now});
 eq(over.book.chains.base.recentCursor,0,'A rejected interval leaves the cursor untouched');
 eq(over.nextWindowSizes.base,12500,'The next check reduces its oversized log interval');
 const smaller=await advanceUniTradeFeed(over.book,{windowSizes:over.nextWindowSizes,rpcFactory:c=>fx[c.key].rpc,readTransferBatch:limitBatch,now});

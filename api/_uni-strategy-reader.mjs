@@ -21,7 +21,7 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
    continue;
   }
   if(Date.now()>=until){errors[chain.key]='Strategy history is still syncing.';continue;}
-  const rpc=rpcFactory?rpcFactory(chain):createUniRpc(chain,{timeoutMs:Math.max(1,until-Date.now()),maxRequests:job?8000:350,minIntervalMs:chain.key==='bnb'?100:30,rateRetries:1});
+  const rpc=rpcFactory?rpcFactory(chain):createUniRpc(chain,{timeoutMs:Math.max(1,until-Date.now()),maxRequests:job?8000:350,minIntervalMs:chain.key==='bnb'?100:30,rateRetries:job?1:0,preferHealthy:!job,...(!job?{requestTimeoutMs:1200}:{})});
   let state=book.chains[chain.key];
   let finalWindow=null;
   try{
@@ -79,7 +79,7 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
     e.gas=owned(tx.from)?{token:chain.key==='base'?'ETH':'BNB',raw:(BigInt(receipt.gasUsed||0)*BigInt(receipt.effectiveGasPrice||0)+BigInt(receipt.l1Fee||0)).toString()}:null;
     return e;
    };
-   const readBatch=readBatchFactory?readBatchFactory(chain):createUniTransferBatch(chain,{timeoutMs:Math.max(1,until-Date.now()),maxRequests:job?30000:1500,tokenAddresses:tokens.map(t=>t.address)});
+   const readBatch=readBatchFactory?readBatchFactory(chain):createUniTransferBatch(chain,{timeoutMs:Math.max(1,until-Date.now()),maxRequests:job?30000:1500,tokenAddresses:tokens.map(t=>t.address),preferHealthy:!job,...(!job?{requestTimeoutMs:1500}:{})});
    for(let w=0;state.cursor<head&&w<maxWindows&&Date.now()<until;w++){
     const from=state.cursor+1,to=Math.min(head,from+49999),filters=tokens.flatMap(t=>[1,2].map(side=>{const topics=[TRANSFER,null,null];topics[side]=owners.map(o=>'0x'+pad(o));return {address:t.address,topics,fromBlock:hex(from),toBlock:hex(to)};}));
     const rows=await readBatch(filters);if(!Array.isArray(rows)||rows.length!==filters.length||rows.some(r=>!Array.isArray(r)||r.length>=10000))throw Error('Incomplete strategy token interval.');

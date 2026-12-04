@@ -193,3 +193,40 @@ not pass. Its result was not recoverable through this workspace's blocked log
 download transport. The probe now publishes sanitized results as GitHub check
 annotations and continues checking API responses even when the shell gate
 fails. Live-refresh success remains unverified until those readings pass.
+
+### Live evidence and RPC recovery
+
+The v206 probe reached the deployed website and verified successful Lending,
+UNI quote/market, vKAT holdings/revenue and KAT trade responses. It identified
+Robinhood rate limits, partial Base history and LP timeouts. The data checkpoint
+was also over 12 hours old. The existing updater completed successfully as run
+`47289088673`, producing data commit `3c50972` with source time 07:26 UTC on
+4 December. It used the existing collectors and accounting rules.
+
+The follow-up transport repair uses chain-verified fallback pools for
+Robinhood and Base, remembers successful peers and avoids repeated requests
+to rate-limited sources during their cooldown. Robinhood peers were checked
+against the [chain-4663 registry](https://github.com/ethereum-lists/chains/blob/master/_data/chains/eip155-4663.json)
+and must still return chain ID 4663 before serving any reading. Additional
+keyless Base/BNB peers likewise verify the configured chain ID. UNI foreground
+cash-history reads prefer healthy sources, bound each request's wait and avoid
+duplicate fallback URLs. New trade checks start with 5,000-block windows and
+retain verified progress. Archive collectors retain their original scan sizes.
+
+The health probe now counts distinct Strategy token pairs, since a pair can
+have multiple funded fee tiers. It reports partial fee-reading counts separately.
+No portfolio ledger, earning formula, wallet permissions or agent schedule was
+changed by the transport repair. The shell version is 207.
+
+- [x] Reproduce remaining live source failures through public API probes.
+- [x] Update the old data checkpoint through the existing workflow.
+- [x] Add and fault-test chain-verified RPC failover.
+- [x] Verify complete transfer prefixes and unchanged maker-fill costs.
+- [x] Complete project/native checks for v207.
+- [ ] Publish v207 and repeat the live API checks.
+
+V207 local evidence includes 104 passing project suites, 14 RPC pool fault
+assertions, 406 Base portfolio/accounting assertions, 139 Portfolio Robinhood
+assertions, 65 trade-feed assertions and 71 recorded maker-fill/batch assertions.
+The native Worker/browser check passed 196 assertions again, and the Wrangler
+dry-run passed. The two Portfolio HTML copies remain byte-identical.

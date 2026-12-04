@@ -165,5 +165,50 @@
       return promise.then(copy);
     };
   }
-  root.TigerRpc = { create: create };
+  function createPool(options) {
+    options = options || {};
+    var urls = Array.from(new Set(options.urls || [])), chain = BigInt(options.chainId);
+    if (!urls.length || urls.some(function (url) { return !/^https:\/\//.test(url); })) throw Error('Configured HTTPS RPC peers are required');
+    var read = create(options), now = options.now || function () { return Date.now(); };
+    var verified = new Map(), cooldown = new Map(), failures = new Map(), preferred = 0;
+    var allowed = ['eth_chainId','eth_blockNumber','eth_call','eth_getBalance','eth_getLogs','eth_getBlockByNumber',
+      'eth_getTransactionReceipt','eth_getTransactionByHash','eth_getCode','eth_getTransactionCount'];
+    return async function (method, params, overrides) {
+      if (allowed.indexOf(method) < 0) throw Error('Read-only RPC methods only');
+      var config = Object.assign({ maxAttempts: 1, totalTimeoutMs: 16000 }, options, overrides || {});
+      var deadline = now() + config.totalTimeoutMs, last;
+      var ordered = urls.slice(preferred).concat(urls.slice(0, preferred));
+      for (var url of ordered) {
+        var blockedUntil = cooldown.get(url) || 0;
+        if (blockedUntil > now()) { if (!last || blockedUntil !== Infinity) last = failures.get(url) || last; continue; }
+        if (now() >= deadline) break;
+        try {
+          if (!verified.has(url)) {
+            var check = read(url, 'eth_chainId', [], Object.assign({}, config, {
+              maxAttempts: 1, totalTimeoutMs: Math.max(1, deadline - now())
+            })).then(function (id) {
+              if (BigInt(id) !== chain) throw Error('RPC chain ID does not match');
+              return true;
+            });
+            verified.set(url, check);
+          }
+          await verified.get(url);
+          var value = method === 'eth_chainId' ? '0x' + chain.toString(16) : await read(url, method, params,
+            Object.assign({}, config, { totalTimeoutMs: Math.max(1, deadline - now()) }));
+          preferred = urls.indexOf(url);
+          return value;
+        } catch (error) {
+          last = error; failures.set(url, error);
+          verified.delete(url);
+          var text = String(error && error.message || error);
+          if (/chain ID does not match/.test(text)) cooldown.set(url, Infinity);
+          else if (error.limited || /429|rate.?limit|too many requests|quota|capacity/i.test(text))
+            cooldown.set(url, now() + Math.max(10000, error.retryAfter || 0));
+          else if (/HTTP (401|403)/.test(text)) cooldown.set(url, now() + 60000);
+        }
+      }
+      throw last || Error('No verified RPC peer is available');
+    };
+  }
+  root.TigerRpc = { create: create, createPool: createPool };
 })(globalThis);

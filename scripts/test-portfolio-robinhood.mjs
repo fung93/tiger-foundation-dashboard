@@ -79,7 +79,7 @@ function harness(initialMode='complete') {
     return result;
   };
   const context=vm.createContext({CFG,console:{warn(){}},Date:ControlledDate,BigInt,Number,Math,Promise,JSON,
-    TigerRpc:{create:()=>invoke},
+    TigerRpc:{createPool:()=>((method,params)=>invoke(CFG.rhRpcs[0],method,params))},
     encodeAgg3:batch=>batch,decodeAgg3:value=>value,
     enc24:tick=>word(tick),v3Amounts:liq=>[liq===0n?0n:100n*10n**6n,0].map(Number),
     poolPrice:()=>mode==='price-zero'?0:1,arcAccrued:()=>0n,arcInside:()=>0n,

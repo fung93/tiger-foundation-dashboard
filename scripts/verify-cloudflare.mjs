@@ -18,7 +18,7 @@ export const CHECKS=[
   ['/api/vault',v=>v.complete===true],
   ['/api/lp',v=>Array.isArray(v.positions)&&!(v.errors||[]).length],
   ['/api/fables',v=>Array.isArray(v.lps)&&Array.isArray(v.locks)],
-  ['/api/strategy',v=>Array.isArray(v.fee_pools)&&v.fee_pools.length===v.expected_pair_count],
+  ['/api/strategy',v=>Array.isArray(v.fee_pools)&&new Set(v.fee_pools.map(p=>p.pairKey)).size===v.expected_pair_count],
   ['/api/vkat?view=holdings',v=>v.schemaVersion==='katana-holdings-v1'&&!!v.network],
   ['/api/vkat?view=revenue',v=>v.schemaVersion==='katana-revenue-v1'],
   ['/api/kat-trades',v=>Array.isArray(v.trades)],
@@ -29,7 +29,10 @@ export function failureCategory(text=''){
   if(/1042|same worker|recursive.*fetch/i.test(text))return 'worker_self_fetch';
   if(/too many subrequests|subrequest.*limit/i.test(text))return 'subrequest_limit';
   if(/1101|script threw exception/i.test(text))return 'runtime_exception';
-  if(/timed?\s*out|timeout|abort/i.test(text))return 'timeout';
+  if(/timed?\s*out|timeout|abort|deadline/i.test(text))return 'timeout';
+  if(/reading limit|query limit|budget/i.test(text))return 'reading_budget';
+  if(/different request|I\/O.*another|ioContext/i.test(text))return 'request_context';
+  if(/403|forbidden/i.test(text))return 'provider_access';
   if(/429|rate.limit/i.test(text))return 'rate_limited';
   if(/saved.*HTTP|snapshot|malformed/i.test(text))return 'snapshot_unavailable';
   return 'source_unavailable';
@@ -51,6 +54,8 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
     return {path,status:response.status,ok,...(!ok?{reason:response.ok&&!value?.error?'incomplete_reading':failureCategory(value?.error||text)}:{}),
       ...(sourceAt!==null?{sourceAt}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
+      ...(Array.isArray(value?.health?.notes)&&value.health.notes.length?{noteCategories:[...new Set(value.health.notes.map(note=>failureCategory(String(note))))]}:{}),
+      ...(Array.isArray(value?.fee_pools)?{poolCoverage:{pairs:new Set(value.fee_pools.map(p=>p.pairKey)).size,expected:value.expected_pair_count,partialFeeReadings:value.fee_pools.filter(p=>p.status!=='fresh').length}}:{}),
     };
   }catch(error){return {path,status:0,ok:false,reason:failureCategory(String(error))};}
 }

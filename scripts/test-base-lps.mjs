@@ -81,10 +81,10 @@ function contract(call, tag) {
 }
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
-  ok(BASE.rpcs.includes(url) || V3.some(ch => ch.rpc === url), 'Only configured chain RPCs are accessed');
+  ok(BASE.rpcs.includes(url) || CFG.rhRpcs.includes(url) || V3.some(ch => ch.rpc === url), 'Only configured chain RPCs are accessed');
   const { method, params } = JSON.parse(init.body); let result;
   if (mode === 'transport-failed') return { ok: false, status: 503 };
-  if (method === 'eth_chainId') result = chainWrong && url === BASE.rpcs[0] ? '0x1' : hx(BASE.id);
+  if (method === 'eth_chainId') result = CFG.rhRpcs.includes(url)?hx(4663):chainWrong && url === BASE.rpcs[0] ? '0x1' : hx(BASE.id);
   else if (method === 'eth_blockNumber') result = hx(head);
   else if (method === 'eth_getBlockByNumber') result = { number: params[0], timestamp: hx(now / 1000 - (head - Number(BigInt(params[0]))) * 2 - (mode === 'stale-block' ? 100 : 0)) };
   else if (method === 'eth_getBalance') result = mode === 'empty' ? '0x0' : hx(10 ** 16);
