@@ -1,4 +1,4 @@
-import {buildUniFeeHistory,uniDefaultInput,uniEstimate,uniPoolLink,uniReadingStatus,validateUniSnapshot,mergeUniSnapshots,mergeUniPoolReading} from './uni-core.mjs?v=194';
+import {buildUniFeeHistory,uniDefaultInput,uniEstimate,uniPoolLink,uniReadingStatus,validateUniSnapshot,mergeUniSnapshots,mergeUniPoolReading} from './uni-core.mjs?v=205';
 import {fetchUniJSON} from './uni-refresh.mjs?v=190';
 const $=id=>document.getElementById(id),states=new Map(),rows=new Map();
 const REFRESH=10000,HISTORY_REFRESH=300000,CACHE='tf_uni_pools_v1';let feeHistory=null,feeHistoryBusy=false,busy=false,historyBusy=false,chains=[],lastError=false;
@@ -99,8 +99,11 @@ async function refreshFeeHistory(){if(feeHistoryBusy||document.hidden)return;fee
   try{const next=buildUniFeeHistory(await fetchUniJSON('/lpbook.json',{timeoutMs:6000}));if(!feeHistory||next.sourceAt>=feeHistory.sourceAt){feeHistory=next;render();}}
   catch{/* Keep verified history; its observations expire by their own dates. */}finally{feeHistoryBusy=false;}}
 async function refreshHistory(){if(historyBusy||document.hidden)return;historyBusy=true;
-  try{const value=await fetchUniJSON('/api/uni',{timeoutMs:50000});validateUniSnapshot(value);accept(value);render();}
-  catch{/* Fee history keeps its original period; current readings run independently. */}finally{historyBusy=false;}}
+  try{await Promise.all(['base','bnb'].map(async chain=>{
+    try{const value=await fetchUniJSON('/api/uni?chain='+chain,{timeoutMs:50000});validateUniSnapshot(value);
+      accept(mergeUniSnapshots({schemaVersion:1,checkedAt:Date.now()/1000,chains,pools:[...rows.values()]},value));render();}
+    catch{/* Each network keeps its verified period while the other continues. */}
+  }));}finally{historyBusy=false;}}
 try{const saved=JSON.parse(localStorage.getItem(CACHE));if(saved){accept(saved,{saved:true});render();}}catch{}
 fetchUniJSON('/uni-pools.json',{timeoutMs:6000}).then(value=>{validateUniSnapshot(value);const merged=mergeUniSnapshots({schemaVersion:1,checkedAt:Date.now()/1000,chains,pools:[...rows.values()]},value);if(value.pools.length){accept(merged,{saved:true});render();}}).catch(()=>{});
 $('chainFilter').addEventListener('change',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshHistory();refreshFeeHistory();}});

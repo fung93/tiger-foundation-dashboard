@@ -1,0 +1,27 @@
+{
+  "name": "tiger-foundation-web",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "keep_vars": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": ["/api/*"]
+  },
+  "alias": {
+    "node:fs/promises": "./snapshot-files.mjs"
+  },
+  "define": {
+    "import.meta.url": "\"file:///api/worker.mjs\""
+  },
+  "version_metadata": { "binding": "DEPLOYMENT" },
+  "services": [
+    { "binding": "AGENT_SERVICE", "service": "tiger-foundation-dashboard" }
+  ],
+  "vars": {
+    "AGENT_WORKER_URL": "https://tiger-foundation-dashboard.evalissol.workers.dev"
+  }
+}

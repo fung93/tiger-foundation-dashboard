@@ -2384,3 +2384,24 @@ live errors to the affected network. The history and strategy readers use the
 bundled trade ledger for their baseline. Preserve contiguous hash-verified
 progress when retrying smaller log intervals. The app shell, UNI Hub script
 and history helper use version 199. See `docs/UNI-HISTORY.md`.
+
+### 4 December 2026 — Cloudflare website migration, push authorized
+
+The owner requested a migration to Cloudflare Free after Vercel blocked the
+account. The local migration uses a separate `tiger-foundation-web` Worker at
+`cloudflare/web/wrangler.jsonc`. Build its public assets with
+`npm run build:cloudflare`. The existing agent Worker and D1 retain their
+identities. Its background schedule/review/learning flags record the owner's
+earlier pause request. Confirm the actual account settings at cutover.
+
+The website reuses the existing financial handlers, preserves source clocks
+when caching, and serves static assets through Cloudflare's asset router.
+UNI fee-history requests run one network per invocation to fit the Free
+subrequest budget. Scoped responses and their client merge preserve the other
+network's coverage. The app and changed UNI guide/core assets use version 205.
+Financial number formatters are reused with identical rounding and display.
+
+Read `docs/CLOUDFLARE-MIGRATION.md` for progress, evidence, setup and live-account
+verification gates. After local review, the owner explicitly requested push on
+4 December 2026. The new website still requires Cloudflare account setup and
+live verification.

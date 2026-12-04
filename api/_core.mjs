@@ -238,10 +238,15 @@ function v3Inside(tick, lo, hi, global, outLo, outHi) {
 }
 
 /* ---------- presentation ---------- */
-export const money = (n, dp = 2) => (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US',
-  { minimumFractionDigits: dp, maximumFractionDigits: dp });
-export const signed = (n) => (n >= 0 ? '+$' : '-$') + Math.abs(n).toLocaleString('en-US',
-  { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const moneyFormats = new Map([0, 2, 4, 8].map(dp => [dp,
+  new Intl.NumberFormat('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })]));
+function moneyNumber(n, dp) {
+  if (!moneyFormats.has(dp)) moneyFormats.set(dp,
+    new Intl.NumberFormat('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }));
+  return moneyFormats.get(dp).format(Math.abs(n));
+}
+export const money = (n, dp = 2) => (n < 0 ? '-$' : '$') + moneyNumber(n, dp);
+export const signed = (n) => (n >= 0 ? '+$' : '-$') + moneyNumber(n, 2);
 /* a price is quoted with as many decimals as it needs to be legible at any scale */
 const price = (n) => n >= 1000 ? money(n, 0) : n >= 1 ? money(n, 2) : n >= 0.01 ? money(n, 4) : money(n, 8);
 const pct = (n, dp = 2) => n.toFixed(dp) + '%';
@@ -2043,7 +2048,8 @@ export function edgePnl(P, row) {
   const out = (e) => ({ price: e.price, value_usd: r2(e.value), pnl_usd: r2(e.value + (P.out_usd || 0) - P.cost_usd), amount: e.amount, token: e.token });
   return { lower: out(edges[0]), upper: out(edges[1]) };
 }
-const tokenAmount = (a) => a.toLocaleString('en-US', { maximumFractionDigits: a >= 1000 ? 0 : a >= 100 ? 2 : a >= 1 ? 4 : 6 });
+const tokenFormats = new Map([0, 2, 4, 6].map(dp => [dp, new Intl.NumberFormat('en-US', { maximumFractionDigits: dp })]));
+const tokenAmount = (a) => tokenFormats.get(a >= 1000 ? 0 : a >= 100 ? 2 : a >= 1 ? 4 : 6).format(a);
 
 export function bookView(book, { rows, prices, merkl, errors, behind }) {
   const usdOf = (tokens) => {

@@ -27,6 +27,20 @@ try{
  offset=4000;const withFees=res();await handler({method:'GET',query:{view:'live'}},withFees);ok(withFees.body.pools.every(p=>p.feeWindow?.verified),'Warm fee evidence reaches later fast reads');eq(withFees.body.pools[0].feeWindow.toTs,now,'Fee evidence keeps the observed period, not client time');
  offline=true;offset=8000;const fail=res();await handler({method:'GET',query:{view:'live'}},fail);eq(fail.statusCode,503,'A full source outage is explicit');eq(fail.headers['cache-control'],'no-store','Failures do not poison live caches');ok(fail.body.pools.every(p=>p.retained&&p.at===now),'Last good prices survive with their original timestamps');
  offline=false;const recovered=res();await handler({method:'GET',query:{view:'live'}},recovered);eq(recovered.statusCode,200,'The next request recovers immediately without waiting for a failure cache');ok(recovered.body.chains.every(c=>c.quoteComplete),'Recovery clears both current-source failure states');
+ const bnbBefore=fixtures.bnb.requests.length,baseHistory=res();
+ await handler({method:'GET',query:{chain:'base'}},baseHistory);
+ eq(baseHistory.statusCode,200,'The guide can request Base fee history separately');
+ eq(fixtures.bnb.requests.length,bnbBefore,'A Base history read makes no BNB calls');
+ eq(baseHistory.body.chains.find(c=>c.key==='bnb').reason,'not_requested','Saved BNB coverage cannot disguise the scope of a Base-only response');
+ ok(baseHistory.body.pools.every(p=>p.chain==='base'),'A scoped history response cannot replace the other network with an older bundled pool');
+ ok(baseHistory.body.pools.some(p=>p.chain==='base'&&p.feeWindow?.verified),'The scoped response includes verified fees');
+ const invalid=res(),beforeInvalid=requests;await handler({method:'GET',query:{chain:'unknown'}},invalid);
+ eq(invalid.statusCode,400,'An unsupported network fails before reading');eq(requests,beforeInvalid,'Invalid chain input starts no provider work');
+ offline=true;offset=44000;const scopeFailure=res();await handler({method:'GET',query:{chain:'base'}},scopeFailure);
+ eq(scopeFailure.statusCode,503,'An unrequested saved BNB reading cannot mask a failed Base request');
+ eq(scopeFailure.headers['cache-control'],'no-store','A scoped failure stays retryable');
+ offline=false;const scopeRecovery=res();await handler({method:'GET',query:{chain:'base'}},scopeRecovery);
+ eq(scopeRecovery.statusCode,200,'The same scoped request immediately recovers');
 }finally{release();globalThis.fetch=originalFetch;Date.now=originalNow;}
 const listeners={},puts=[],cached=new Map(),origin='https://uni-worker.test';let workerOffline=false,workerReads=0;
 vm.runInNewContext(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{

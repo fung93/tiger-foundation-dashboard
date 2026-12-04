@@ -1,0 +1,151 @@
+# Cloudflare dashboard migration
+
+The website moves to a separate Workers Free application named
+`tiger-foundation-web`. Its private relay uses the existing agent Worker and
+D1 database. Static assets use Cloudflare's direct asset routing. API requests
+use the existing financial handlers and reuse responses when those handlers
+allow public caching. Reading times and coverage travel with each response.
+
+## Progress
+
+- [x] Inspect the existing Vercel APIs, authentication and Cloudflare agent.
+- [x] Add public asset staging with an explicit dependency graph.
+- [x] Add the website Worker and immutable UNI snapshot adapter.
+- [x] Keep private agent traffic out of the public cache.
+- [x] Validate asset boundaries, concurrent reads, expiry and failures.
+- [x] Compile the native Cloudflare bundle and run its UNI readers/private relay.
+- [x] Finish the browser checks on the staged website.
+- [x] Measure representative financial calculations and outbound request counts.
+- [x] Run the project checks.
+- [x] Obtain explicit publication authorization from the owner on 4 December 2026.
+- [ ] Obtain real Cloudflare account access for deployment verification.
+- [ ] Publish and verify source clocks, live balances, authentication and usage.
+
+## Local preparation
+
+Run `npm run build:cloudflare`. This stages the public website under
+`cloudflare/web/public`. It reads the existing financial snapshots without
+running a collector or changing the ledgers.
+
+Use the website configuration at `cloudflare/web/wrangler.jsonc`. The agent's
+configuration remains at `cloudflare/wrangler.jsonc`.
+
+Preview with `npx wrangler@4.171.0 dev --config cloudflare/web/wrangler.jsonc`
+after building. The website's ordinary API paths run the financial readers.
+
+## Publish through Cloudflare's GitHub integration
+
+Complete these steps after publication has been explicitly authorized.
+
+1. Sign in to the Cloudflare account containing the existing agent Worker.
+2. Open Workers & Pages and create a Worker connected to the GitHub repository
+   `fung93/tiger-foundation-dashboard`.
+3. Name it `tiger-foundation-web` and select the `main` production branch.
+4. Use the repository root as the build directory. Set the build command to
+   `npm run build:cloudflare`.
+5. Set the deploy command to
+   `npx wrangler@4.171.0 deploy --config cloudflare/web/wrangler.jsonc`.
+6. Keep the Workers Free plan. The configuration binds the generated public
+   directory and the existing agent service.
+7. Deploy and record the assigned `workers.dev` website URL. Check the
+   Portfolio, LP Book, Lending, Strategy, vKAT, UNI Hub and LP Guide pages.
+8. Enable automatic production builds from the same GitHub branch so scheduled
+   snapshot commits reach the new site.
+
+The native asset router serves `/` through `/index.html` while preserving the
+existing `.html` page paths. Source API files, deployment configuration,
+instructions and environment files are excluded from the uploaded assets.
+
+## Account configuration
+
+The website needs the existing `AGENT_GATEWAY_SECRET` as a Cloudflare secret.
+Its service binding reaches the existing agent Worker. Keep secret values in
+Cloudflare's secret settings. In the new website Worker, open Settings,
+Variables and Secrets, and add that name as a Secret. Its value must match the
+existing agent Worker's gateway secret. It is never needed in chat or frontend
+code.
+
+Cloudflare does not reveal saved secret values. If the original value is no
+longer available, generate a new random secret of at least 32 characters and
+save that same new value in both Workers' secret settings.
+
+After the website URL has been assigned, set the existing agent Worker's
+`AGENT_ORIGIN` to that URL and synchronize the same value in its Wrangler
+configuration. This preserves same-origin authentication on the new domain.
+Sign in again on the new website. Browser cookies belong to their original
+domain.
+
+The new website creates no Cron triggers. The existing agent configuration now
+also records the owner's pause by using an empty Cron schedule and disabling
+automatic reviews, observations and learning delivery. Chat remains available
+through the authenticated service when configured.
+
+In the real account, confirm that the existing agent's Cron triggers are
+paused and terminate any earlier running portfolio-review workflows. The
+local configuration cannot stop work already running in Cloudflare.
+
+## Local evidence and Free-plan verification
+
+- `npm run check` passed all 102 test suites and the project's syntax/HTML
+  checks. `npm run build:cloudflare` staged 91 public assets plus routing/header
+  metadata. `git diff --check` passed. Both portfolio HTML copies remain equal.
+- Browser checks passed 196 assertions across all 11 dashboard routes at mobile
+  and desktop widths in both themes. The native Worker supplied assets, UNI
+  readings and the private relay. Other live providers were intentionally
+  unavailable, exercising the existing saved-reading fallback. UNI Guide
+  produced numeric fee/APR estimates from RPC fixtures and UNI Hub retained
+  Base as its initial trade-history network.
+- The website/cache/asset suite passed 48 assertions. UNI API isolation passed
+  35 assertions and source-clock/history merging passed 51 assertions. Financial
+  performance and formatting checks passed 816 assertions. No real provider or
+  Cloudflare credential was used by these checks.
+- The website bundle uses approximately 574 KiB before compression and
+  152 KiB compressed, below the Free bundle limit.
+- Native `workerd` checks serve the staged pages and snapshots, reject private
+  file paths, run the real UNI current/history handlers with closed RPC
+  fixtures, reuse current readings and relay private status requests.
+- The UNI fee-history reader runs separately for Base and BNB. Each tested
+  request uses 34 outbound fixture calls. The current market pass uses 16
+  across both networks, including wallet proof.
+- Reusing number formatters reduced a repeated LP-history rendering sample
+  from roughly 9–11 ms to roughly 5–7 ms of local Node CPU. First-call samples
+  remained higher. These measurements exclude RPC handling and are diagnostic
+  measurements, not proof of production CPU compliance.
+- The financial snapshot files are copied byte-for-byte. All calculations
+  continue to use deterministic code.
+
+The public API cache reuses eligible readings for 1–300 seconds according to
+the handler's existing policy. Private responses and responses marked
+`no-store` bypass it. Cache entries are separated by query, host and deployment.
+The source timestamps stay intact. UNI's three-second current-reading policy
+remains three seconds.
+
+Cloudflare Free allows 100,000 dynamic requests per account per day, 10 ms of
+CPU per request and 50 outbound subrequests per invocation. Direct static
+asset requests are free and unlimited. The native tests establish transport
+compatibility and the tested request counts. Live CPU percentiles and all
+real RPC paths must be checked in the Cloudflare account before calling the
+cutover verified.
+
+After deployment, inspect Workers Metrics and Logs for CPU/resource errors,
+failed subrequests and request volume. Verify source blocks and reading times
+on each financial page, followed by owner login and Telegram setup. Preserve
+the existing agent pause unless the owner explicitly resumes scheduled work.
+
+Real Free-plan CPU, subrequest usage and live RPC availability remain
+deployment verification requirements.
+
+## Changed files
+
+- Website deployment and transport live in `cloudflare/web/worker.mjs`,
+  `cloudflare/web/wrangler.jsonc`, `cloudflare/web/snapshot-files.mjs` and
+  `cloudflare/http.mjs`. The agent Worker reuses the extracted private adapter.
+- Asset staging uses `scripts/build-cloudflare.mjs`, the new package command
+  and `.gitignore`. The generated public directory stays out of git.
+- Bounded UNI history reads change `api/uni.mjs`, `api/_uni-reader.mjs`,
+  `uni-core.mjs` and `uni.js`. `uni.html` and `sw.js` carry version 205.
+- `api/_core.mjs` reuses number formatters. The existing agent Wrangler config
+  records the pause. Project checks and the corresponding regression suites
+  cover the source changes. `AGENTS.md` records the migration handover.
+
+No financial JSON ledger or portfolio HTML file was changed.

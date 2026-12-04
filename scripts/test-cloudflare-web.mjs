@@ -1,0 +1,131 @@
+/* Website routing, cache provenance, private relay and asset boundaries. No live providers. */
+import assert from 'node:assert/strict';
+import { readFile, writeFile, mkdtemp, cp, readdir, rm } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { resolve, join } from 'node:path';
+import { createDashboardWorker } from '../cloudflare/web/worker.mjs';
+import { buildCloudflare } from './build-cloudflare.mjs';
+
+let checks = 0;
+const eq = (actual, expected, note) => { assert.deepEqual(actual, expected, note); checks++; };
+const ok = (value, note) => { assert.ok(value, note); checks++; };
+let now = 0, reads = 0, broken = false, partial = false, seen;
+const savedAt = '2026-12-01T00:00:00.000Z', entries = new Map(), puts = [];
+const cache = {
+  async match(key) { const entry = entries.get(key.url); return entry && entry.until > now ? entry.value.clone() : undefined; },
+  async put(key, value) {
+    puts.push(key.url);
+    entries.set(key.url, { value: value.clone(), until: now + Number(value.headers.get('cache-control').match(/max-age=(\d+)/)[1]) * 1000 });
+  },
+};
+const handler = async (req, res) => {
+  reads++; seen = req;
+  await Promise.resolve();
+  if (broken) throw Error('fixture-private-secret must never be returned');
+  res.setHeader('cache-control', partial ? 'no-store' : 'public, s-maxage=3, must-revalidate');
+  res.status(200).json({ at: savedAt, scope: req.query.scope || 'all', complete: !partial });
+};
+const worker = createDashboardWorker({ handlers: new Map([['/api/uni', handler]]), cache });
+const env = { DEPLOYMENT: { id: 'one' }, ASSETS: { fetch: async () => new Response('static') } };
+const req = (path, options) => new Request('https://web.test' + path, options);
+const originalFetch = globalThis.fetch;
+globalThis.fetch = () => { throw Error('No external requests are allowed'); };
+try {
+  const [a, b] = await Promise.all([
+    worker.fetch(req('/api/uni?scope=base&t=1', { headers: { 'x-forwarded-host': 'untrusted.test' } }), env),
+    worker.fetch(req('/api/uni?t=2&scope=base'), env),
+  ]);
+  eq(reads, 1, 'Concurrent cache-busted polls share one chain reading');
+  eq(await a.json(), await b.json(), 'Shared callers receive identical evidence');
+  eq(seen.headers['x-forwarded-host'], 'web.test', 'Caller headers cannot redirect same-origin snapshot requests');
+  eq(seen.headers.host, 'web.test', 'The platform host is preserved');
+  eq(a.headers.get('cache-control'), 'no-store', 'Browsers always revalidate readings');
+  const cached = await worker.fetch(req('/api/uni?scope=base&t=3'), env);
+  eq((await cached.json()).at, savedAt, 'Cached values retain their source clock');
+  eq(reads, 1, 'The complete reading is reused at the edge');
+  eq(puts.length, 1, 'Only one shared response is stored');
+  eq(entries.values().next().value.until, 3000, 'The edge cannot extend the handler’s three-second freshness policy');
+  const head = await worker.fetch(req('/api/uni?scope=base', { method: 'HEAD' }), env);
+  eq(await head.text(), '', 'HEAD returns no response body');
+  eq(reads, 1, 'HEAD shares the GET cache');
+  await worker.fetch(req('/api/uni?scope=all'), env);
+  eq(reads, 2, 'Financial scopes have distinct cache entries');
+  await worker.fetch(req('/api/uni?scope=base'), { ...env, DEPLOYMENT: { id: 'two' } });
+  eq(reads, 3, 'A new deployment cannot inherit cached snapshots from the old deployment');
+  now = 3001;
+  await worker.fetch(req('/api/uni?scope=base'), env);
+  eq(reads, 4, 'The bounded cache expires and performs a new reading');
+  const before = puts.length;
+  partial = true;
+  await worker.fetch(req('/api/uni?scope=partial'), env);
+  await worker.fetch(req('/api/uni?scope=partial'), env);
+  eq(puts.length, before, 'Incomplete readings cannot enter the complete cache');
+  partial = false; broken = true;
+  const failed = await worker.fetch(req('/api/uni?scope=error'), env);
+  eq(failed.status, 502, 'A failed read remains explicit');
+  ok(!(await failed.text()).includes('fixture-private-secret'), 'Unexpected failures cannot leak internal values');
+  broken = false;
+  eq((await worker.fetch(req('/api/uni?scope=error'), env)).status, 200, 'Failed readings retry immediately');
+  eq((await worker.fetch(req('/api/uni', { method: 'POST', body: '{}' }), env)).status, 405, 'Public APIs remain read-only');
+  eq((await worker.fetch(req('/api/_core.mjs'), env)).status, 404, 'API implementation files are never served');
+  eq(await (await worker.fetch(req('/uni-trade.html'), env)).text(), 'static', 'Pages use the asset binding');
+  const cacheFailure = createDashboardWorker({ handlers: new Map([['/api/uni', handler]]), cache: {
+    async match() { throw Error('Cache unavailable'); }, async put() { throw Error('Cache unavailable'); },
+  } });
+  eq((await cacheFailure.fetch(req('/api/uni'), env)).status, 200, 'A cache outage cannot prevent a live reading');
+  const token = 'a'.repeat(64), relayCalls = [];
+  const privateEnv = { ...env, AGENT_WORKER_URL: 'https://agent.fixture.test', AGENT_GATEWAY_SECRET: 'fixture-private-gateway-secret',
+    AGENT_SERVICE: { async fetch(url, options) {
+      relayCalls.push({ url, options });
+      return Response.json({ authenticated: true }, { headers: {
+        'set-cookie': 'tiger_agent_session=' + token + '; HttpOnly; Secure; SameSite=Strict; Path=/api',
+      } });
+    } },
+  };
+  for (let i = 0; i < 2; i++) {
+    const answer = await worker.fetch(req('/api/agent', { method: 'POST', body: '{"action":"status"}', headers: {
+      'content-type': 'application/json', origin: 'https://web.test', cookie: 'tiger_agent_session=' + token,
+    } }), privateEnv);
+    eq(answer.status, 200, 'The owner status reaches the existing agent service');
+    ok(answer.headers.get('cache-control').includes('private, no-store'), 'Private replies are never cached');
+    ok(answer.headers.get('set-cookie').includes('HttpOnly; Secure; SameSite=Strict'), 'Session protections survive the migration');
+  }
+  eq(relayCalls.length, 2, 'Each private status request reaches the service directly');
+  eq(relayCalls[0].options.headers.origin, 'https://web.test', 'The actual dashboard origin reaches existing authentication');
+  eq(relayCalls[0].options.headers['x-agent-gateway-secret'], privateEnv.AGENT_GATEWAY_SECRET, 'Only the server supplies the private gateway secret');
+  eq(relayCalls[0].options.redirect, 'manual', 'The Cloudflare relay uses its supported redirect policy');
+  const redirect = await worker.fetch(req('/api/agent'), { ...privateEnv, AGENT_SERVICE: {
+    fetch: async () => new Response(null, { status: 302, headers: { location: 'https://untrusted.test/' } }),
+  } });
+  eq(redirect.status, 503, 'Private redirects are refused before any secret can be forwarded elsewhere');
+  eq((await worker.fetch(req('/api/agent'), env)).status, 503, 'Unconfigured agent settings leave a clear private-service response');
+} finally { globalThis.fetch = originalFetch; }
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const temp = await mkdtemp(join(tmpdir(), 'tiger-cloudflare-web-'));
+try {
+  const built = await buildCloudflare();
+  ok(built.files > 80, 'The complete public application is staged');
+  await cp(built.output, temp, { recursive: true });
+  await writeFile(join(temp, '.env'), 'fixture-secret');
+  await writeFile(join(temp, 'AGENTS.md'), 'private instructions');
+  const rebuilt = await buildCloudflare({ root: temp });
+  const names = await readdir(rebuilt.output);
+  ok(!names.includes('.env') && !names.includes('AGENTS.md') && !names.includes('api') && !names.includes('cloudflare'), 'Secrets, source APIs and internal instructions stay outside the asset upload');
+  for (const name of ['lpbook.json', 'uni-trades.json', 'uni-strategy.json', 'history.json']) {
+    eq(await readFile(join(rebuilt.output, name), 'utf8'), await readFile(join(root, name), 'utf8'), 'Financial snapshots are copied byte-for-byte');
+  }
+  eq(await readFile(join(rebuilt.output, 'index.html'), 'utf8'), await readFile(join(root, 'index.html'), 'utf8'), 'Portfolio HTML is copied without rewriting behavior');
+  eq(await readFile(join(rebuilt.output, '_redirects'), 'utf8'), '/ /index.html 200\n', 'The homepage is served by the static asset router');
+  await assert.rejects(() => buildCloudflare({ root: temp, output: temp }), /generated/); checks++;
+} finally { await rm(temp, { recursive: true, force: true }); }
+
+const config = JSON.parse((await readFile(join(root, 'cloudflare/web/wrangler.jsonc'), 'utf8')));
+eq(config.assets.run_worker_first, ['/api/*'], 'Static assets bypass billed Worker execution');
+eq(config.assets.html_handling, 'none', 'Existing .html routes keep their paths');
+eq(config.define['import.meta.url'], '"file:///api/worker.mjs"', 'The bundled snapshot adapter has a valid virtual file base');
+ok(!config.triggers && !config.d1_databases, 'The website does not create schedules or a replacement private database');
+ok(!Object.hasOwn(config.vars, 'AGENT_GATEWAY_SECRET'), 'The gateway credential remains a deployment secret');
+
+console.log('Cloudflare website, caching, authentication and public asset boundaries: ' + checks + ' assertions passed.');

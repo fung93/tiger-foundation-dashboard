@@ -6,3 +6,4 @@ local.html
 .wrangler/
 .dev.vars
 .dev.vars.*
+cloudflare/web/public/

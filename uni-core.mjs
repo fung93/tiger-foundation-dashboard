@@ -84,10 +84,19 @@ export function validateUniSnapshot(value){
 export function mergeUniSnapshots(previous,next){
   validateUniSnapshot(next);const out=structuredClone(next),oldPools=previous?.pools||[],incoming=new Set(next.pools.map(p=>p.id));
   out.pools=out.pools.filter(p=>{const prior=previous?.chains?.find(c=>c.key===p.chain);return oldPools.some(old=>old.id===p.id)||!((prior?.quoteComplete||prior?.status==='fresh')&&prior.at>p.at);});
-  for(const old of oldPools){const source=next.chains.find(c=>c.key===old.chain);if(!incoming.has(old.id)&&(!(source?.status==='fresh'||source?.quoteComplete)||!(source.at>=old.at)))out.pools.push({...structuredClone(old),retained:source?.status==='unavailable'||source?.at>=old.at?true:!!old.retained});}
+  for(const old of oldPools){
+    const source=next.chains.find(c=>c.key===old.chain);
+    if(!incoming.has(old.id)&&(!(source?.status==='fresh'||source?.quoteComplete)||!(source.at>=old.at))){
+      const retained=source?.reason==='not_requested'?!!old.retained:source?.status==='unavailable'||source?.at>=old.at||!!old.retained;
+      out.pools.push({...structuredClone(old),retained});
+    }
+  }
   out.pools=out.pools.map(p=>mergeUniPoolReading(oldPools.find(v=>v.id===p.id),p));
   out.checkedAt=Math.max(previous?.checkedAt||0,next.checkedAt);
-  out.chains=out.chains.map(c=>{const old=previous?.chains?.find(v=>v.key===c.key);return structuredClone(old?.at>c.at&&c.at>0?old:c);});
+  out.chains=out.chains.map(c=>{
+    const old=previous?.chains?.find(v=>v.key===c.key);
+    return structuredClone(old&&(c.reason==='not_requested'||old.at>c.at&&c.at>0)?old:c);
+  });
   return out;
 }
 /* Quote and fee-history requests finish independently. Merge their own source

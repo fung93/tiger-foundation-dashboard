@@ -5,20 +5,23 @@ import {handleUniStrategy} from './_uni-strategy.mjs';
 import {handleUniLive,rememberUniHistory} from './_uni-live.mjs';
 import {readFile} from 'node:fs/promises';
 import {emptyUniSnapshot,validateUniSnapshot,mergeUniSnapshots} from '../uni-core.mjs';
-let pending=null,cached=null,cachedUntil=0;
+import {createLiveCache} from './_live-cache.mjs';
+const readHistory=createLiveCache({ttlMs:30000,complete:result=>result.available});
 export default async function handler(req,res){
   if(!['GET','HEAD'].includes(req.method||'GET')){res.setHeader('allow','GET, HEAD');return res.status(405).json({error:'Read-only endpoint'});}
   if(await handleUniLive(req,res))return;
   if(await handleUniTrades(req,res))return;
   if(await handleUniStrategy(req,res))return;
-  if(cached&&Date.now()<cachedUntil){res.setHeader('cache-control','public, s-maxage=30, stale-while-revalidate=30');return res.status(200).json(cached);}
-  if(!pending)pending=(async()=>{
+  const query=req.query||Object.fromEntries(new URL(req.url||'/','https://dashboard.invalid').searchParams);
+  if(query.chain!==undefined&&!['base','bnb'].includes(query.chain))return res.status(400).json({error:'Choose Base or BNB Chain.'});
+  const result=await readHistory(query.chain||'all',async()=>{
     let saved;try{saved=validateUniSnapshot(JSON.parse(await readFile(new URL('../uni-pools.json',import.meta.url),'utf8')));}catch{saved=emptyUniSnapshot();}
-    return mergeUniSnapshots(saved,await readUniPools({saved}));
-  })().finally(()=>{pending=null;});
-  const value=await pending;
+    const baseline=query.chain?{...saved,chains:saved.chains.filter(c=>c.key===query.chain),pools:saved.pools.filter(p=>p.chain===query.chain)}:saved;
+    const view=mergeUniSnapshots(baseline,await readUniPools({saved,...(query.chain?{onlyChains:[query.chain]}:{})}));
+    return {view,available:view.chains.some(c=>(!query.chain||c.key===query.chain)&&c.status!=='unavailable')};
+  });
+  const value=result.view;
   rememberUniHistory(value);
-  if(value.chains.some(c=>c.status!=='unavailable')){cached=value;cachedUntil=Date.now()+30000;}
-  res.setHeader('cache-control',value.chains.every(c=>c.status==='unavailable')?'no-store':'public, s-maxage=30, stale-while-revalidate=30');
-  return res.status(value.chains.every(c=>c.status==='unavailable')?503:200).json(value);
+  res.setHeader('cache-control',result.available?'public, s-maxage=30, stale-while-revalidate=30':'no-store');
+  return res.status(result.available?200:503).json(value);
 }

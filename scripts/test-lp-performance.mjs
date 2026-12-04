@@ -2,11 +2,19 @@
    No RPCs, ledger writes, reconstructed entry balances or historical repricing. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { bookView, r2 } from '../api/_core.mjs';
+import { bookView, r2, money, signed } from '../api/_core.mjs';
 
 let checks = 0;
 const check = (actual, expected, note) => { assert.deepEqual(actual, expected, note); checks++; };
 const near = (actual, expected, note) => { assert.ok(Math.abs(actual - expected) < 1e-8, note + ': ' + actual); checks++; };
+for (const value of [0, -0, 0.005, -0.005, 1.23456789, -1234.56789, 1e30, Infinity, NaN]) {
+  for (const digits of [0, 2, 4, 6, 8]) {
+    check(money(value, digits), (value < 0 ? '-$' : '$') + Math.abs(value).toLocaleString('en-US',
+      { minimumFractionDigits: digits, maximumFractionDigits: digits }), 'Reused formatters preserve dollar rounding');
+  }
+  check(signed(value), (value >= 0 ? '+$' : '-$') + Math.abs(value).toLocaleString('en-US',
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 }), 'Reused formatters preserve signed amounts');
+}
 const NOW = 1900000000, HOUR = 3600, DAY = 86400, wallet = '0x1111111111111111111111111111111111111111';
 const token = 'COIN@robinhood', stable = 'USDG@robinhood';
 const dollars = { [token]: 99999, [stable]: 1, 'KAT@katana': 2 };
