@@ -5,13 +5,21 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 
 const storage=new AsyncLocalStorage(),health=new Map();
 const bindings={base:'BASE_RPC_URL',bnb:'BNB_RPC_URL',robinhood:'ROBINHOOD_RPC_URL'};
-export const PUBLIC_READ_LIMIT=40;
+export const PUBLIC_READ_LIMIT=46;
 
-export function withPublicReadContext(env,read,{limit=PUBLIC_READ_LIMIT}={}){
+export function withPublicReadContext(env,read,{limit=40}={}){
  if(!Number.isSafeInteger(limit)||limit<1||limit>PUBLIC_READ_LIMIT)throw Error('Invalid public reading budget');
  return storage.run({env,limit,used:0,resources:new Map()},read);
 }
-export function publicReadStats(){const c=storage.getStore();return c?{used:c.used,limit:c.limit}:null;}
+export function publicReadStats(){const c=storage.getStore(),root=c?.root||c;return c?{used:root.used,limit:root.limit}:null;}
+export function withReadAllowance(allowance,read){
+ const c=storage.getStore();if(!c)return read();
+ if(!Number.isSafeInteger(allowance)||allowance<1||allowance>PUBLIC_READ_LIMIT)throw Error('Invalid reading allowance');
+ const root=c.root||c;
+ // Historical queues have their own context and ceiling. A failed log scan
+ // cannot consume the requests reserved for the subsequent current valuation.
+ return storage.run({env:c.env,root,limit:Math.min(c.limit,root.used+allowance),resources:new Map()},read);
+}
 export function requestResource(key,create,fallback){
  const c=storage.getStore();if(!c)return fallback();
  if(!c.resources.has(key))c.resources.set(key,create());return c.resources.get(key);
@@ -44,8 +52,9 @@ export function safeRpcMessage(message){
 export async function publicReadFetch(input,init){
  const c=storage.getStore();
  if(c){
-  if(c.used>=c.limit)throw Object.assign(Error('Live reading budget reached; verified history retained'),{code:'DASHBOARD_READ_BUDGET',budgetExhausted:true,retryable:false});
-  c.used++;
+  const root=c.root||c;
+  if(root.used>=c.limit)throw Object.assign(Error('Live reading budget reached; verified history retained'),{code:'DASHBOARD_READ_BUDGET',budgetExhausted:true,retryable:false});
+  root.used++;
  }
  try{
   // An unexpected redirect must not send a configured private RPC key elsewhere

@@ -9,6 +9,7 @@ import { createLiveCache, requestOrigin, fetchJSON, lpViewComplete, responseHead
 import { V3, FABLES } from '../api/_core.mjs';
 import {buildUniLPAccounting} from '../uni-accounting.mjs';
 import { compactLPPositions } from '../portfolio-core.mjs';
+import {withReadAllowance} from '../api/_read-context.mjs';
 
 let checks = 0;
 const check = (actual, expected, note) => { assert.deepEqual(actual, expected, note); checks++; };
@@ -26,7 +27,7 @@ function handler(file, dependencies) {
   const source = readFileSync(new URL('../api/' + file, import.meta.url), 'utf8')
     .replace(/^import[^\n]*\n/gm, '').replace('export default async function handler', 'async function handler');
   return vm.runInNewContext(source + '\nhandler', { Date: TestDate, URL, Map, Promise,
-    createLiveCache, requestOrigin, lpViewComplete, responseHeaders, savedBookValid, savedFables,
+    createLiveCache, requestOrigin, lpViewComplete, responseHeaders, savedBookValid, savedFables,withReadAllowance,
     BOOK_VERSION: seed.version, V3, FABLES, compactLPPositions, buildUniLPAccounting, ...dependencies }, { filename: file });
 }
 async function call(run, host = 'dashboard.example', query) {

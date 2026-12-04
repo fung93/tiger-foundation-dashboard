@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import {withPublicReadContext,publicReadStats,publicReadFetch,requestResource,peerHealth,rpcSources,safeRpcMessage,PUBLIC_READ_LIMIT} from '../api/_read-context.mjs';
+import {withPublicReadContext,withReadAllowance,publicReadStats,publicReadFetch,requestResource,peerHealth,rpcSources,safeRpcMessage,PUBLIC_READ_LIMIT} from '../api/_read-context.mjs';
 import {createUniRpc} from '../api/_uni-reader.mjs';
 import {createUniTransferBatch} from '../api/_uni-transfers.mjs';
 import {UNI_CHAINS} from '../api/_uni-config.mjs';
-import {CFG,pad} from '../api/_core.mjs';
+import {CFG,pad,rpc} from '../api/_core.mjs';
 import {TRANSFER} from '../uni-trade-core.mjs';
 let n=0;const eq=(a,b,m)=>{assert.deepEqual(a,b,m);n++;};
 const previous=globalThis.fetch,requests=[];
@@ -18,6 +18,17 @@ try{
   eq(publicReadStats(),{used:2,limit:2},'Reported counts reflect upstream HTTP requests');
  },{limit:2});
  eq(requests.every(r=>r.init.redirect==='manual'),true,'Runtime RPC redirects cannot leak configured credentials or evade counting');
+ await withPublicReadContext({},async()=>{
+  const parent=requestResource('queue',()=>({scope:'current'}),()=>null);
+  await withReadAllowance(2,async()=>{
+   eq(requestResource('queue',()=>({scope:'history'}),()=>null)===parent,false,'Historical work cannot leave a queue or pending promise in the valuation context');
+   await publicReadFetch('https://public.fixture.test');await publicReadFetch('https://public.fixture.test');
+   await assert.rejects(()=>publicReadFetch('https://public.fixture.test'),e=>e.budgetExhausted);n++;
+  });
+  await publicReadFetch('https://public.fixture.test');
+  eq(publicReadStats(),{used:3,limit:4},'A failed historical scan preserves the current reading allowance within the same total limit');
+  eq(requestResource('queue',()=>null,()=>null),parent,'Valuation keeps its own request-owned transport');
+ },{limit:4});
  const resources=[];
  const contexts=await Promise.all(['first','second'].map(label=>withPublicReadContext({BASE_RPC_URL:'https://private.fixture.test/'+label+'-private-key'},async()=>{
   const resource=requestResource('queue',()=>({label}),()=>{throw Error('Wrong fallback');});resources.push(resource);
@@ -39,6 +50,18 @@ try{
  });
  await assert.rejects(()=>withPublicReadContext({BASE_RPC_URL:'http://rpc.fixture.test'},async()=>rpcSources('base',[])),/HTTPS/);n++;
  eq(PUBLIC_READ_LIMIT<50,true,'The HTTP budget leaves room for the platform cache and asset operations');
+
+ globalThis.fetch=async(_url,init)=>{
+  requests.push({});const q=JSON.parse(init.body);
+  return q.method==='eth_getLogs'?new Response('',{status:503}):Response.json({result:q.method==='eth_chainId'?'0x2105':'0x64'});
+ };
+ await withPublicReadContext({},async()=>{
+  await withReadAllowance(3,async()=>{
+   await assert.rejects(()=>rpc(CFG.baseRpc,'eth_getLogs',[{fromBlock:'0x1',toBlock:'0x2'}]),e=>e.budgetExhausted);n++;
+  });
+  eq(await rpc(CFG.baseRpc,'eth_blockNumber',[]),'0x64','The actual LP transport can value the current wallet after its historical phase exhausts the allowance');
+  eq(publicReadStats().used<=8,true,'Historical and valuation phases still share the single invocation ceiling');
+ },{limit:8});
 
  // These are the real fallback loops which previously exhausted Cloudflare's
  // ceiling. Exhaustion must stop them before trying each remaining provider.

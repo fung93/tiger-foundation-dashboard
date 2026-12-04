@@ -18,7 +18,7 @@ export async function checkRpc(chain,id,address,url,{fetcher=fetch}={}){
  const call=async(method,params)=>{
   const r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),redirect:'manual',signal:AbortSignal.timeout(5000)});
   if(!r.ok)throw Error('RPC HTTP '+r.status);const j=await r.json();
-  if(j.error)throw Error(j.error.message||'RPC error');if(!Object.hasOwn(j,'result'))throw Error('Incomplete result');return j.result;
+  if(j.error)throw Object.assign(Error(j.error.message||'RPC error'),{rpcCode:j.error.code});if(!Object.hasOwn(j,'result'))throw Error('Incomplete result');return j.result;
  };
  try{
   if(Number(BigInt(await call('eth_chainId',[])))!==id)throw Error('Wrong chain');
@@ -31,13 +31,16 @@ export async function checkRpc(chain,id,address,url,{fetcher=fetch}={}){
   stage='filtered_logs';const logs=await call('eth_getLogs',[{address,topics:[TRANSFER,null,CFG.wallets.map(w=>'0x'+pad(w.address))],fromBlock:'0x'+(Number(n)-999).toString(16),toBlock:n}]);
   if(!Array.isArray(logs)||logs.length>=10000)throw Error('Incomplete logs');
   return {chain,source:url,ok:true,stage,elapsedMs:Date.now()-started};
- }catch(e){return {chain,source:url,ok:false,stage,reason:failureCategory(String(e)),elapsedMs:Date.now()-started};}
+ }catch(e){return {chain,source:url,ok:false,stage,reason:failureCategory(String(e)),...(Number.isInteger(e.rpcCode)?{rpcCode:e.rpcCode}:{}),elapsedMs:Date.now()-started};}
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
- const queue=CANDIDATES.flatMap(([chain,id,address,urls])=>urls.map(url=>({chain,id,address,url})));let next=0;
+ const queue=CANDIDATES.flatMap(([chain,id,address,urls])=>[...new Set(urls)].map(url=>({chain,id,address,url}))),results=[];let next=0;
  await Promise.all(Array.from({length:3},async()=>{
   while(next<queue.length){const {chain,id,address,url}=queue[next++],result=await checkRpc(chain,id,address,url),text=JSON.stringify(result);
-   console.log(text);if(process.env.GITHUB_ACTIONS==='true')console.log('::notice title=Public RPC check::'+text.replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A'));
+   console.log(text);results.push(result);
   }
  }));
+ // GitHub drops notices after the per-step annotation limit. One bounded batch
+ // keeps every network's sanitized result accessible without log downloads.
+ if(process.env.GITHUB_ACTIONS==='true')console.log('::notice title=Public RPC check::'+JSON.stringify({checks:results}).replace(/%/g,'%25'));
 }

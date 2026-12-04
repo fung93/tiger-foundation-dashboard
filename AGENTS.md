@@ -2455,3 +2455,14 @@ uses its own invocation and explicit scope. Client/server merges must retain
 other-chain execution proofs and immutable costs. Changed Hub/history assets
 and shell use **209**. The read-only workflow probes additional public RPCs;
 do not describe a GitHub-runner success as Worker-region verification.
+
+V209 restored the independent Base portfolio (7 calls), vault and Fables in
+production, but history still hit denied log peers. V210 adds preliminarily
+verified free Base Pocket/BlockPI/Thirdweb peers and registry-listed Robinhood
+Pocket/GlobalStake fallbacks, with matching Portfolio copies. LP history has
+its own request-owned queues and bounded allowance, leaving capacity for
+current valuation even after log failures. Normal public APIs use 40 external
+calls; Strategy allows 46 plus its one source asset/cache operations within
+the platform's 50-subrequest ceiling. The shell is **210**. Preserve whole-chain
+rollback and source clocks. The probe batches sanitized annotations so GitHub's
+per-step notice cap cannot hide later network results.

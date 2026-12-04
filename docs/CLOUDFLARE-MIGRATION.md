@@ -327,3 +327,54 @@ fee-history fixture used 31 HTTP requests. All four lending markets passed.
 Wrangler compiled the final Worker bundle successfully. The financial ledgers
 were not edited by this code repair. Provider access on the real Worker remains
 the next verification gate.
+
+### V209 production findings and v210 source recovery
+
+Commit `4b34f0b` published as website version
+`9fb5d0d1-32d3-4de9-998d-b468eb6c8555`. Run `47301446685` verified current
+Base portfolio holdings (7 upstream requests), Lending, UNI current/market,
+vault, Fables and the LP widget. UNI history no longer hit the platform's
+subrequest ceiling, but still reported denied/rate-limited log providers.
+Full LP Book history consumed its allowance before current valuation. Strategy
+contained all six requested pairs but three fee rows were partial at 40 calls.
+These are unresolved findings, not a passing overall refresh check.
+
+The same runner verified chain identity, a fresh block, contract reads and
+filtered logs on free Base Pocket, BlockPI and Thirdweb endpoints. V210 adds
+those keyless fallback peers. The Robinhood official node passed its filtered
+log check; chain-registry Pocket/GlobalStake alternatives are included behind
+runtime identity verification. No provider account or key was created.
+
+LP history now has a separate bounded reading phase, reserving capacity for
+current LP valuation. Its RPC queues are separate from the valuation queues;
+both phases still share the same total counter. Cloudflare full-book history
+uses two small windows per chain per pass; UNI-only uses four. Node/archive
+readers retain their original limits and whole-chain rollback remains intact.
+
+Public APIs normally allow 40 external HTTP requests. Strategy allows 46;
+its one asset read plus cache lookup/write leave the total below Free's 50
+subrequests. The runtime ceiling never exceeds 46. No financial formula or
+saved ledger was changed. Both Portfolio copies include the same new public
+Robinhood fallback list, and the shell is **210**.
+
+Verification results are now batched into one annotation per step. GitHub had
+dropped notices after its per-step limit, hiding the later BNB/provider results.
+Diagnostics still contain only statuses, source times, categorized errors,
+public provider URLs and integer RPC error codes.
+
+- [x] Verify current Base portfolio and recover the remaining source failures.
+- [x] Locate and preliminarily test additional free, keyless Base peers.
+- [x] Reserve current valuation capacity after failed historical reads.
+- [x] Fault-test the real RPC transport across both reading phases.
+- [x] Finish v210 project/native/build checks.
+- [ ] Publish and verify every provider/network result from the real deployment.
+- [ ] Resolve or document historical source/coverage blockers without changing accounting.
+
+V210 passed `npm run check` across all 107 suites, including 29 request/phase
+budget assertions, 18 RPC pool assertions, 423 Base portfolio/ledger assertions,
+139 Portfolio Robinhood assertions, 144 API refresh assertions and 22 probe
+assertions. The native Worker returned current UNI quotes/market, both scoped
+fee histories (31 HTTP requests each), all four lending markets and the private
+relay fixture successfully. The real scoped LP/strategy handlers still expose
+partial coverage when fixture heads do not reach their saved checkpoints.
+Build and Wrangler dry-run passed. Production validation is still pending.

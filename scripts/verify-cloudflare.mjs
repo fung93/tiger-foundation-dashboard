@@ -20,7 +20,7 @@ export const CHECKS=[
   ['/api/vault',v=>v.complete===true],
   ['/api/lp',v=>Array.isArray(v.positions)&&!(v.errors||[]).length],
   ['/api/fables',v=>Array.isArray(v.lps)&&Array.isArray(v.locks)],
-  ['/api/strategy',v=>Array.isArray(v.fee_pools)&&new Set(v.fee_pools.map(p=>p.pairKey)).size===v.expected_pair_count],
+  ['/api/strategy',v=>Array.isArray(v.fee_pools)&&new Set(v.fee_pools.map(p=>p.pairKey)).size===v.expected_pair_count&&v.fee_pools.every(p=>p.status==='fresh')],
   ['/api/vkat?view=holdings',v=>v.schemaVersion==='katana-holdings-v1'&&!!v.network],
   ['/api/vkat?view=revenue',v=>v.schemaVersion==='katana-revenue-v1'],
   ['/api/kat-trades',v=>Array.isArray(v.trades)],
@@ -36,6 +36,10 @@ export function failureCategory(text=''){
   if(/different request|I\/O.*another|ioContext/i.test(text))return 'request_context';
   if(/403|forbidden/i.test(text))return 'provider_access';
   if(/429|rate.limit/i.test(text))return 'rate_limited';
+  if(/method.*(?:not supported|disabled|not available|not found|does not exist)|unsupported method/i.test(text))return 'method_unavailable';
+  if(/block range|log.*limit|more than.*(?:logs|results)|limit.*(?:blocks|logs|results)|query.*(?:exceed|limit)/i.test(text))return 'log_range_limit';
+  if(/chain.*(?:mismatch|does not match|wrong)|wrong chain/i.test(text))return 'chain_mismatch';
+  if(/invalid (?:params|parameters|argument)/i.test(text))return 'invalid_rpc_request';
   if(/saved.*HTTP|snapshot|malformed/i.test(text))return 'snapshot_unavailable';
   return 'source_unavailable';
 }
@@ -58,7 +62,7 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
       /^[a-z]{1,15}$/.test(key)&&Number.isSafeInteger(count)&&count>0));
     const backlog=Object.keys(remainingBlocks).length>0&&!Object.keys(sourceFailures).length;
     const requests=Number(response.headers.get('x-dashboard-upstream-requests'));
-    return {path,status:response.status,ok,...(response.headers.has('x-dashboard-upstream-requests')&&Number.isInteger(requests)&&requests>=0&&requests<=40?{upstreamRequests:requests}:{}),...(!ok?{reason:response.ok&&!value?.error?(backlog?'history_backlog':'incomplete_reading'):failureCategory(value?.error||text)}:{}),
+    return {path,status:response.status,ok,...(response.headers.has('x-dashboard-upstream-requests')&&Number.isInteger(requests)&&requests>=0&&requests<=46?{upstreamRequests:requests}:{}),...(!ok?{reason:response.ok&&!value?.error?(backlog?'history_backlog':'incomplete_reading'):failureCategory(value?.error||text)}:{}),
       ...(sourceAt!==null?{sourceAt}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
       ...(Object.keys(remainingBlocks).length?{remainingBlocks}:{}),
@@ -99,10 +103,12 @@ export function reportProbe(result,{log=console.log,actions=process.env.GITHUB_A
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
   const source=await readFile(new URL('../sw.js',import.meta.url),'utf8'),version=source.match(/CACHE_VERSION\s*=\s*['"]([^'"]+)/)?.[1];
-  let lastShell;
-  const ready=!!version&&await waitForShell(version,{onAttempt:(result,attempt)=>{lastShell=result;if(attempt===0)reportProbe(result,{level:'notice'});}});
-  reportProbe(lastShell||{path:'/sw.js',status:0,ok:false,reason:'missing_source_version'});
+  let lastShell;const checks=[];
+  const ready=!!version&&await waitForShell(version,{onAttempt:(result,attempt)=>{lastShell=result;if(attempt===0)reportProbe(result,{actions:false});}});
+  checks.push(lastShell||{path:'/sw.js',status:0,ok:false,reason:'missing_source_version'});
+  reportProbe(checks[0],{actions:false});
   let failed=!ready;
-  for(const [path]of CHECKS){const result=await probeWithRecovery(path);reportProbe(result);failed||=!result.ok;}
+  for(const [path]of CHECKS){const result=await probeWithRecovery(path);checks.push(result);reportProbe(result,{actions:false});failed||=!result.ok;}
+  reportProbe({ok:!failed,checks},{level:failed?'error':'notice'});
   if(failed)process.exitCode=1;
 }

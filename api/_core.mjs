@@ -23,7 +23,8 @@ export const CFG = {
   katRpc: 'https://rpc.katanarpc.com',
   arcRpc: 'https://rpc.mainnet.arc.io',
   rhRpc: 'https://rpc.mainnet.chain.robinhood.com',
-  rhRpcs: ['https://robinhood-rpc.publicnode.com', 'https://rpc.mainnet.chain.robinhood.com', 'https://robinhood.drpc.org'],
+  rhRpcs: ['https://robinhood-rpc.publicnode.com', 'https://rpc.mainnet.chain.robinhood.com',
+    'https://robinhood.api.pocket.network', 'https://rpc-robinhood.globalstake.io', 'https://robinhood.drpc.org'],
   baseRpc: BASE.rpcs[0],
   /* Every wallet the LP book follows. Add one here and both chains are scanned for it;
      a label, if given, is what the page shows instead of the shortened address. */

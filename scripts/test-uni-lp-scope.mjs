@@ -6,12 +6,13 @@ import vm from 'node:vm';
 import {CFG,V3,FABLES,BOOK_VERSION} from '../api/_core.mjs';
 import {createLiveCache,requestOrigin,fetchJSON,lpViewComplete,responseHeaders,savedBookValid} from '../api/_live-cache.mjs';
 import {compactLPPositions} from '../portfolio-core.mjs';
+import {withReadAllowance} from '../api/_read-context.mjs';
 let n=0;const eq=(a,b,m)=>{assert.deepEqual(a,b,m);n++;},ok=(v,m)=>{assert.ok(v,m);n++;};
 const clone=v=>JSON.parse(JSON.stringify(v)),seed=JSON.parse(readFileSync(new URL('../lpbook.json',import.meta.url))),before=JSON.stringify(seed),inputs=[],reads=[];
 let merklCalls=0,failed=false,time=Date.now();
 class Clock extends Date{constructor(...args){super(...(args.length?args:[time]));}static now(){return time;}}
 const source=readFileSync(new URL('../api/lpbook.mjs',import.meta.url),'utf8').replace(/^import[^\n]*\n/gm,'').replace('export default async function handler','async function handler');
-const run=vm.runInNewContext(source+'\nhandler',{Date:Clock,URL,Map,Promise,Object,CFG,V3,FABLES,BOOK_VERSION,compactLPPositions,createLiveCache,requestOrigin,lpViewComplete,responseHeaders,savedBookValid,
+const run=vm.runInNewContext(source+'\nhandler',{Date:Clock,URL,Map,Promise,Object,CFG,V3,FABLES,BOOK_VERSION,compactLPPositions,createLiveCache,requestOrigin,lpViewComplete,responseHeaders,savedBookValid,withReadAllowance,
  fetchJSON:async()=>clone(seed),merklLp:async()=>{merklCalls++;return {token_price:{}};},
  advanceBook:async(book,options)=>{inputs.push({book:clone(book),options});const next=clone(book);if(!failed)next.last_block.base++;return {book:next,errors:failed?{base:'Controlled source failure'}:{},behind:{base:failed?1:0},merkl:options.merkl};},
  bookLiveRows:async book=>{reads.push(clone(book));return {rows:{},errors:{}};},livePrices:async()=>({}),

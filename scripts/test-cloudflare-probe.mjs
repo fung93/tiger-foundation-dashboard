@@ -23,7 +23,8 @@ eq(notices.length,2,'Each production result has an accessible Actions annotation
 eq(notices[1].includes('::error title=Cloudflare refresh::'),true,'Failed probes remain visible when log downloads are unavailable');
 let shellFailure;await waitForShell('tiger-v206',{attempts:1,onAttempt:value=>{shellFailure=value;},fetcher:async()=>new Response('access denied',{status:403})});
 eq(shellFailure.status,403,'A blocked production probe records its actual HTTP status');
-eq((await probe('/api/strategy',{fetcher:response({expected_pair_count:2,fee_pools:[{pairKey:'A/B'},{pairKey:'A/B'},{pairKey:'C/D'}]})})).ok,true,'Multiple fee tiers do not disguise complete token-pair coverage');
+eq((await probe('/api/strategy',{fetcher:response({expected_pair_count:2,fee_pools:[{pairKey:'A/B',status:'fresh'},{pairKey:'A/B',status:'fresh'},{pairKey:'C/D',status:'fresh'}]})})).ok,true,'Multiple fee tiers do not disguise complete token-pair coverage');
+eq((await probe('/api/strategy',{fetcher:response({expected_pair_count:1,fee_pools:[{pairKey:'A/B',status:'partial'}]})})).ok,false,'Present pool cards cannot conceal unavailable fee/volume readings');
 eq((await probe('/api/strategy',{fetcher:response({expected_pair_count:2,fee_pools:[{pairKey:'A/B'},{pairKey:'A/B'}]})})).ok,false,'Duplicate tiers cannot conceal a missing token pair');
 let recoveryReads=0;
 const resumed=await probeWithRecovery('/api/lpbook',{pause:async()=>{},fetcher:async()=>Response.json({health:{errors:{},unread:[],unpriced:[],behind:{base:++recoveryReads<3?1000:0}}})});
