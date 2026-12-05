@@ -4,7 +4,15 @@ import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 
-export const WEBSITE='https://tiger-foundation-web.evalissol.workers.dev';
+export const VERIFICATION_WEBSITES=Object.freeze([
+ 'https://tiger-foundation-web.evalissol.workers.dev',
+ 'https://tigerfoundation.evalissol.workers.dev',
+]);
+export function verificationWebsite(value=VERIFICATION_WEBSITES[0]){
+ if(!VERIFICATION_WEBSITES.includes(value))throw Error('Choose a configured dashboard verification address.');
+ return value;
+}
+export const WEBSITE=verificationWebsite(process.env.TIGER_WEBSITE_ORIGIN||undefined);
 export const CHECKS=[
   ['/lpbook.json',v=>Number.isSafeInteger(v.runs?.at(-1)?.ts)&&Date.now()-v.runs.at(-1).ts*1000>=-60000
     &&Date.now()-v.runs.at(-1).ts*1000<=90*60000&&!Object.keys(v.runs.at(-1).errors||{}).length

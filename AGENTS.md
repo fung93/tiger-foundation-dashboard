@@ -2537,3 +2537,26 @@ zero JavaScript errors. The separate opt-in BNB trade-history probe still
 reached its bounded transfer-reading limit; keep that wider API failure
 explicit. Default Base trades and UNI cash history passed after their existing
 public collectors refreshed. Do not reactivate paused agent tasks to fix it.
+
+### 5 December 2026 — free tigerfoundation URL (push authorized)
+
+The owner selected **tigerfoundation** for the free address
+`https://tigerfoundation.evalissol.workers.dev`, reviewed the local preparation,
+and then explicitly requested **Push**. Publication of this setup is authorized.
+A separate website configuration at
+`cloudflare/web/wrangler.tigerfoundation.jsonc` preserves the current
+`tiger-foundation-web` deployment and its original configuration/build command.
+The new config reuses the same website code/assets and the existing
+`tiger-foundation-dashboard` private service. No agent identity, D1, financial
+reader, secret, authentication rule or paused task has been changed.
+
+`docs/TIGERFOUNDATION-URL.md` contains the account setup/cutover checklist.
+The real Cloudflare resource and matching gateway secret require account setup;
+this workspace has no Cloudflare deployment credential. Keep the private
+agent's current origin until the new public site is verified, then synchronize
+its origin with the owner's cutover. Host-specific cookies require fresh login.
+Default production verification stays on the working address; manual workflow
+dispatch can select the new URL. The selection is restricted to those two
+literal HTTPS origins. The setup is being published; the real Cloudflare
+resource, new-host availability and private-origin cutover remain account
+steps. No secret rotation or private-agent origin change has been performed.

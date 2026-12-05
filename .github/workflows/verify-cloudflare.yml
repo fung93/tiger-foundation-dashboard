@@ -1,6 +1,14 @@
 name: Verify Cloudflare live refresh
 on:
   workflow_dispatch:
+    inputs:
+      site:
+        description: 'Dashboard address to verify'
+        type: choice
+        default: 'https://tiger-foundation-web.evalissol.workers.dev'
+        options:
+          - 'https://tiger-foundation-web.evalissol.workers.dev'
+          - 'https://tigerfoundation.evalissol.workers.dev'
   push:
     branches: [main]
     paths:
@@ -13,6 +21,8 @@ on:
       - '.github/workflows/verify-cloudflare.yml'
 permissions:
   contents: read
+env:
+  TIGER_WEBSITE_ORIGIN: ${{ inputs.site || 'https://tiger-foundation-web.evalissol.workers.dev' }}
 concurrency:
   group: verify-cloudflare
   cancel-in-progress: true

@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
-import {probe,probeWithRecovery,waitForShell,failureCategory,reportProbe} from './verify-cloudflare.mjs';
+import {probe,probeWithRecovery,waitForShell,failureCategory,reportProbe,verificationWebsite} from './verify-cloudflare.mjs';
 let n=0;const eq=(a,b,note)=>{assert.deepEqual(a,b,note);n++;};
 const response=value=>async()=>Response.json(value);
+eq(verificationWebsite(),'https://tiger-foundation-web.evalissol.workers.dev','Existing automatic checks keep their live website until cutover');
+eq(verificationWebsite('https://tigerfoundation.evalissol.workers.dev'),'https://tigerfoundation.evalissol.workers.dev','The new dashboard has an explicit verification target');
+for(const value of ['http://tigerfoundation.evalissol.workers.dev','https://tigerfoundation.evalissol.workers.dev/','https://user:private@tigerfoundation.evalissol.workers.dev','https://tigerfoundation.evalissol.workers.dev?key=private','https://untrusted.test','http://127.0.0.1']){
+ assert.throws(()=>verificationWebsite(value),/configured dashboard/);n++;
+}
+let selectedAddress;
+await probe('/api/morpho',{origin:verificationWebsite('https://tigerfoundation.evalissol.workers.dev'),fetcher:async url=>{
+ selectedAddress=url.href;return Response.json({full:true,markets:[{},{},{},{}]});
+}});
+eq(selectedAddress,'https://tigerfoundation.evalissol.workers.dev/api/morpho','A selected new address reaches that website rather than silently checking the old one');
 const checkpoint={runs:[{ts:Math.floor(Date.now()/1000),behind:{katana:0,robinhood:0,base:0}}]};
 eq((await probe('/lpbook.json',{fetcher:response(checkpoint)})).ok,true,'The deployed static LP checkpoint must be fresh and complete');
 eq((await probe('/lpbook.json',{fetcher:response({runs:[{...checkpoint.runs[0],ts:checkpoint.runs[0].ts-7200}]})})).ok,false,'A successful collector cannot conceal an old deployed snapshot');
