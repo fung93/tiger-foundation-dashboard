@@ -615,3 +615,28 @@ heads with zero source errors (`9a47197`). Pool collector `47494860978` and cash
 collector `47494969266` also succeeded; cash checkpoint `29cf486` is retained.
 Shell **215** identifies the final verification pass after these source updates
 and the added deployed-snapshot check; no financial implementation changed.
+
+Final production verification (`47495107280`, shell **215**):
+
+- [x] The deployed `/lpbook.json` is fresh and complete.
+- [x] Full LP Book, UNI LP accounting, Base valuation, widget, vault and Fables
+  APIs pass without LP backlog, unread positions or reading-budget errors.
+  Full LP Book used 40 upstream calls within the unchanged Free allowance.
+- [x] Browser job `145596918174` passes all three routes: **LP Book LIVE**
+  (3 positions, no warning), **Portfolio LIVE** (no chain warnings) and
+  **UNI Hub LIVE** (capital, history and LP cards available, no warning).
+  All three rendered without JavaScript errors. Recoverable initial transport
+  failures remain in the sanitized metadata and are not described as absent.
+- [x] Base UNI trade history and UNI cash history pass after their collectors
+  refreshed both recent chains and the cash ledger to their verified heads.
+- [ ] Separate optional `chain=bnb` UNI trade-history probe still reaches its
+  bounded transfer-reading limit (569 blocks remained in that attempt).
+  This keeps the wider API job red; the default Base history and all three
+  browser routes pass. No BNB history or financial values were discarded to
+  make that check pass. It remains an explicit limitation outside this Base LP
+  backlog repair.
+
+The requested Base/Robinhood LP repair is published and verified live. The
+collector cadence, source-to-website deployment and UI recovery were checked;
+there is no claim that external RPC providers can never fail. Agent tasks,
+AI learning, Cron and Telegram automation remain paused.

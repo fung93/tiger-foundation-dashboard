@@ -2529,3 +2529,11 @@ Shell **215** identifies the final verification release, whose probe also checks
 the deployed LP snapshot's own freshness/coverage. Financial code and Chinese
 asset references retain the v214 implementation. Exact run evidence belongs in
 `docs/CLOUDFLARE-MIGRATION.md`.
+
+Final shell-215 run `47495107280` verified the deployed LP checkpoint and every
+LP API. Browser job `145596918174` passed LP Book (3 positions, no warning),
+Portfolio (no chain warnings) and UNI Hub (capital/history/LPs), all LIVE with
+zero JavaScript errors. The separate opt-in BNB trade-history probe still
+reached its bounded transfer-reading limit; keep that wider API failure
+explicit. Default Base trades and UNI cash history passed after their existing
+public collectors refreshed. Do not reactivate paused agent tasks to fix it.
