@@ -518,7 +518,7 @@ Agent automation remains paused.
 - [x] Build the 91 public application assets and pass Wrangler's dry-run.
 - [x] Complete all project checks and native Worker interruption checks.
 - [x] Obtain explicit push authorization for this repair.
-- [ ] Publish the combined v214 repair.
+- [x] Publish the combined v214 repair (`68fd345`).
 - [ ] Verify Robinhood/Base history and Portfolio on the real Cloudflare account.
 
 Focused evidence: fairness/recovery **30**, bounded history/rollback **25**,
@@ -568,8 +568,8 @@ stopped job. Actual RPC failures and unavailable figures stay explicit.
 - [x] Test LP Book/widget catch-up → LIVE and warning clearance (306 assertions).
 - [x] Verify Chinese copy and all shared translation references (74 assertions).
 - [x] Finish the v214 full project/build/runtime checks.
-- [ ] Push the authorized repair and run the LP-only collector immediately.
-- [ ] Confirm saved cursors, real Cloudflare API health and rendered LP pages.
+- [x] Push the authorized repair and run the LP-only collector immediately.
+- [x] Confirm saved cursors, real Cloudflare LP API health and rendered LP pages.
 
 V214 passed all **111 project suites**, native interrupted/concurrent refresh
 checks (**10**), the 91-asset website build and Wrangler dry-run. The workflow's
@@ -578,3 +578,40 @@ and both selected the intended full/LP-only path. Both Portfolio copies remain
 byte-identical; no existing financial JSON was edited locally. The production
 browser probe now checks `/lp.html` as well as Portfolio and UNI Hub, with
 coverage/status metadata only and private agent routes intercepted locally.
+
+Production evidence so far:
+
+- Code `68fd345` deployed successfully; the live probe saw shell **214**.
+- LP-only workflow `47494379580` succeeded, skipped full discovery, refreshed
+  only `lpbook.json`, and published checkpoint `6daa567` at **07:30:40 UTC**
+  (**15:30:40 MYT**) with zero backlog and source failures on all three chains.
+  Base cursor moved from `66225809` to `66327341` through the verified reader.
+- Cloudflare built that new snapshot successfully (website build
+  `93de47dc-747d-48b1-9b57-408dca5f71fd`), confirming the writer-to-website path.
+- API run `47494368467` verified full LP Book (44 upstream calls), UNI LP-only
+  (12), Base wallet/LP valuation (6), vault (41), widget (45) and Fables (3).
+  No LP chain backlog or reading-budget failure remained. Lending, both UNI
+  current-price views, all six Strategy pairs, vKAT and KAT trades also passed.
+- That first wider run still failed UNI trade/cash history: separate old
+  checkpoints had Base provider-access, BNB read-budget and cash-backlog
+  failures. These are not relabeled as an overall successful verification.
+  The existing public UNI collectors are being refreshed before the final pass.
+
+The probe additionally checks the deployed `/lpbook.json` source clock and
+complete saved coverage, so a GitHub writer success cannot conceal an old
+website snapshot. Its focused checks pass **28** assertions. After rebasing
+the new LP data, Base accounting (414), frozen all-time history (107), fee
+observations (61) and UNI fee calibration (196) passed unchanged.
+
+Browser job `145595207032` verified **LP Book LIVE**, all **3** positions
+rendered, no health warning and no runtime errors. **Portfolio also reached
+LIVE**, with no chain warnings or runtime errors. Its initial recoverable RPC
+timeouts remain recorded in the sanitized probe metadata. UNI Hub rendered
+LIVE prices/LPs but had no capital value while its separate cash history caught
+up, so the wider workflow correctly remained failed pending that refresh.
+
+The existing UNI trade collector `47494858548` then reached both Base/BNB recent
+heads with zero source errors (`9a47197`). Pool collector `47494860978` and cash
+collector `47494969266` also succeeded; cash checkpoint `29cf486` is retained.
+Shell **215** identifies the final verification pass after these source updates
+and the added deployed-snapshot check; no financial implementation changed.

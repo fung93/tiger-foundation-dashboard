@@ -2519,3 +2519,13 @@ if coverage is missing, old, behind or errored, while retaining successful
 verified chain prefixes. LP Book/widget describe catch-up without asserting
 the scheduler stopped; their PARTIAL state and real provider failures remain.
 Chinese copy/asset references are **214**; both Portfolio copies remain equal.
+
+Code `68fd345` and LP-only checkpoint `6daa567` deployed successfully. The
+read-only production probe verified full LP Book, Base valuation and all LP
+endpoints. The clean browser verified LP Book LIVE with three positions/no
+warning, and Portfolio LIVE with no chain warnings. Separate UNI trade/cash
+collectors were refreshed after their earlier backlog failed the wider probe.
+Shell **215** identifies the final verification release, whose probe also checks
+the deployed LP snapshot's own freshness/coverage. Financial code and Chinese
+asset references retain the v214 implementation. Exact run evidence belongs in
+`docs/CLOUDFLARE-MIGRATION.md`.

@@ -6,6 +6,9 @@ import {resolve} from 'node:path';
 
 export const WEBSITE='https://tiger-foundation-web.evalissol.workers.dev';
 export const CHECKS=[
+  ['/lpbook.json',v=>Number.isSafeInteger(v.runs?.at(-1)?.ts)&&Date.now()-v.runs.at(-1).ts*1000>=-60000
+    &&Date.now()-v.runs.at(-1).ts*1000<=90*60000&&!Object.keys(v.runs.at(-1).errors||{}).length
+    &&['katana','robinhood','base'].every(chain=>v.runs.at(-1).behind?.[chain]===0)],
   ['/api/morpho',v=>v.full===true&&Array.isArray(v.markets)&&v.markets.length===4],
   ['/api/uni?view=live',v=>Array.isArray(v.chains)&&v.chains.length===2&&v.chains.every(c=>c.quoteComplete===true)],
   ['/api/uni?view=market',v=>v.complete===true&&v.schemaVersion==='uni-market-view-v1'],
@@ -50,7 +53,7 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
     const response=await fetcher(url,{signal:AbortSignal.timeout(timeoutMs),cache:'no-store',redirect:'manual'});
     const text=await response.text();let value;try{value=JSON.parse(text);}catch{}
     const spec=CHECKS.find(([p])=>p===path),ok=response.ok&&!!value&&!value.error&&!!spec?.[1](value);
-    const at=value?.generated||value?.generated_at||value?.at||value?.ts||value?.checkedAt;
+    const at=path==='/lpbook.json'?value?.runs?.at(-1)?.ts:value?.generated||value?.generated_at||value?.at||value?.ts||value?.checkedAt;
     const sourceAt=typeof at==='number'&&Number.isFinite(at)&&at>=1e9&&at<1e13?at:
       typeof at==='string'&&/^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/.test(at)&&Number.isFinite(Date.parse(at))?at:null;
     const failures=value?.health?.errors||value?.errors;
