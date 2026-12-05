@@ -1,13 +1,15 @@
-import {publicReadFetch} from './_read-context.mjs';
-/* Short, complete-only serverless reads. In-flight callers share one upstream pass;
-   a failed refresh never borrows an expired answer or invents a new reading time. */
+import {publicReadFetch,publicReadOwner} from './_read-context.mjs';
+/* Short, complete-only reads. Share active work only inside its owning Worker
+   invocation; Node callers retain their existing coalescing. Completed values
+   are safe to reuse without extending their original source clocks. */
 export function createLiveCache({ ttlMs = 8000, maxEntries = 8, complete = () => true } = {}) {
   const entries = new Map();
   return async function read(key, load) {
     let entry = entries.get(key);
     if (entry && entry.value !== undefined && entry.until > Date.now()) return entry.value;
-    if (entry && entry.pending) return entry.pending;
-    entry = { value: undefined, until: 0, pending: null };
+    const owner=publicReadOwner();
+    if (entry && entry.pending && entry.owner===owner) return entry.pending;
+    entry = { value: undefined, until: 0, pending: null, owner };
     entries.set(key, entry);
     for (const [oldKey, old] of entries) {
       if (entries.size <= maxEntries) break;

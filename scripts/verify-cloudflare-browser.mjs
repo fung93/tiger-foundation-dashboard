@@ -9,7 +9,7 @@ if(!executablePath)throw Error('The verification browser is unavailable');
 const browser=await chromium.launch({executablePath,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 const checks=[];
 try{
- for(const path of ['/','/uni-trade.html']){
+ for(const path of ['/lp.html','/','/uni-trade.html']){
   const context=await browser.newContext({viewport:{width:1366,height:900},acceptDownloads:false}),page=await context.newPage(),failures=new Map();let runtimeErrors=0;
   await context.route('**/api/agent**',route=>route.fulfill({status:401,contentType:'application/json',body:'{"authenticated":false}'}));
   page.on('pageerror',()=>{runtimeErrors++;});
@@ -20,18 +20,23 @@ try{
   });
   try{
    const response=await page.goto(WEBSITE+path,{waitUntil:'domcontentloaded',timeout:30000});
-   await page.waitForFunction(path=>path==='/'?window.LIVE_ON===true:
-    /LIVE/.test(document.getElementById('stamp')?.textContent||'')&&
-    /^[-+]?\$[\d,]/.test(document.getElementById('uniCapital')?.textContent||''),path,{timeout:65000}).catch(()=>{});
+   await page.waitForFunction(path=>{
+    if(path==='/')return window.LIVE_ON===true;
+    if(path==='/lp.html')return document.getElementById('stamp')?.dataset.state==='live'&&!document.getElementById('health')?.textContent.trim();
+    return /LIVE/.test(document.getElementById('stamp')?.textContent||'')&&/^[-+]?\$[\d,]/.test(document.getElementById('uniCapital')?.textContent||'');
+   },path,{timeout:65000}).catch(()=>{});
    const state=await page.evaluate(path=>{
     if(path==='/'){
      const warnings=window.LAST_DATA?.live_health?.warnings||[];
      return {live:window.LIVE_ON===true,rendered:!!window.LAST_DATA,warningChains:[...new Set(warnings.map(text=>['katana','robinhood','base','arc','solana'].find(chain=>String(text).toLowerCase().includes(chain))||'other'))]};
     }
+    if(path==='/lp.html')return {live:document.getElementById('stamp')?.dataset.state==='live',rendered:!!document.getElementById('c6')?.children.length,
+     healthWarning:!!document.getElementById('health')?.textContent.trim(),positionCount:document.querySelectorAll('#c6 .lpw').length};
     const stamp=document.getElementById('stamp')?.textContent||'',capital=document.getElementById('uniCapital')?.textContent||'';
     return {live:/LIVE/.test(stamp),rendered:!!document.getElementById('uniLps'),hasCapital:/^[-+]?\$[\d,]/.test(capital),historyWarning:!!document.getElementById('tradeHealth')?.textContent.trim(),lpWarning:!!document.getElementById('lpHealth')?.textContent.trim()};
    },path);
-   checks.push({path,status:response.status(),ok:response.ok()&&state.live&&state.rendered&&runtimeErrors===0&&(path==='/'||state.hasCapital&&!state.historyWarning&&!state.lpWarning),...state,runtimeErrors,
+   checks.push({path,status:response.status(),ok:response.ok()&&state.live&&state.rendered&&runtimeErrors===0
+    &&(path==='/'||(path==='/lp.html'?!state.healthWarning:state.hasCapital&&!state.historyWarning&&!state.lpWarning)),...state,runtimeErrors,
     ...(failures.size?{failedSources:Object.fromEntries(failures)}:{})});
   }catch(error){checks.push({path,status:0,ok:false,reason:failureCategory(String(error)),runtimeErrors});}
   finally{await context.close();}

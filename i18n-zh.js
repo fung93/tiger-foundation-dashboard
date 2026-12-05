@@ -46,6 +46,7 @@
     "Realized + current":"已实现 + 当前",
     "Reading strategy cash history…":"正在读取策略资金历史…",
     "Includes returned LP cash":"包含 LP 返还现金",
+    "Syncing recent LP history. Retrying automatically.":"正在同步最新 LP 历史，页面会自动重试。",
     "Strategy cash history is syncing. Prices and LP cards refresh independently.":"策略资金历史正在同步，价格与 LP 卡片独立更新。",
     "Strategy cash history could not be verified yet. Retrying automatically.":"暂时无法核实策略资金历史，正在自动重试。",
     "Strategy figures could not refresh. Last verified reading:":"策略数据暂时无法更新。上次核实时间：",

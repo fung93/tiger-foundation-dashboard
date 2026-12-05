@@ -1556,13 +1556,15 @@ export async function repairKatanaOpenPositions(book,ch){
    the others still move. A run takes at most `maxWindows` windows a chain, so it always
    finishes, and a book that has fallen behind catches up over several runs rather than
    timing out on one and never moving at all. */
-export async function advanceBook(input, { merkl, maxWindows = 60, pos, data, ranges = false, persistRollovers = false, onlyChains, windowBlocks = {} } = {}) {
+export async function advanceBook(input, { merkl, maxWindows = 60, pos, data, ranges = false, persistRollovers = false, onlyChains, chainOrder, windowBlocks = {} } = {}) {
   if (onlyChains && (!Array.isArray(onlyChains) || !onlyChains.length || onlyChains.some(key => !chainOf(key))))
     throw Error('Choose configured LP Book chains');
+  if(chainOrder&&(!Array.isArray(chainOrder)||chainOrder.length!==V3.length||new Set(chainOrder).size!==V3.length||chainOrder.some(key=>!chainOf(key))))
+    throw Error('Choose a complete LP Book chain order');
   if (!windowBlocks || typeof windowBlocks!=='object' || Array.isArray(windowBlocks) || Object.entries(windowBlocks).some(([key,size])=>
     !chainOf(key)||!Number.isSafeInteger(size)||size<1||size>chainOf(key).logSpan))throw Error('Choose bounded LP Book windows');
   const book = JSON.parse(JSON.stringify(input));
-  const errors = {}, behind = {};
+  const errors = {}, behind = {}, syncingHistory=[];
   const rawMerkl = merkl;
   anchorRewardRollovers(book);
 
@@ -1583,7 +1585,7 @@ export async function advanceBook(input, { merkl, maxWindows = 60, pos, data, ra
     }
   }
 
-  for (const ch of V3.filter(ch => !onlyChains || onlyChains.includes(ch.key))) {
+  for (const ch of (chainOrder?chainOrder.map(key=>chainOf(key)):V3).filter(ch => !onlyChains || onlyChains.includes(ch.key))) {
     const before = JSON.stringify(book);
     try {
       if(ch.key==='katana')await repairKatanaOpenPositions(book,ch);
@@ -1602,6 +1604,7 @@ export async function advanceBook(input, { merkl, maxWindows = 60, pos, data, ra
     } catch (e) {
       Object.assign(book, JSON.parse(before));
       errors[ch.key] = String((e && e.message) || e).slice(0, 160);
+      if(e?.budgetExhausted)syncingHistory.push(ch.key);
     }
   }
   const refreshRewards = function () {
@@ -1645,7 +1648,7 @@ export async function advanceBook(input, { merkl, maxWindows = 60, pos, data, ra
       merkl = { ...rawMerkl, earned_by_id: {}, earned_tokens_by_id: {}, claimed_tokens_by_id: {}, error: true };
     }
   }
-  return { book, errors, behind, merkl };
+  return { book, errors, behind, merkl, syncingHistory };
 }
 
 /* ---------- rebalances: a position closed and a fresh one minted, same wallet ----------
@@ -2613,12 +2616,23 @@ export function fablesLockRow(l) {
 /* ---------- the LP book's side of Fables ----------
    A range is a position: shares received (not while staking) are money in, shares sent out
    are money out, each valued at the pool's price of its block; FeesClaimed is a claim. */
+export async function fablesWindowLogs(ch,a,b,walletTopics,readRpc=rpc){
+  const q=topics=>readRpc(ch.rpc,'eth_getLogs',[{address:FABLES.ramp,fromBlock:hx(a),toBlock:hx(b),topics}]);
+  const types=[FB.T6909,FB.CLAIMED,FB.STAKED,FB.UNSTAKED],owners=new Set(walletTopics.map(lc));
+  const [tin,owned]=await Promise.all([q([FB.T6909,null,walletTopics]),q([types,walletTopics])]);
+  for(const [logs,side]of [[tin,2],[owned,1]]){
+    if(!Array.isArray(logs))throw Error('Incomplete Fables event interval');
+    for(const log of logs){const block=Number(log.blockNumber),type=lc(log.topics?.[0]||'');
+      if(log.removed||lc(log.address)!==lc(FABLES.ramp)||!Number.isSafeInteger(block)||block<a||block>b
+        ||!owners.has(lc(log.topics?.[side]||''))||!types.includes(type)||side===2&&type!==FB.T6909)
+        throw Error('Unverified Fables event interval');
+    }
+  }
+  return {tin,tout:owned.filter(l=>lc(l.topics[0])===FB.T6909),claimed:owned.filter(l=>lc(l.topics[0])===FB.CLAIMED),
+    stk:owned.filter(l=>[FB.STAKED,FB.UNSTAKED].includes(lc(l.topics[0])))};
+}
 async function fablesWindow(book, ch, a, b, tsCache, walletTopics) {
-  const q = (topics) => rpc(ch.rpc, 'eth_getLogs', [{ address: FABLES.ramp, fromBlock: hx(a), toBlock: hx(b), topics }]);
-  const [tin, tout, claimed, stk] = await Promise.all([
-    q([FB.T6909, null, walletTopics]), q([FB.T6909, walletTopics]), q([FB.CLAIMED, walletTopics]),
-    q([[FB.STAKED, FB.UNSTAKED], walletTopics]),
-  ]);
+  const {tin,tout,claimed,stk}=await fablesWindowLogs(ch,a,b,walletTopics);
   if (!tin.length && !tout.length && !claimed.length) return;
   /* staking moves shares within the hook; it is neither money in nor out */
   const stakeTx = new Set(stk.map((l) => l.transactionHash));

@@ -66,7 +66,6 @@ function forClient(response, method) {
 }
 
 export function createDashboardWorker({ handlers = routes, cache } = {}) {
-  const pending = new Map();
   return {
     async fetch(request, env, context) {
       const url = new URL(request.url);
@@ -102,29 +101,27 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
       const shared = cache || globalThis.caches?.default;
       const hit = await shared?.match(key).catch(() => null);
       if (hit) return forClient(hit, request.method);
-      let work = pending.get(key.url);
-      if (!work) {
-        work = withPublicReadContext(env,async () => {
-          try {
-            const response = await invokeNodeHandler(handler,
-              new Request(forwarded, { method: 'GET' }), { privateResponse: false,
-                snapshotFetch: snapshotReader(request, env.ASSETS) });
-            response.headers.set('x-dashboard-upstream-requests',String(publicReadStats().used));
-            const seconds = cacheSeconds(response);
-            if (seconds && shared) {
-              const stored = new Response(response.clone().body, { status: response.status, headers: response.headers });
-              stored.headers.set('cache-control', 'public, max-age=' + seconds);
-              const save = shared.put(key, stored).catch(() => {});
-              if (context?.waitUntil) context.waitUntil(save); else await save;
-            }
-            return response;
-          } catch {
-            return error(502, 'The live reading could not be refreshed.');
+      // Cloudflare associates active I/O with its originating invocation. A
+      // second visitor must not await a Response owned by a cancelled request.
+      const response = await withPublicReadContext(env,async () => {
+        try {
+          const response = await invokeNodeHandler(handler,
+            new Request(forwarded, { method: 'GET' }), { privateResponse: false,
+              snapshotFetch: snapshotReader(request, env.ASSETS) });
+          response.headers.set('x-dashboard-upstream-requests',String(publicReadStats().used));
+          const seconds = cacheSeconds(response);
+          if (seconds && shared) {
+            const stored = new Response(response.clone().body, { status: response.status, headers: response.headers });
+            stored.headers.set('cache-control', 'public, max-age=' + seconds);
+            const save = shared.put(key, stored).catch(() => {});
+            if (context?.waitUntil) context.waitUntil(save); else await save;
           }
-        },{limit:url.pathname==='/api/lp'?45:46}).finally(() => pending.delete(key.url));
-        pending.set(key.url, work);
-      }
-      return forClient((await work).clone(), request.method);
+          return response;
+        } catch {
+          return error(502, 'The live reading could not be refreshed.');
+        }
+      },{limit:url.pathname==='/api/lp'?45:46});
+      return forClient(response, request.method);
     },
   };
 }

@@ -34,7 +34,9 @@ async function readBook(origin, {uniOnly=false,snapshotFetch}={}) {
     const book = { ...source };
     // A committed snapshot starts a new warm-instance provenance boundary.
     delete book.reward_rollover_anchor;
-    checkpoint = { identity, book };
+    // Rotate cold starts too: repeated requests routed to fresh isolates must
+    // not always put the same chain last. Warm instances continue from here.
+    checkpoint = { identity, book, nextChain:snapshotFetch&&!uniOnly?Math.floor(Date.now()/15000)%V3.length:0 };
     checkpoints.set(checkpointKey, checkpoint);
     if (checkpoints.size > 8) checkpoints.delete(checkpoints.keys().next().value);
   }
@@ -42,16 +44,26 @@ async function readBook(origin, {uniOnly=false,snapshotFetch}={}) {
   /* Resume a warm function's validated ledger instead of replaying the same six-hour
      backlog on every page poll. A new committed snapshot replaces the checkpoint whole;
      advanceBook itself rolls back a failed chain while retaining successful chains. */
-  const windows=checkpoint.windowBlocks||{base:50000,robinhood:100000};
-  const { book: now, errors, behind, merkl = rawMerkl } = await withReadAllowance(uniOnly?28:22,()=>advanceBook(checkpoint.book,
+  const windows=checkpoint.windowBlocks||{base:50000,robinhood:100000},previous=checkpoint.book;
+  const chainKeys=V3.map(ch=>ch.key),first=checkpoint.nextChain||0;
+  const order=snapshotFetch&&!uniOnly?[...chainKeys.slice(first),...chainKeys.slice(0,first)]:undefined;
+  if(order)checkpoint.nextChain=(first+1)%chainKeys.length;
+  const { book: now, errors, behind, merkl = rawMerkl,syncingHistory=[] } = await withReadAllowance(uniOnly?28:22,()=>advanceBook(previous,
     { merkl: rawMerkl, maxWindows: snapshotFetch&&!uniOnly?1:4, ranges: 'new', ...(uniOnly?{onlyChains:['base']}:{}),
+      ...(order?{chainOrder:order}:{}),
       ...(snapshotFetch?{windowBlocks:windows}:{}) }));
   if(snapshotFetch){
     checkpoint.windowBlocks={...windows};
-    for(const chain of ['base','robinhood'])if(errors[chain]&&/reading budget|query limit|block range|log.*limit/i.test(errors[chain]))
-      checkpoint.windowBlocks[chain]=Math.max(1,Math.floor(windows[chain]/4));
+    for(const chain of ['base','robinhood']){
+      if(errors[chain]&&/query limit|block range|log.*limit/i.test(errors[chain]))
+        checkpoint.windowBlocks[chain]=Math.max(1,Math.floor(windows[chain]/4));
+      else if(!errors[chain]&&behind[chain]>0&&now.last_block[chain]>previous.last_block[chain])
+        checkpoint.windowBlocks[chain]=Math.min(V3.find(ch=>ch.key===chain).logSpan,windows[chain]*2);
+    }
   }
-  checkpoint.book = now;
+  // Concurrent requests can finish in either order. Publish only a complete
+  // ledger whose chain cursors do not roll back the already verified checkpoint.
+  if(Object.entries(checkpoint.book.last_block).every(([key,block])=>(now.last_block[key]??-1)>=block))checkpoint.book=now;
   const reads=uniOnly?{...now,positions:Object.fromEntries(Object.entries(now.positions).filter(([,p])=>p.chain==='base')),tokens:Object.fromEntries(Object.entries(now.tokens).filter(([,t])=>t.chain==='base'))}:now;
   const [live, prices] = await Promise.all([bookLiveRows(reads), livePrices(reads, merkl?.token_price)]);
   const view = bookView(now, {
@@ -61,6 +73,7 @@ async function readBook(origin, {uniOnly=false,snapshotFetch}={}) {
     behind,
   });
   view.generated = new Date().toISOString();
+  if(syncingHistory.length)view.health.syncing_history=syncingHistory;
   view.position_data = compactLPPositions(now, live.rows, { generated: view.generated,
     contracts: { ...Object.fromEntries(V3.map(chain => [chain.key, chain.npm])), fables: FABLES.ramp } });
   for (const position of view.position_data) {

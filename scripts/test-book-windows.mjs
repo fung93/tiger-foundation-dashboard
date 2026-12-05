@@ -20,4 +20,20 @@ windows.length=0;await run(original);eq(windows,[[1,2500]],'Archive/job callers 
 failed=true;const bad=await run(original,{maxWindows:2,windowBlocks:{base:1000}});
 eq(bad.book,original,'A failed subrange retains the existing whole-chain rollback rule');eq(!!bad.errors.base,true,'A failed range cannot be marked as current');
 for(const windowBlocks of [null,1,[],{base:0},{base:50001},{base:1.5},{unknown:1}]){await assert.rejects(()=>run(original,{windowBlocks}),/bounded/);n++;}
+for(const chainOrder of [[],['unknown'],['base','base'],'base']){await assert.rejects(()=>run(original,{chainOrder}),/complete LP Book chain order/);n++;}
+failed=false;await run(original,{chainOrder:['base']});
+const chains=['katana','robinhood','base'].map(key=>({key,rpc:key,logSpan:50000})),order=[];
+let exhaust;
+const ordered=vm.runInNewContext('('+advanceBook.toString()+')',{
+ JSON,Object,Math,Number,Error,Set,CFG:{wallets:[]},V3:chains,chainOf:key=>chains.find(ch=>ch.key===key),
+ anchorRewardRollovers:()=>{},repairKatanaOpenPositions:async()=>{},rpc:async(key)=>{order.push(key);return '0xa';},toBig:word=>BigInt('0x'+word),
+ applyWindow:async(book,ch)=>{book.events.push(ch.key);if(ch.key===exhaust)throw Object.assign(Error('Fixture budget'),{budgetExhausted:true});},
+});
+const empty={wallets:[],positions:{},tokens:{},last_block:{katana:0,robinhood:0,base:0},events:[]};
+await ordered(empty);eq(order,['katana','robinhood','base'],'Ordinary archive readers retain their original chain order');
+order.length=0;exhaust='robinhood';const partial=await ordered(empty,{chainOrder:['base','robinhood','katana']});
+eq(order,['base','robinhood','katana'],'A later chain can receive the first live-read priority');
+eq(partial.syncingHistory,['robinhood'],'Budget exhaustion is distinct from an upstream error');
+eq(partial.book.events,['base','katana'],'The exhausted chain rolls back all provisional events while other chains advance');
+eq(partial.book.last_block,{katana:10,robinhood:0,base:10},'Only verified chain histories advance');
 console.log('Bounded live LP ledger windows, complete prefixes and rollback: '+n+' assertions passed.');

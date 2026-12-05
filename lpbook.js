@@ -79,7 +79,7 @@
     var msgs = [];
     Object.keys(hl.errors || {}).forEach(function (k) { msgs.push('Could not read ' + k + ': ' + hl.errors[k]); });
     Object.keys(hl.behind || {}).forEach(function (k) {
-      if (hl.behind[k] > 0) msgs.push(k + ' is ' + hl.behind[k].toLocaleString('en-US') + ' blocks behind — the six-hourly job may have stopped.');
+      if (hl.behind[k] > 0) msgs.push(k + ': Syncing recent LP history. Retrying automatically.');
     });
     if ((hl.unread || []).length) msgs.push('Open position(s) not valued this time: ' + hl.unread.join(', '));
     if ((hl.unpriced || []).length) msgs.push('No live price for ' + hl.unpriced.map(function (k) { return String(k).split('@')[0]; }).join(', ') + ' — left out of the fee total.');

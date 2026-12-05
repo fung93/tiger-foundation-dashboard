@@ -66,7 +66,7 @@ header .stamp{min-width:0;flex:1 1 0;overflow:hidden}
 .empty{color:var(--faint);font-size:12.5px;padding:14px 0;font-style:italic}
 </style>
 <link rel="stylesheet" href="/theme.css">
-<script src="/i18n-zh.js?v=198"></script>
+<script src="/i18n-zh.js?v=214"></script>
 <script src="/i18n.js?v=194"></script>
 <link rel="stylesheet" href="/i18n.css?v=194">
 </head>
@@ -105,7 +105,7 @@ header .stamp{min-width:0;flex:1 1 0;overflow:hidden}
     var msgs = [];
     Object.keys(hl.errors || {}).forEach(function (k) { msgs.push('Could not read ' + k + ': ' + hl.errors[k]); });
     Object.keys(hl.behind || {}).forEach(function (k) {
-      if (hl.behind[k] > 0) msgs.push(k + ' is ' + hl.behind[k].toLocaleString('en-US') + ' blocks behind.');
+      if (hl.behind[k] > 0) msgs.push(k + ': Syncing recent LP history. Retrying automatically.');
     });
     if ((hl.unread || []).length) msgs.push('Open position(s) not valued this time: ' + hl.unread.join(', '));
     if ((hl.unpriced || []).length) msgs.push('No live price for ' + hl.unpriced.map(function (k) { return String(k).split('@')[0]; }).join(', '));

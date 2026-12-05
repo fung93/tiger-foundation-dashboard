@@ -109,6 +109,17 @@ async function browser(kind, initial, seed = null) {
 }
 
 const cases = [
+  ['history backlog stays partial and clears automatically after verified catch-up', async kind => {
+    const lagging=reading('SYNCING');lagging.health.behind.base=95120;
+    const b=await browser(kind,lagging);
+    ok(b.state()!=='live','Unverified history never claims LIVE');
+    ok(b.warning().includes('base')&&b.warning().includes('Syncing recent LP history'),'The affected chain has a clear automatic catch-up status');
+    ok(!b.warning().includes('job may have stopped'),'A live backlog cannot diagnose the scheduled job as stopped');
+    eq(b.writes.length,0,'The partial reading is not saved as verified full history');
+    await b.pollAt(15000,reading('CAUGHT-UP',false,15000));
+    eq(b.state(),'live','A completed catch-up restores LIVE automatically');
+    ok(!b.warningOn(),'Successful catch-up clears its progress message');
+  }],
   ['full → incomplete → five-minute expiry → next incomplete → recovery', async kind => {
     const b = await browser(kind, reading('FULL-1'));
     eq(b.marker(), 'FULL-1', 'initial full reading displays');

@@ -23,6 +23,7 @@ eq(ui.translate('Upper edge P&L'),'上边界盈亏','P&L retains its meaning rat
 eq(ui.translate('Lower edge P&L'),'下边界盈亏','The lower boundary is not mistranslated as a guaranteed loss');
 eq(ui.translate('RECORDED'),'已记录','Recorded status is distinct from live');
 eq(ui.translate('LIVE'),'实时','Live status has its own translation');
+eq(ui.translate('base: Syncing recent LP history. Retrying automatically.'),'base: 正在同步最新 LP 历史，页面会自动重试。','LP catch-up has clear Chinese copy without changing chain identity');
 eq(ui.translate('Fees claimed'),'已领取手续费','Claimed fees are distinct from projected fees');
 eq(ui.translate('Estimated fees / day'),'预计每日手续费','The conditional estimate remains labeled as an estimate');
 eq(ui.translate('While in range'),'价格在区间内时','Time-in-range qualification survives');
@@ -46,9 +47,9 @@ blocked=true;ui.setLanguage('zh-CN');eq(root.lang,'zh-CN','The control works for
 ok(events.some(event=>event.type==='tf-language-change'&&event.detail.locale==='zh-CN'),'Canvas/UI listeners receive a locale change without a page reload');
 for(const file of ['index.html','vercel/index.html','lp.html','lp-all.html','lending.html','strategy.html','uni.html','uni-trade.html','vkat.html','kat.html','widget.html','agent.html','dashboard.html','local.html']){
  const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
- ok(html.includes('/i18n-zh.js?v=198')&&html.includes('/i18n.js?v=194')&&html.includes('/i18n.css?v=194'),'Every page includes the same local translation assets: '+file);
- ok(html.indexOf('/i18n-zh.js?v=198')<html.indexOf('/i18n.js?v=194'),'Copy is available before the translator: '+file);
+ ok(html.includes('/i18n-zh.js?v=214')&&html.includes('/i18n.js?v=194')&&html.includes('/i18n.css?v=194'),'Every page includes the same local translation assets: '+file);
+ ok(html.indexOf('/i18n-zh.js?v=214')<html.indexOf('/i18n.js?v=194'),'Copy is available before the translator: '+file);
 }
 const worker=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-for(const [asset,version] of [['i18n.js',194],['i18n-zh.js',198],['i18n.css',194]])ok(worker.includes("'/"+asset+"?v="+version+"'"),'The bilingual interface remains available in the offline shell');
+for(const [asset,version] of [['i18n.js',194],['i18n-zh.js',214],['i18n.css',194]])ok(worker.includes("'/"+asset+"?v="+version+"'"),'The bilingual interface remains available in the offline shell');
 console.log(`Shared English/Chinese language preference and financial copy: ${checks} assertions passed.`);

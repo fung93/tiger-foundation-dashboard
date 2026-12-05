@@ -2487,3 +2487,35 @@ multicall envelopes without reinterpreting legitimate reverted inner calls.
 Public limits are 46 external calls (45 for the widget with three source assets),
 leaving exact room for source/cache operations under Free's 50 ceiling. Tests
 count the entire allowance, not just RPC calls. Shell **212**. Keep agent paused.
+
+### 5 December 2026 — LP history starvation repair (fix and push authorized)
+
+The owner first requested a local fix for Robinhood/Base reading-budget warnings,
+then explicitly requested **fix and push** after reporting a 95,120-block Base
+backlog. Publication of this combined repair is authorized. Shell **214** rotates
+chain history priority on warm and cold requests,
+stops shared allowance exhaustion from shrinking log windows, and grows verified
+scan prefixes back toward their configured span. Only true log-range/query
+limits shrink them. Robinhood Fables combines four event filters into two,
+preserving both sides of transfers, fee claims and stake exclusions. Failed
+intervals retain whole-chain rollback. A late concurrent result cannot replace
+a coherent checkpoint with older chain cursors.
+
+Completed cache values remain reusable. Active network promises and Response
+objects are never shared between separate Cloudflare invocations. An opaque
+request identity scopes in-flight cache work; ordinary Node/archive readers
+retain their original coalescing. The native interrupted-request fixture
+reproduces a timeout against the old implementation and passes against this
+repair. Free request ceilings, financial ledgers/claims/costs, Lending settings
+and the paused agent flags/schedules remain unchanged. Test evidence and the
+remaining production verification gate: `docs/CLOUDFLARE-MIGRATION.md`.
+
+The existing public dashboard collector now refreshes `lpbook.json` each hourly
+wake, using an LP-only pass between its six-hourly full portfolio snapshots.
+It remains the same workflow/concurrency group; no private agent task is
+reactivated. `workflow_dispatch` accepts optional boolean `lp_only` to exercise
+that path immediately. A read-only health gate after commit fails the workflow
+if coverage is missing, old, behind or errored, while retaining successful
+verified chain prefixes. LP Book/widget describe catch-up without asserting
+the scheduler stopped; their PARTIAL state and real provider failures remain.
+Chinese copy/asset references are **214**; both Portfolio copies remain equal.

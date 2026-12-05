@@ -9,9 +9,11 @@ export const PUBLIC_READ_LIMIT=46;
 
 export function withPublicReadContext(env,read,{limit=PUBLIC_READ_LIMIT}={}){
  if(!Number.isSafeInteger(limit)||limit<1||limit>PUBLIC_READ_LIMIT)throw Error('Invalid public reading budget');
- return storage.run({env,limit,used:0,resources:new Map()},read);
+ return storage.run({env,limit,used:0,owner:Symbol('public reading'),resources:new Map()},read);
 }
 export function publicReadStats(){const c=storage.getStore(),root=c?.root||c;return c?{used:root.used,limit:root.limit}:null;}
+// An opaque identity only; caches must never retain a request or its I/O context.
+export function publicReadOwner(){const c=storage.getStore();return (c?.root||c)?.owner;}
 export function withReadAllowance(allowance,read){
  const c=storage.getStore();if(!c)return read();
  if(!Number.isSafeInteger(allowance)||allowance<1||allowance>PUBLIC_READ_LIMIT)throw Error('Invalid reading allowance');

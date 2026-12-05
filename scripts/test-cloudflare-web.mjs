@@ -38,26 +38,26 @@ try {
     worker.fetch(req('/api/uni?scope=base&t=1', { headers: { 'x-forwarded-host': 'untrusted.test' } }), env),
     worker.fetch(req('/api/uni?t=2&scope=base'), env),
   ]);
-  eq(reads, 1, 'Concurrent cache-busted polls share one chain reading');
-  eq(await a.json(), await b.json(), 'Shared callers receive identical evidence');
+  eq(reads, 2, 'Cold Worker invocations keep their active readings independent');
+  eq(await a.json(), await b.json(), 'Independent callers preserve the same source evidence');
   eq(seen.headers['x-forwarded-host'], 'web.test', 'Caller headers cannot redirect same-origin snapshot requests');
   eq(seen.headers.host, 'web.test', 'The platform host is preserved');
   eq(a.headers.get('cache-control'), 'no-store', 'Browsers always revalidate readings');
   const cached = await worker.fetch(req('/api/uni?scope=base&t=3'), env);
   eq((await cached.json()).at, savedAt, 'Cached values retain their source clock');
-  eq(reads, 1, 'The complete reading is reused at the edge');
-  eq(puts.length, 1, 'Only one shared response is stored');
+  eq(reads, 2, 'The completed reading is reused at the edge');
+  eq(puts.length, 2, 'Only completed responses are stored');
   eq(entries.values().next().value.until, 3000, 'The edge cannot extend the handler’s three-second freshness policy');
   const head = await worker.fetch(req('/api/uni?scope=base', { method: 'HEAD' }), env);
   eq(await head.text(), '', 'HEAD returns no response body');
-  eq(reads, 1, 'HEAD shares the GET cache');
+  eq(reads, 2, 'HEAD shares the completed GET cache');
   await worker.fetch(req('/api/uni?scope=all'), env);
-  eq(reads, 2, 'Financial scopes have distinct cache entries');
+  eq(reads, 3, 'Financial scopes have distinct cache entries');
   await worker.fetch(req('/api/uni?scope=base'), { ...env, DEPLOYMENT: { id: 'two' } });
-  eq(reads, 3, 'A new deployment cannot inherit cached snapshots from the old deployment');
+  eq(reads, 4, 'A new deployment cannot inherit cached snapshots from the old deployment');
   now = 3001;
   await worker.fetch(req('/api/uni?scope=base'), env);
-  eq(reads, 4, 'The bounded cache expires and performs a new reading');
+  eq(reads, 5, 'The bounded cache expires and performs a new reading');
   const before = puts.length;
   partial = true;
   await worker.fetch(req('/api/uni?scope=partial'), env);

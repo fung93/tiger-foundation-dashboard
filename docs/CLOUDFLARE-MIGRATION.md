@@ -481,3 +481,100 @@ budget assertions. Native Worker API and simultaneous LP/wallet reads passed;
 the Wrangler dry-run passed. Real-browser Portfolio verification remains the
 final gate. Both recent UNI collectors and the existing ledger writer already
 completed successfully; no new credentials or paid service are needed for them.
+
+### 5 December — Robinhood/Base allowance starvation (v213 repair, included in v214)
+
+V212's real API probe passed every public endpoint, and the clean browser
+verified UNI Hub LIVE. Portfolio still retained a Base warning and some browser
+timeouts; those results did not establish complete Portfolio recovery. The owner
+then reported explicit `Live reading budget reached` errors for Robinhood/Base.
+
+The historical pass shared 22 external calls in a fixed Katana → Robinhood → Base
+order. A later chain could repeatedly inherit an exhausted allowance. That error
+also shrank its warm scan window by four, down to one block, without ever growing
+it back. This could make catch-up slower than the advancing chain head.
+
+V213 rotates first priority across the three chains, including cold starts on
+15-second slots. Shared-budget exhaustion retains the existing scan width; only
+actual log-range/query-limit failures shrink it. Successful verified prefixes
+grow it back toward the configured maximum. Robinhood Fables uses two filtered
+queries instead of four while preserving exactly the incoming/outgoing/claim
+and staking event sets. Incomplete intervals still roll back the whole chain.
+Concurrent results cannot replace a newer coherent book with older cursors.
+
+Cloudflare caches now share completed data, with active reads scoped to their
+own invocation. A separate visitor does not inherit a cancelled invocation's
+unfinished Response, network work or budget. Node/archive callers keep their
+original in-flight coalescing. Source clocks, reward attribution and historical
+financial records are unchanged; no private credential or paid service is added.
+The aggregate Free ceilings remain 46/45 external calls with asset/cache room.
+Agent automation remains paused.
+
+- [x] Reproduce later-chain starvation and scan-window collapse locally.
+- [x] Verify fair bounded catch-up and exact archive interval parity.
+- [x] Verify window recovery, cold-start priority and concurrent checkpoint order.
+- [x] Compare compact Fables queries against all four original filters.
+- [x] Fault-test an unfinished invocation followed by an independent refresh.
+- [x] Build the 91 public application assets and pass Wrangler's dry-run.
+- [x] Complete all project checks and native Worker interruption checks.
+- [x] Obtain explicit push authorization for this repair.
+- [ ] Publish the combined v214 repair.
+- [ ] Verify Robinhood/Base history and Portfolio on the real Cloudflare account.
+
+Focused evidence: fairness/recovery **30**, bounded history/rollback **25**,
+Fables filter/accounting parity **14**, invocation cache recovery **8**, website
+boundaries/Free budgets **66**, read context/provider failover **38**, API refresh
+**144**, UNI-only isolation **18** assertions passed. Tests use read-only synthetic
+providers; they do not establish current production RPC availability.
+
+`npm run check` passed all **110 suites**, including original financial,
+closed-position, reward-rollover, Base ownership/accounting, authentication and
+Lending behavior tests. The native Cloudflare runtime passed **10** additional
+interrupted/same-route concurrency checks. The same native interrupted-request
+fixture timed out against the original outer/in-flight cache implementations,
+reproducing the stalled-refresh failure without any production access.
+`npm run build:cloudflare`, Wrangler's website dry-run and `git diff --check`
+passed. No collector, ledger writer, AI task, commit, push or deployment ran.
+Those v213 checks preceded the owner's explicit **fix and push** request below.
+
+### V214 — recurring Base backlog and hourly LP-only checkpoints
+
+The owner then reported `base is 95,120 blocks behind`. The existing scheduled
+workflow succeeded at 19:11 UTC on 4 December and 01:52 UTC on 5 December, with
+zero recorded backlog on all three chains. At 07:22 UTC the latter saved LP
+checkpoint was about 5.5 hours old. The backlog message alone therefore did not
+establish a stopped scheduler: full snapshots intentionally ran six-hourly,
+while live catch-up had one bounded window per chain.
+
+Keep the full portfolio's six-hour cadence, but use the existing hourly wake
+to update the public LP ledger between full snapshots. This avoids making
+cold Workers replay a normal six-hour LP gap. The repository is public, so
+standard GitHub-hosted Actions remain free. Existing concurrency/rebase rules
+protect other writers. No extra Worker, private agent task, credential or paid
+RPC is added. Manual `lp_only=true` exercises exactly the intervening collector
+path, which is independent of full portfolio discovery.
+
+A coverage gate runs after committing verified progress. It fails if the
+latest saved run is old, malformed, has source errors or any remaining chain
+backlog, so a successful process exit cannot conceal a failed LP update.
+Logs contain source times, remaining-block counts and classified failures,
+never provider credentials or financial values. LP Book/widget retain PARTIAL
+during catch-up, with a clear automatic retry status instead of diagnosing a
+stopped job. Actual RPC failures and unavailable figures stay explicit.
+
+- [x] Verify historical scheduler results and distinguish them from live backlog.
+- [x] Add hourly LP-only persistence and a post-save coverage health gate.
+- [x] Test stale/missing/failed coverage and recovery (15 assertions).
+- [x] Test LP Book/widget catch-up → LIVE and warning clearance (306 assertions).
+- [x] Verify Chinese copy and all shared translation references (74 assertions).
+- [x] Finish the v214 full project/build/runtime checks.
+- [ ] Push the authorized repair and run the LP-only collector immediately.
+- [ ] Confirm saved cursors, real Cloudflare API health and rendered LP pages.
+
+V214 passed all **111 project suites**, native interrupted/concurrent refresh
+checks (**10**), the 91-asset website build and Wrangler dry-run. The workflow's
+two manual dispatch branches were executed locally with the actual shell step
+and both selected the intended full/LP-only path. Both Portfolio copies remain
+byte-identical; no existing financial JSON was edited locally. The production
+browser probe now checks `/lp.html` as well as Portfolio and UNI Hub, with
+coverage/status metadata only and private agent routes intercepted locally.
