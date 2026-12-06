@@ -1,7 +1,7 @@
 {
   "version": 1,
   "chain": 747474,
-  "updatedAt": "2026-12-05T19:20:07.000Z",
+  "updatedAt": "2026-12-06T01:44:35.000Z",
   "observations": {
     "swap": [
       {
@@ -997,6 +997,26 @@
         "observedAt": "2026-12-05T01:52:27.000Z",
         "evidenceUrl": "https://api.llama.fi/summary/fees/sushiswap-v3?dataType=dailyRevenue",
         "metric": "dailyRevenue"
+      },
+      {
+        "day": "2026-12-05",
+        "usdMicros": "466533311",
+        "observedAt": "2026-12-06T01:44:35.000Z",
+        "evidenceUrl": "https://github.com/DefiLlama/dimension-adapters/blob/9fef43d/dexs/sushiswap-v3.ts",
+        "metric": "priced_v3_protocol_fee_accrual",
+        "valuation": "Token fees valued at that UTC reporting day’s closing reference prices; before operating costs.",
+        "fromBlock": 49685989,
+        "toBlock": 49772388,
+        "trackedPools": 49,
+        "totalDiscoveredPools": 5527,
+        "tokenAmounts": {
+          "0x203a662b0bd271a6ed5a60edfbd04bfce608fd36": "148604075",
+          "0xee7d8bcfb72bc1880d0cf19822eb0a2e6577ab62": "134042702558103139",
+          "0x0913da6da4b42f538b445599b46bb4622342cf52": "109064",
+          "0x2dca96907fde857dd3d816880a0df407eeb2d2f2": "623924",
+          "0x7f1f4b4b29f5058fa32cc7a97141b8d7e5abdc2d": "36340132593559388345652",
+          "0x7231dbacdfc968e07656d12389ab20de82fbfceb": "6414516190879062543996"
+        }
       }
     ],
     "perps": [
@@ -1611,6 +1631,18 @@
         "trades": 56399,
         "fromBlock": 49599589,
         "toBlock": 49685988
+      },
+      {
+        "day": "2026-12-05",
+        "usdMicros": "826344316",
+        "observedAt": "2026-12-06T01:44:35.000Z",
+        "evidenceUrl": "https://github.com/DefiLlama/dimension-adapters/blob/9fef43d/dexs/katana-perps.ts",
+        "metric": "net_normal_trade_fees",
+        "quote": "vbUSDC valued at $1",
+        "quotePips": "82634431614",
+        "trades": 16448,
+        "fromBlock": 49685989,
+        "toBlock": 49772388
       }
     ],
     "vault_bridge": [],
@@ -1624,25 +1656,25 @@
   },
   "sourceState": {
     "vault_bridge": {
-      "checkedAt": "2026-12-05T19:20:07.000Z",
+      "checkedAt": "2026-12-06T01:44:35.000Z",
       "completeRevenue": false,
       "status": "unconfigured",
       "note": "A verified Vault Bridge revenue feed is not connected. The advertised extra yield is not network revenue."
     },
     "swap": {
-      "checkedAt": "2026-12-05T19:20:07.000Z",
+      "checkedAt": "2026-12-06T01:44:35.000Z",
       "completeRevenue": false,
       "note": "Protocol fees from 49 priced V3 pools out of 5527 discovered pools. Other tokens/deployments are excluded. Each day uses its closing token prices, before operating costs.",
       "status": "reported"
     },
     "sequencer": {
-      "checkedAt": "2026-12-05T19:20:07.000Z",
+      "checkedAt": "2026-12-06T01:44:35.000Z",
       "completeRevenue": false,
       "status": "unavailable",
       "note": "A verified sequencer revenue reading is unavailable."
     },
     "perps": {
-      "checkedAt": "2026-12-05T19:20:07.000Z",
+      "checkedAt": "2026-12-06T01:44:35.000Z",
       "completeRevenue": false,
       "note": "Normal-trade fees less maker rebates, in vbUSDC at $1; excludes funding, liquidation/withdrawal fees and operating costs.",
       "status": "reported"
@@ -1654,7 +1686,7 @@
   "buybackCoverage": null,
   "swapCatalog": {
     "factory": "0x203e8740894c8955cb8950759876d7e7e45e04c1",
-    "toBlock": 49755596,
+    "toBlock": 49778664,
     "totalPools": 5527,
     "pools": [
       {
