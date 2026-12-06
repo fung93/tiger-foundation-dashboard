@@ -42,9 +42,9 @@
   "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770"
  ],
  "last_block": {
-  "katana": 49778650,
-  "robinhood": 131100586,
-  "base": 66655450
+  "katana": 49810114,
+  "robinhood": 131379569,
+  "base": 66812771
  },
  "tokens": {
   "vbUSDC@katana": {
@@ -368,11 +368,11 @@
    "merkl": {},
    "unpriced": false,
    "range": {
-    "ts": 1796521461,
-    "block": 131100586,
+    "ts": 1796552925,
+    "block": 131379569,
     "in": false,
     "in_s": 2521500.0276606083,
-    "all_s": 4374122
+    "all_s": 4405586
    },
    "claims": [
     {
@@ -2232,11 +2232,11 @@
    },
    "unpriced": false,
    "range": {
-    "ts": 1796521461,
-    "block": 49778650,
+    "ts": 1796552925,
+    "block": 49810114,
     "in": false,
     "in_s": 617615,
-    "all_s": 1959813
+    "all_s": 1991277
    },
    "claimed_seen": {},
    "a0": "0x0913da6da4b42f538b445599b46bb4622342cf52",
@@ -5643,8 +5643,8 @@
    "stable0": true,
    "stable1": false,
    "pair": "UNI / USDC",
-   "liq": "1297059104788781",
-   "status": "open",
+   "liq": "0",
+   "status": "closed",
    "at_start": false,
    "opened_ts": 1796401488,
    "opened_block": 66055563,
@@ -5658,23 +5658,70 @@
      "usd": 270.55
     }
    ],
-   "out_usd": 0,
-   "withdrawals": [],
+   "out_usd": 249.6,
+   "withdrawals": [
+    {
+     "block": 66682568,
+     "ts": 1796526889,
+     "a0": 0,
+     "a1": 65.13770670562351,
+     "usd": 249.6
+    }
+   ],
    "owed": {
     "r0": "0",
     "r1": "0"
    },
-   "fees": {},
+   "fees": {
+    "USDC@base": 0.02041,
+    "UNI@base": 0.004897017980804101
+   },
    "start_uncollected": {},
    "start_merkl": {},
    "merkl": {},
    "unpriced": false,
    "range": {
-    "ts": 1796521465,
-    "block": 66655450,
+    "ts": 1796526889,
+    "block": 66682568,
     "in": false,
     "in_s": 1,
-    "all_s": 119977
+    "all_s": 125401
+   },
+   "close_sp": 510848.9858320509,
+   "closed_ts": 1796526889,
+   "closed_block": 66682568,
+   "claims": [
+    {
+     "ts": 1796526889,
+     "block": 66682568,
+     "tokens": {
+      "USDC@base": 0.02041,
+      "UNI@base": 0.004897017980804101
+     },
+     "prices": {
+      "USDC@base": 1,
+      "UNI@base": 3.8319067237271702
+     },
+     "usd": 0.04
+    }
+   ],
+   "frozen": {
+    "at_ts": 1796526889,
+    "at_block": 66682568,
+    "cost_usd": 270.55,
+    "principal_usd": 249.6,
+    "pnl_usd": -20.95,
+    "fee_tokens": {
+     "USDC@base": 0.02041,
+     "UNI@base": 0.004897017980804101
+    },
+    "fee_usd": 0.04,
+    "net_usd": -20.91,
+    "net_pct": -7.73,
+    "prices": {
+     "USDC@base": 1,
+     "UNI@base": 3.8319067237271702
+    }
    }
   }
  },
@@ -6438,6 +6485,14 @@
    "id": "6755639",
    "block": 66054985,
    "ts": 1796401372
+  },
+  {
+   "t": "close",
+   "chain": "base",
+   "wallet": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+   "id": "6760859",
+   "block": 66682568,
+   "ts": 1796526889
   }
  ],
  "fee_series": [
@@ -11065,17 +11120,47 @@
     "katana:494956": 0,
     "katana:495384": 0
    }
+  },
+  {
+   "ts": 1796552932,
+   "tokens": {
+    "WETH@robinhood": 0.01552805,
+    "USDG@robinhood": 33.814861,
+    "FABLES@robinhood": 25.22319939,
+    "avKAT@katana": 62.23831897,
+    "KAT@katana": 51102.27882188,
+    "vbWBTC@katana": 0.00007684,
+    "vbUSDC@katana": 9.226826,
+    "USDC@base": 21.360444,
+    "UNI@base": 4.41220247
+   },
+   "pnl_usd": -1536.06,
+   "pos": {
+    "robinhood:1458357": {
+     "WETH@robinhood": 0.01539253,
+     "USDG@robinhood": 33.184509
+    },
+    "katana:495640": {
+     "vbWBTC@katana": 0.00007684,
+     "vbUSDC@katana": 4.018081
+    }
+   },
+   "pp": {
+    "robinhood:1458357": -1125.6,
+    "katana:495640": -210.99
+   },
+   "reward_attribution_version": 2,
+   "reward_rollover_basis": {
+    "katana:492626": 2631.7497890775458,
+    "katana:492808": 0,
+    "katana:493582": 979.2226264163946,
+    "katana:493879": 0,
+    "katana:494956": 0,
+    "katana:495384": 0
+   }
   }
  ],
  "runs": [
-  {
-   "ts": 1795481821,
-   "behind": {
-    "katana": 0,
-    "robinhood": 0,
-    "base": 0
-   }
-  },
   {
    "ts": 1795518017,
    "behind": {
@@ -11304,6 +11389,14 @@
   },
   {
    "ts": 1796521461,
+   "behind": {
+    "katana": 0,
+    "robinhood": 0,
+    "base": 0
+   }
+  },
+  {
+   "ts": 1796552925,
    "behind": {
     "katana": 0,
     "robinhood": 0,
