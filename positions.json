@@ -1,6 +1,6 @@
 {
   "start_date": "2026-07-30",
-  "last_block": 49810102,
+  "last_block": 49841994,
   "open": {
     "495640": {
       "pair": "vbWBTC / vbUSDC",
@@ -827,7 +827,7 @@
     }
   ],
   "robinhood": {
-    "last_block": 131379467,
+    "last_block": 131676108,
     "open": {},
     "closed": [
       {
@@ -977,7 +977,7 @@
   },
   "version": 3,
   "arc": {
-    "last_block": 34932309,
+    "last_block": 34995289,
     "open": {},
     "closed": [
       {
