@@ -7,10 +7,10 @@
   "chains": {
     "base": {
       "startBlock": 58688016,
-      "cursor": 67068701,
-      "head": 67068701,
-      "hash": "0x520d7cbbe2065d53e445ab27c94f5c407831e7b06fd31ad25aeb68e293fb2cde",
-      "ts": 1796604115,
+      "cursor": 67118701,
+      "head": 67218589,
+      "hash": "0x2e9d34d2976c5cf45263e08853a5b7977847733dcd7a37a7b487ebe281a410e6",
+      "ts": 1796634093,
       "opening": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": {
           "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "0",
@@ -4233,7 +4233,9 @@
       "block": 67068701
     }
   },
-  "lastAttempt": 1796604118,
-  "complete": true,
-  "errors": {}
+  "lastAttempt": 1796634104,
+  "complete": false,
+  "errors": {
+    "base": "Log response size exceeded. Maximum allowed number of requested blocks is 1000"
+  }
 }
