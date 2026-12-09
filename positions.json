@@ -1,18 +1,22 @@
 {
   "start_date": "2026-07-30",
-  "last_block": 50034469,
-  "open": {
-    "495640": {
+  "last_block": 50077912,
+  "open": {},
+  "closed": [
+    {
+      "id": "495640",
       "pair": "vbWBTC / vbUSDC",
       "pool_fee": "0.3%",
-      "opened_block": 47818837,
       "opened": "2026-11-13",
       "opened_ts": 1794561648,
+      "closed": "2026-12-09",
+      "closed_ts": 1796812048,
       "open_value_usd": 725.25,
-      "topup_usd": 4.44
-    }
-  },
-  "closed": [
+      "close_value_usd": 523.09,
+      "topup_usd": 4.44,
+      "pnl_usd": -202.16,
+      "pnl_pct": -27.87
+    },
     {
       "id": "494956",
       "pair": "vbWBTC / vbUSDC",
@@ -827,7 +831,7 @@
     }
   ],
   "robinhood": {
-    "last_block": 133494356,
+    "last_block": 133902045,
     "open": {},
     "closed": [
       {
@@ -977,7 +981,7 @@
   },
   "version": 3,
   "arc": {
-    "last_block": 35374567,
+    "last_block": 35460568,
     "open": {},
     "closed": [
       {
