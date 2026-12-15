@@ -1,7 +1,7 @@
 {
   "version": 1,
   "chain": 747474,
-  "updatedAt": "2026-12-14T15:45:19.000Z",
+  "updatedAt": "2026-12-15T12:45:16.000Z",
   "observations": {
     "swap": [
       {
@@ -1138,6 +1138,13 @@
           "0x7f1f4b4b29f5058fa32cc7a97141b8d7e5abdc2d": "791442521906730302056",
           "0x7231dbacdfc968e07656d12389ab20de82fbfceb": "818941782545822069"
         }
+      },
+      {
+        "day": "2026-12-14",
+        "usdMicros": "128000000",
+        "observedAt": "2026-12-15T12:45:16.000Z",
+        "evidenceUrl": "https://api.llama.fi/summary/fees/sushiswap-v3?dataType=dailyRevenue",
+        "metric": "dailyRevenue"
       }
     ],
     "perps": [
@@ -1860,6 +1867,18 @@
         "trades": 19438,
         "fromBlock": 50377189,
         "toBlock": 50463588
+      },
+      {
+        "day": "2026-12-14",
+        "usdMicros": "1615374068",
+        "observedAt": "2026-12-15T12:45:16.000Z",
+        "evidenceUrl": "https://github.com/DefiLlama/dimension-adapters/blob/9fef43d/dexs/katana-perps.ts",
+        "metric": "net_normal_trade_fees",
+        "quote": "vbUSDC valued at $1",
+        "quotePips": "161537406840",
+        "trades": 25182,
+        "fromBlock": 50463589,
+        "toBlock": 50549988
       }
     ],
     "vault_bridge": [],
@@ -1873,25 +1892,25 @@
   },
   "sourceState": {
     "vault_bridge": {
-      "checkedAt": "2026-12-14T15:45:19.000Z",
+      "checkedAt": "2026-12-15T12:45:16.000Z",
       "completeRevenue": false,
       "status": "unconfigured",
       "note": "A verified Vault Bridge revenue feed is not connected. The advertised extra yield is not network revenue."
     },
     "swap": {
-      "checkedAt": "2026-12-14T15:45:19.000Z",
+      "checkedAt": "2026-12-15T12:45:16.000Z",
       "completeRevenue": false,
-      "note": "Protocol fees from 49 priced V3 pools out of 5527 discovered pools. Other tokens/deployments are excluded. Each day uses its closing token prices, before operating costs.",
+      "note": "Provider-reported Katana V3 protocol fees only. LP fees and other Swap deployments are outside this reading. Earlier recorded days were retained after a provider revision.",
       "status": "reported"
     },
     "sequencer": {
-      "checkedAt": "2026-12-14T15:45:19.000Z",
+      "checkedAt": "2026-12-15T12:45:16.000Z",
       "completeRevenue": false,
       "status": "unavailable",
       "note": "A verified sequencer revenue reading is unavailable."
     },
     "perps": {
-      "checkedAt": "2026-12-14T15:45:19.000Z",
+      "checkedAt": "2026-12-15T12:45:16.000Z",
       "completeRevenue": false,
       "note": "Normal-trade fees less maker rebates, in vbUSDC at $1; excludes funding, liquidation/withdrawal fees and operating costs.",
       "status": "reported"
