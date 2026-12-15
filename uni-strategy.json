@@ -7,10 +7,10 @@
   "chains": {
     "base": {
       "startBlock": 58688016,
-      "cursor": 70229945,
-      "head": 70229945,
-      "hash": "0x43850c2c7012c752ab17a5165a143822bec4db1886f805f3049db97084829d53",
-      "ts": 1797236364,
+      "cursor": 70529945,
+      "head": 70615265,
+      "hash": "0xe23de953a9e9ba5192244db8072a35cfd8c2c7a2aab7adcb3ee1a2a1834e8321",
+      "ts": 1797313428,
       "opening": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": {
           "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "0",
@@ -4435,7 +4435,9 @@
       "block": 70229945
     }
   },
-  "lastAttempt": 1797236369,
-  "complete": true,
-  "errors": {}
+  "lastAttempt": 1797313434,
+  "complete": false,
+  "errors": {
+    "base": "A new UNI swap is waiting for trade verification."
+  }
 }
