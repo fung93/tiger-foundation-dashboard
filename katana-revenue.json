@@ -1,7 +1,7 @@
 {
   "version": 1,
   "chain": 747474,
-  "updatedAt": "2026-12-15T12:45:16.000Z",
+  "updatedAt": "2026-12-16T06:37:46.000Z",
   "observations": {
     "swap": [
       {
@@ -1145,6 +1145,13 @@
         "observedAt": "2026-12-15T12:45:16.000Z",
         "evidenceUrl": "https://api.llama.fi/summary/fees/sushiswap-v3?dataType=dailyRevenue",
         "metric": "dailyRevenue"
+      },
+      {
+        "day": "2026-12-15",
+        "usdMicros": "96930000",
+        "observedAt": "2026-12-16T06:37:46.000Z",
+        "evidenceUrl": "https://api.llama.fi/summary/fees/sushiswap-v3?dataType=dailyRevenue",
+        "metric": "dailyRevenue"
       }
     ],
     "perps": [
@@ -1879,6 +1886,18 @@
         "trades": 25182,
         "fromBlock": 50463589,
         "toBlock": 50549988
+      },
+      {
+        "day": "2026-12-15",
+        "usdMicros": "1652308613",
+        "observedAt": "2026-12-16T06:37:46.000Z",
+        "evidenceUrl": "https://github.com/DefiLlama/dimension-adapters/blob/9fef43d/dexs/katana-perps.ts",
+        "metric": "net_normal_trade_fees",
+        "quote": "vbUSDC valued at $1",
+        "quotePips": "165230861349",
+        "trades": 18514,
+        "fromBlock": 50549989,
+        "toBlock": 50636388
       }
     ],
     "vault_bridge": [],
@@ -1892,25 +1911,25 @@
   },
   "sourceState": {
     "vault_bridge": {
-      "checkedAt": "2026-12-15T12:45:16.000Z",
+      "checkedAt": "2026-12-16T06:37:46.000Z",
       "completeRevenue": false,
       "status": "unconfigured",
       "note": "A verified Vault Bridge revenue feed is not connected. The advertised extra yield is not network revenue."
     },
     "swap": {
-      "checkedAt": "2026-12-15T12:45:16.000Z",
+      "checkedAt": "2026-12-16T06:37:46.000Z",
       "completeRevenue": false,
       "note": "Provider-reported Katana V3 protocol fees only. LP fees and other Swap deployments are outside this reading. Earlier recorded days were retained after a provider revision.",
       "status": "reported"
     },
     "sequencer": {
-      "checkedAt": "2026-12-15T12:45:16.000Z",
+      "checkedAt": "2026-12-16T06:37:46.000Z",
       "completeRevenue": false,
       "status": "unavailable",
       "note": "A verified sequencer revenue reading is unavailable."
     },
     "perps": {
-      "checkedAt": "2026-12-15T12:45:16.000Z",
+      "checkedAt": "2026-12-16T06:37:46.000Z",
       "completeRevenue": false,
       "note": "Normal-trade fees less maker rebates, in vbUSDC at $1; excludes funding, liquidation/withdrawal fees and operating costs.",
       "status": "reported"
