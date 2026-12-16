@@ -7,10 +7,10 @@
   "chains": {
     "base": {
       "startBlock": 58688016,
-      "cursor": 71176489,
-      "head": 71176489,
-      "hash": "0xdbbef5c5825b57f4a7044e4ff8e101fa2b64aedc82753a514a517cc433711274",
-      "ts": 1797425673,
+      "cursor": 71339197,
+      "head": 71339197,
+      "hash": "0xca2ca371199d2b8537b7d03a83a3f3432395f531dacab4769d9813dfc75f6421",
+      "ts": 1797458215,
       "opening": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": {
           "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "0",
@@ -36,8 +36,8 @@
           "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca": "0"
         },
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": {
-          "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "9406575789228996896",
-          "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "47550746",
+          "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "9509270189228996896",
+          "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "47165642",
           "0xfde4c96c8593536e31f229ea8f37b2ada2699bb2": "0",
           "0x50c5725949a6f0c72e6c4a641f24049a917db0cb": "0",
           "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca": "0"
@@ -4733,156 +4733,217 @@
         "token": "ETH",
         "raw": "3260954024687"
       }
+    },
+    {
+      "id": "base:0x6f3a5b508864ed3f369efbb90226d0de057ed02890883f6fbbc6c3d8996cd2b0",
+      "chain": "base",
+      "hash": "0x6f3a5b508864ed3f369efbb90226d0de057ed02890883f6fbbc6c3d8996cd2b0",
+      "block": 71270166,
+      "blockHash": "0x99a61fdde21c0e70bf549d9c7c59a69490079e63018c844563fe7f0108198c0f",
+      "index": 16,
+      "ts": 1797444408,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "to": "0xad3b67bca8935cb510c8d18bd45f0b94f54a968f",
+          "raw": "385104"
+        },
+        {
+          "token": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
+          "from": "0xc0dfdb9e7a392c3dbbe7c6fbe8fbc1789c9fe05e",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "raw": "102694400000000000"
+        }
+      ],
+      "lp": [],
+      "trade": {
+        "id": "base:0x6f3a5b508864ed3f369efbb90226d0de057ed02890883f6fbbc6c3d8996cd2b0",
+        "chain": "base",
+        "chainId": 8453,
+        "hash": "0x6f3a5b508864ed3f369efbb90226d0de057ed02890883f6fbbc6c3d8996cd2b0",
+        "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+        "side": "buy",
+        "route": "1inch_limit",
+        "orderHashes": [
+          "0xb6cb83c402c9f2fc3f7fa00cf4b31f071717158d838e0f15dc69e15e2befde2d"
+        ],
+        "gasPayer": "resolver",
+        "raw": "102694400000000000",
+        "uni": 0.1026944,
+        "usd": 0.385104,
+        "price": 3.75,
+        "quote": [
+          {
+            "symbol": "USDC",
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "raw": "-385104",
+            "decimals": 6
+          }
+        ],
+        "verified": true,
+        "block": 71270166,
+        "blockHash": "0x99a61fdde21c0e70bf549d9c7c59a69490079e63018c844563fe7f0108198c0f",
+        "index": 16,
+        "ts": 1797444408,
+        "gasRaw": null,
+        "gasToken": "ETH",
+        "gas": null,
+        "note": null
+      },
+      "prices": {},
+      "uniPriceUsd": 3.75,
+      "gas": null
     }
   ],
   "owed": {
     "base:6607586": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6611265": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6614022": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6616041": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6616136": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6616840": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6617298": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6617330": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6617359": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6620433": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6620528": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6620573": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6638767": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6639316": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6640090": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6643139": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6644270": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6607566": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6647794": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6651270": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6684331": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6728998": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6753631": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6753988": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6755639": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6760859": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6866837": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6890794": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     },
     "base:6931046": {
       "a0": "0",
       "a1": "0",
-      "block": 71176489
+      "block": 71339197
     }
   },
-  "lastAttempt": 1797425693,
+  "lastAttempt": 1797458219,
   "complete": true,
   "errors": {}
 }
