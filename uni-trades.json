@@ -9,11 +9,11 @@
       "chainId": 8453,
       "uni": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
       "startBlock": 58688016,
-      "cursor": 71516365,
-      "cursorHash": "0x27dd0e59ba7d8a2b769694e537ea32dbff977c1faed74bb66b6e744c51b79b02",
-      "head": 71516365,
-      "ts": 1797493648,
-      "readAt": 1797493648,
+      "cursor": 71653205,
+      "cursorHash": "0x5410c53b554aa12caa8a3f9feba4c559ab2015a2b663bdd6fd09ad0e89c0dad8",
+      "head": 71653205,
+      "ts": 1797521016,
+      "readAt": 1797521016,
       "nonces": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": 4,
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": 93
@@ -26,8 +26,8 @@
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": "0"
       },
       "recentStart": 59427834,
-      "recentCursor": 71516365,
-      "recentHash": "0x27dd0e59ba7d8a2b769694e537ea32dbff977c1faed74bb66b6e744c51b79b02",
+      "recentCursor": 71653205,
+      "recentHash": "0x5410c53b554aa12caa8a3f9feba4c559ab2015a2b663bdd6fd09ad0e89c0dad8",
       "recentOpeningUni": {
         "combined": "13614"
       }
@@ -36,11 +36,11 @@
       "chainId": 56,
       "uni": "0xbf5140a22578168fd562dccf235e5d43a02ce9b1",
       "startBlock": 94965697,
-      "cursor": 139835818,
-      "cursorHash": "0x33a159e452bde7c3a97ea316a2310c0fc52386e31b03e44315525a7193e9b081",
-      "head": 139835818,
-      "ts": 1797493651,
-      "readAt": 1797493651,
+      "cursor": 139896604,
+      "cursorHash": "0x82c2126fc45d52c1531eee960a88a2c39fc853d8f0897b489b1953c4bcba2ee7",
+      "head": 139896604,
+      "ts": 1797521020,
+      "readAt": 1797521020,
       "nonces": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": 7,
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": 7
@@ -704,12 +704,6 @@
   ],
   "runs": [
     {
-      "at": 1796594714,
-      "complete": true,
-      "historyComplete": false,
-      "errors": {}
-    },
-    {
       "at": 1796615345,
       "complete": true,
       "historyComplete": false,
@@ -832,22 +826,30 @@
       "errors": {
         "bnb": "UNI transfer source HTTP 429"
       }
+    },
+    {
+      "at": 1797521016,
+      "complete": false,
+      "historyComplete": false,
+      "errors": {
+        "bnb": "UNI transfer source HTTP 400"
+      }
     }
   ],
   "quotes": {
     "base": {
-      "priceUsd": 3.9666161541119704,
+      "priceUsd": 4.027354093413077,
       "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
-      "block": 71516365,
-      "ts": 1797493648,
-      "tvl": 87428.80807353763
+      "block": 71653205,
+      "ts": 1797521016,
+      "tvl": 88533.62051307909
     },
     "bnb": {
-      "priceUsd": 3.970917209003945,
+      "priceUsd": 4.029082139928588,
       "pool": "0xbd045175d2a1451a015079f5f3f59ca5c05524ea",
-      "block": 139835818,
-      "ts": 1797493651,
-      "tvl": 58709.59857601017
+      "block": 139896604,
+      "ts": 1797521020,
+      "tvl": 59395.2431710635
     }
   },
   "walletReadings": [
@@ -857,17 +859,17 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1797493648,
-      "block": 71516365
+      "ts": 1797521016,
+      "block": 71653205
     },
     {
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
       "chain": "base",
       "raw": "9509270189228996896",
       "uni": 9.509270189228996,
-      "valueUsd": 37.71962474641113,
-      "ts": 1797493648,
-      "block": 71516365
+      "valueUsd": 38.29719822196235,
+      "ts": 1797521016,
+      "block": 71653205
     },
     {
       "owner": "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1",
@@ -875,8 +877,8 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1797493651,
-      "block": 139835818
+      "ts": 1797521020,
+      "block": 139896604
     },
     {
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
@@ -884,13 +886,13 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1797493651,
-      "block": 139835818
+      "ts": 1797521020,
+      "block": 139896604
     }
   ],
-  "lastAttempt": 1797493648,
+  "lastAttempt": 1797521016,
   "errors": {
-    "bnb": "UNI transfer source HTTP 429"
+    "bnb": "UNI transfer source HTTP 400"
   },
   "flows": [
     {
