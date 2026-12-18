@@ -1,6 +1,6 @@
 {
   "start_date": "2026-07-30",
-  "last_block": 50805029,
+  "last_block": 50844203,
   "open": {},
   "closed": [
     {
@@ -831,7 +831,7 @@
     }
   ],
   "robinhood": {
-    "last_block": 140669835,
+    "last_block": 141029351,
     "open": {},
     "closed": [
       {
@@ -981,7 +981,7 @@
   },
   "version": 3,
   "arc": {
-    "last_block": 36909373,
+    "last_block": 36987721,
     "open": {},
     "closed": [
       {

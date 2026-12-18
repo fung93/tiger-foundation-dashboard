@@ -2039,6 +2039,19 @@
       "base_usd": 0.01,
       "total_usd": 1894,
       "vault_usd": 1580.83
+    },
+    {
+      "date": "2026-12-18",
+      "timestamp": "2026-12-18T09:43:44.886Z",
+      "onchain_usd": 2.1,
+      "pending_usd": 0,
+      "lp_usd": 0,
+      "solana_usd": 0.33,
+      "robinhood_usd": 2.4,
+      "arc_usd": 0.06,
+      "base_usd": 0.01,
+      "total_usd": 1795.36,
+      "vault_usd": 1577.24
     }
   ]
 }
