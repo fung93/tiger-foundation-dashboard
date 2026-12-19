@@ -42,9 +42,9 @@
   "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770"
  ],
  "last_block": {
-  "katana": 50943456,
-  "robinhood": 141928381,
-  "base": 72479470
+  "katana": 50962139,
+  "robinhood": 142089712,
+  "base": 72572883
  },
  "tokens": {
   "vbUSDC@katana": {
@@ -6506,8 +6506,8 @@
    "stable0": true,
    "stable1": false,
    "pair": "UNI / USDC",
-   "liq": "2191848665255211",
-   "status": "open",
+   "liq": "0",
+   "status": "closed",
    "at_start": false,
    "opened_ts": 1797680777,
    "opened_block": 72452007,
@@ -6519,6 +6519,206 @@
      "a0": 831.943082,
      "a1": 0,
      "usd": 831.94
+    }
+   ],
+   "out_usd": 831.94,
+   "withdrawals": [
+    {
+     "block": 72492270,
+     "ts": 1797688829,
+     "a0": 831.943081,
+     "a1": 0,
+     "usd": 831.94
+    }
+   ],
+   "owed": {
+    "r0": "0",
+    "r1": "0"
+   },
+   "fees": {
+    "USDC@base": 0.068798,
+    "UNI@base": 0.015493967343797165
+   },
+   "start_uncollected": {},
+   "start_merkl": {},
+   "merkl": {},
+   "unpriced": false,
+   "range": {
+    "ts": 1797688829,
+    "block": 72492270,
+    "in": false,
+    "in_s": 4789,
+    "all_s": 8052
+   },
+   "closed_ts": 1797688829,
+   "closed_block": 72492270,
+   "claims": [
+    {
+     "ts": 1797688829,
+     "block": 72492270,
+     "tokens": {
+      "USDC@base": 0.068798,
+      "UNI@base": 0.015493967343797165
+     },
+     "prices": {
+      "USDC@base": 1,
+      "UNI@base": 4.483330303095709
+     },
+     "usd": 0.14
+    }
+   ],
+   "frozen": {
+    "at_ts": 1797688829,
+    "at_block": 72492270,
+    "cost_usd": 831.94,
+    "principal_usd": 831.94,
+    "pnl_usd": 0,
+    "fee_tokens": {
+     "USDC@base": 0.068798,
+     "UNI@base": 0.015493967343797165
+    },
+    "fee_usd": 0.14,
+    "net_usd": 0.14,
+    "net_pct": 0.02,
+    "prices": {
+     "USDC@base": 1,
+     "UNI@base": 4.483330303095709
+    }
+   }
+  },
+  "base:6990189": {
+   "key": "base:6990189",
+   "chain": "base",
+   "id": "6990189",
+   "wallet": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+   "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+   "lo": 261360,
+   "hi": 265320,
+   "fee": 3000,
+   "t0": "USDC@base",
+   "t1": "UNI@base",
+   "a0": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+   "a1": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
+   "s0": "USDC",
+   "s1": "UNI",
+   "d0": 6,
+   "d1": 18,
+   "stable0": true,
+   "stable1": false,
+   "pair": "UNI / USDC",
+   "liq": "0",
+   "status": "closed",
+   "at_start": false,
+   "opened_ts": 1797689139,
+   "opened_block": 72493819,
+   "cost_usd": 832.01,
+   "deposits": [
+    {
+     "block": 72493819,
+     "ts": 1797689139,
+     "a0": 832.011879,
+     "a1": 0,
+     "usd": 832.01
+    }
+   ],
+   "out_usd": 832.01,
+   "withdrawals": [
+    {
+     "block": 72535217,
+     "ts": 1797697419,
+     "a0": 832.011878,
+     "a1": 0,
+     "usd": 832.01
+    }
+   ],
+   "owed": {
+    "r0": "0",
+    "r1": "0"
+   },
+   "fees": {
+    "USDC@base": 0.021062,
+    "UNI@base": 0.004723721466420919
+   },
+   "start_uncollected": {},
+   "start_merkl": {},
+   "merkl": {},
+   "unpriced": false,
+   "range": {
+    "ts": 1797697419,
+    "block": 72535217,
+    "in": false,
+    "in_s": 2987,
+    "all_s": 8280
+   },
+   "closed_ts": 1797697419,
+   "closed_block": 72535217,
+   "claims": [
+    {
+     "ts": 1797697419,
+     "block": 72535217,
+     "tokens": {
+      "USDC@base": 0.021062,
+      "UNI@base": 0.004723721466420919
+     },
+     "prices": {
+      "USDC@base": 1,
+      "UNI@base": 4.4917252146144495
+     },
+     "usd": 0.04
+    }
+   ],
+   "frozen": {
+    "at_ts": 1797697419,
+    "at_block": 72535217,
+    "cost_usd": 832.01,
+    "principal_usd": 832.01,
+    "pnl_usd": 0,
+    "fee_tokens": {
+     "USDC@base": 0.021062,
+     "UNI@base": 0.004723721466420919
+    },
+    "fee_usd": 0.04,
+    "net_usd": 0.04,
+    "net_pct": 0.01,
+    "prices": {
+     "USDC@base": 1,
+     "UNI@base": 4.4917252146144495
+    }
+   }
+  },
+  "base:6991031": {
+   "key": "base:6991031",
+   "chain": "base",
+   "id": "6991031",
+   "wallet": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+   "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+   "lo": 261180,
+   "hi": 265320,
+   "fee": 3000,
+   "t0": "USDC@base",
+   "t1": "UNI@base",
+   "a0": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+   "a1": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
+   "s0": "USDC",
+   "s1": "UNI",
+   "d0": 6,
+   "d1": 18,
+   "stable0": true,
+   "stable1": false,
+   "pair": "UNI / USDC",
+   "liq": "2083987025454909",
+   "status": "open",
+   "at_start": false,
+   "opened_ts": 1797697729,
+   "opened_block": 72536769,
+   "cost_usd": 830.65,
+   "deposits": [
+    {
+     "block": 72536769,
+     "ts": 1797697729,
+     "a0": 804.03294,
+     "a1": 5.926183530947278,
+     "usd": 830.65
     }
    ],
    "out_usd": 0,
@@ -6533,11 +6733,11 @@
    "merkl": {},
    "unpriced": false,
    "range": {
-    "ts": 1797686269,
-    "block": 72479470,
-    "in": false,
-    "in_s": 4789,
-    "all_s": 5492
+    "ts": 1797704952,
+    "block": 72572883,
+    "in": true,
+    "in_s": 7223,
+    "all_s": 7223
    }
   }
  },
@@ -7445,6 +7645,38 @@
    "id": "6987083",
    "block": 72451321,
    "ts": 1797680639
+  },
+  {
+   "t": "open",
+   "chain": "base",
+   "wallet": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+   "id": "6990189",
+   "block": 72493819,
+   "ts": 1797689139
+  },
+  {
+   "t": "close",
+   "chain": "base",
+   "wallet": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+   "id": "6989557",
+   "block": 72492270,
+   "ts": 1797688829
+  },
+  {
+   "t": "open",
+   "chain": "base",
+   "wallet": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+   "id": "6991031",
+   "block": 72536769,
+   "ts": 1797697729
+  },
+  {
+   "t": "close",
+   "chain": "base",
+   "wallet": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+   "id": "6990189",
+   "block": 72535217,
+   "ts": 1797697419
   }
  ],
  "fee_series": [
@@ -13102,17 +13334,42 @@
     "katana:494956": 0,
     "katana:495384": 0
    }
+  },
+  {
+   "ts": 1797704955,
+   "tokens": {
+    "WETH@robinhood": 0.01552805,
+    "USDG@robinhood": 33.814861,
+    "FABLES@robinhood": 25.22319939,
+    "avKAT@katana": 62.23831897,
+    "KAT@katana": 51102.27882188,
+    "vbWBTC@katana": 0.00007684,
+    "vbUSDC@katana": 9.226826,
+    "USDC@base": 26.991776,
+    "UNI@base": 5.53335601
+   },
+   "pnl_usd": -1426.26,
+   "pos": {
+    "base:6991031": {
+     "USDC@base": 0.02586,
+     "UNI@base": 0.02134503
+    }
+   },
+   "pp": {
+    "base:6991031": -0.5
+   },
+   "reward_attribution_version": 2,
+   "reward_rollover_basis": {
+    "katana:492626": 2631.7497890775458,
+    "katana:492808": 0,
+    "katana:493582": 979.2226264163946,
+    "katana:493879": 0,
+    "katana:494956": 0,
+    "katana:495384": 0
+   }
   }
  ],
  "runs": [
-  {
-   "ts": 1796584817,
-   "behind": {
-    "katana": 0,
-    "robinhood": 0,
-    "base": 0
-   }
-  },
   {
    "ts": 1796608489,
    "behind": {
@@ -13339,6 +13596,14 @@
   },
   {
    "ts": 1797686267,
+   "behind": {
+    "katana": 0,
+    "robinhood": 0,
+    "base": 0
+   }
+  },
+  {
+   "ts": 1797704950,
    "behind": {
     "katana": 0,
     "robinhood": 0,
