@@ -8,9 +8,9 @@
     "base": {
       "startBlock": 58688016,
       "cursor": 72212670,
-      "head": 72212670,
+      "head": 72271076,
       "hash": "0x618c5479b41bdb7affe20bff159e092187fdfecbce56b891f519ef69a21def94",
-      "ts": 1797632909,
+      "ts": 1797644590,
       "opening": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": {
           "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "0",
@@ -301,6 +301,15 @@
     "base:6931046": {
       "chain": "base",
       "id": "6931046",
+      "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+      "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+      "pair": "UNI / USDC",
+      "token0": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "token1": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83"
+    },
+    "base:6981362": {
+      "chain": "base",
+      "id": "6981362",
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
       "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
       "pair": "UNI / USDC",
@@ -5023,7 +5032,9 @@
       "block": 72212670
     }
   },
-  "lastAttempt": 1797632911,
-  "complete": true,
-  "errors": {}
+  "lastAttempt": 1797644600,
+  "complete": false,
+  "errors": {
+    "base": "Log response size exceeded. Maximum allowed number of requested blocks is 1000"
+  }
 }
