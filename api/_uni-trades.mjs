@@ -2,7 +2,7 @@
    intervals also discover resolver-filled maker orders. Current inventory and
    bounded historical backfill have independent, hash-verified checkpoints. */
 import {readFile} from 'node:fs/promises';
-import { CFG, encodeAgg3, decodeAgg3, pad } from './_core.mjs';
+import { CFG, encodeAgg3, decodeAgg3, keccakHex, pad } from './_core.mjs';
 import { UNI_CHAINS, UNI_FEE_TIERS, UNI_MULTICALL } from './_uni-config.mjs';
 import {verifyUniOrders} from './_uni-orders.mjs';
 import {scanUniFlows} from './_uni-flow-reader.mjs';
@@ -71,43 +71,72 @@ export async function readUniReturnPrice(chain,rpc,block,quote){
 // factory must also confirm the exact pool at the original trade block.
 const V2_FACTORY='0x8909dc15e40173ff4699343b6eb8132c65e18ec6';
 const V4_MANAGER={base:'0x498581ff718922c3f8e6a244956af099b2652b2b',bnb:'0x28e2ea090877bf75740558f6bfb36a5ffee9e9df'};
+const V4_POSITIONS={base:'0x7c5f5a4bbd8fd63184577525326123b519429bdc',bnb:'0x7a4a5c919ae2541aed11041a1aeee68f1287f95b'};
+// sushiswap/v3-core deployments/base/UniswapV3Factory.json
+const SUSHI_BASE='0xc35dadb65012ec5796536bd9864ed8773abc74c4';
 const AERO='0x420dd381b31aef6683db6b902084cb0ffece40da';
 const SLIPSTREAM=new Set(['0x5e7bb104d84c7cb9b682aac2f3d509f5f406809a',
   '0xade65c38cd4849adba595a4323a8c7ddfe89716a','0xf8f2eb4940cfe7d13603dddd87f123820fc061ef']);
 const V4_SWAP='0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f';
-function managerSwap(chain,receipt,transfers) {
+async function managerSwap(chain,rpc,receipt,transfers) {
   const manager=V4_MANAGER[chain.key];
   // V4 uses a singleton. Require a signed Swap amount matching the UNI
   // settlement with that manager. Ambiguous netting stays pending.
   const legs=transfers.filter(t=>t.token===chain.uni.address&&(t.from===manager||t.to===manager));
-  if (legs.length!==1||!legs[0].raw) return false;
-  const delta=legs[0].from===manager?legs[0].raw:-legs[0].raw;
-  const swaps=receipt.logs.filter(l=>l.address.toLowerCase()===manager&&l.topics?.[0]===V4_SWAP
-    &&l.topics.length===3&&/^0x[0-9a-f]{384}$/i.test(l.data));
-  return swaps.filter(l=>{
-    const [a,b]=[0,1].map(i=>BigInt.asIntN(256,word(l.data,i)));
-    return a*b<0n&&(a===delta||b===delta);
-  }).length===1;
+  if (!legs.length||legs.some(t=>!t.raw||t.from===t.to)) return false;
+  const delta=legs.reduce((s,t)=>s+(t.from===manager?t.raw:-t.raw),0n);
+  const swaps=receipt.logs.filter(l=>l.address.toLowerCase()===manager&&l.topics?.[0]===V4_SWAP);
+  if (!delta||!swaps.length||swaps.some(l=>l.topics.length!==3||!/^0x[0-9a-f]{384}$/i.test(l.data))) return false;
+  const amounts=swaps.map(l=>[0,1].map(i=>BigInt.asIntN(256,word(l.data,i))));
+  if (amounts.some(([a,b])=>a*b>=0n||[a,b].some(n=>BigInt.asIntN(128,n)!==n))) return false;
+  if (swaps.length===1&&legs.length===1) return amounts[0].includes(delta);
+
+  // For split settlement, never add anonymous deltas. Bind every Swap to its
+  // full pool ID via PositionManager.poolKeys(bytes25) at the receipt block.
+  if (swaps.some(l=>!/^0x[0-9a-f]+$/i.test(l.logIndex)||!Number.isSafeInteger(Number(l.logIndex)))
+    ||new Set(swaps.map(l=>Number(l.logIndex))).size!==swaps.length) return false;
+  const ids=[...new Set(swaps.map(l=>l.topics[1]))];
+  if (swaps.length>32||ids.length>12||ids.some(id=>!/^0x[0-9a-f]{64}$/i.test(id))) return false;
+  const keys=await multi(rpc,ids.map(id=>({to:V4_POSITIONS[chain.key],
+    data:'0x86b6be7d'+id.slice(2,52).padEnd(64,'0')})),Number(receipt.blockNumber));
+  const indices=new Map();
+  for (const [i,id] of ids.entries()) {
+    const key=keys[i];
+    if (!key?.ok||!/^0x[0-9a-f]{320}$/i.test(key.data)||'0x'+keccakHex(key.data)!==id.toLowerCase()) return false;
+    indices.set(id,[word(key.data),word(key.data,1)].indexOf(BigInt(chain.uni.address)));
+  }
+  const walletDelta=transfers.filter(t=>t.token===chain.uni.address).reduce((s,t)=>s
+    +(WALLETS.includes(t.to)?t.raw:0n)-(WALLETS.includes(t.from)?t.raw:0n),0n);
+  return delta===walletDelta&&delta===swaps.reduce((s,l,i)=>s+(amounts[i][indices.get(l.topics[1])]??0n),0n);
 }
-export async function poolProof(chain, rpc, receipt) {
+export async function poolProof(chain, rpc, receipt, checks) {
   const transfers=uniTransfers(receipt),emitters=[...new Set(receipt.logs.filter(l=>SWAPS.has(l.topics?.[0])
     &&transfers.some(t=>t.token===chain.uni.address&&[t.from,t.to].includes(l.address.toLowerCase()))).map(l=>l.address.toLowerCase()))];
   const block=Number(BigInt(receipt.blockNumber)),verified=[];
   for (const pool of emitters) {
+    const check={pool,reason:'pool_metadata_unavailable'};
+    if (checks&&checks.length<8) checks.push(check);
     if (pool===V4_MANAGER[chain.key]) {
-      if (managerSwap(chain,receipt,transfers)) verified.push(pool);
+      check.reason='v4_settlement_unconfirmed';
+      if (await managerSwap(chain,rpc,receipt,transfers)) { check.reason='verified'; verified.push(pool); }
       continue;
     }
     const r=await multi(rpc,['0xc45a0155','0x0dfe1681','0xd21220a7','0xddca3f43'].map(data=>({to:pool,data})),block);
     if (r.slice(0,3).some(v=>!v.ok)) continue;
     const factory=addr(need(r[0])),a0=addr(need(r[1])),a1=addr(need(r[2]));
+    check.reason='token_mismatch';
     if (![a0,a1].includes(chain.uni.address)||a0===a1) continue;
+    if (/^0x[0-9a-f]{40}$/.test(factory)) check.factory=factory;
+    check.reason='unsupported_factory';
     const tokens=pad(a0)+pad(a1);
     let data;
-    if (factory===chain.factory&&r[3]?.ok)
+    if (factory===chain.factory||chain.key==='base'&&factory===SUSHI_BASE) {
+      check.reason='missing_fee';
+      if (!r[3]?.ok||word(need(r[3]))>0xffffffn) continue;
       data='0x1698ee82'+tokens+pad(word(need(r[3])).toString(16));
-    else if (factory===V2_FACTORY) data='0xe6a43905'+tokens;
+    } else if (factory===V2_FACTORY) data='0xe6a43905'+tokens;
     else if (chain.key==='base'&&(SLIPSTREAM.has(factory)||factory===AERO)) {
+      check.reason='missing_pool_parameter';
       const stable=factory===AERO;
       const [parameter]=await multi(rpc,[{to:pool,data:stable?'0x22be3de1':'0xd0c93a7c'}],block);
       if (!parameter.ok) continue;
@@ -115,8 +144,9 @@ export async function poolProof(chain, rpc, receipt) {
       if (stable?n>1n:n===0n||n>8388607n) continue;
       data=(stable?'0x79bc57d5':'0x28af8d0b')+tokens+pad(n.toString(16));
     } else continue;
+    check.reason='pool_lookup_mismatch';
     const [found]=await multi(rpc,[{to:factory,data}],block);
-    if (found.ok&&addr(need(found))===pool) verified.push(pool);
+    if (found.ok&&addr(need(found))===pool) { check.reason='verified'; verified.push(pool); }
   }
   return verified;
 }
@@ -127,7 +157,7 @@ function sameExecution(old,row) {
 }
 // Confirmation can add proof and previously missing cost only. All original
 // execution amounts, hashes, gas, ordering and times remain immutable.
-export async function confirmUniTrade(chain,rpc,saved,evidence) {
+export async function confirmUniTrade(chain,rpc,saved,evidence,diagnostic) {
   if (priced(saved)) return saved;
   let {receipt,tx,ts}=evidence||{};
   if (!evidence) {
@@ -148,24 +178,37 @@ export async function confirmUniTrade(chain,rpc,saved,evidence) {
       ||l.transactionHash!==saved.hash||Number(l.blockNumber)!==saved.block))
     throw Error('UNI execution receipt changed');
   const verifiedOrders=await verifyUniOrders(chain,WALLETS,rpc,receipt,tx);
-  const verifiedPools=verifiedOrders.length?[]:await poolProof(chain,rpc,receipt);
+  const verifiedPools=verifiedOrders.length?[]:await poolProof(chain,rpc,receipt,diagnostic?.pools);
   const {trade}=receiptUniTrade({chain,wallets:WALLETS,receipt,transaction:tx,ts,verifiedOrders,verifiedPools});
   if (!trade||!sameExecution(saved,trade)) throw Error('Recorded UNI execution changed');
-  if (!priced(trade)) return saved;
+  if (!priced(trade)) {
+    if (diagnostic) diagnostic.reason=trade.verified?'missing_quote':'unconfirmed_swap';
+    return saved;
+  }
   return {...saved,verified:true,usd:trade.usd,price:trade.price,note:null,route:trade.route,orderHashes:trade.orderHashes};
 }
-async function retryCosts(book,chain,rpc,limit,deadline) {
+async function retryCosts(book,chain,rpc,limit,deadline,diagnostics) {
   const pending=book.trades.filter(t=>t.chain===chain.key&&!priced(t));
   // One persistently unsupported route cannot monopolise every retry slot.
   const start=pending.length>limit?Math.floor(Date.now()/10000)*limit%pending.length:0;
   for (const trade of [...pending.slice(start),...pending.slice(0,start)].slice(0,limit)) {
     if (Date.now()>=deadline) break;
-    try { Object.assign(trade,await confirmUniTrade(chain,rpc,trade)); }
-    catch (e) { if (e.budgetExhausted) break; } // Keep unknown costs retryable.
+    // Scheduled logs contain only public contract identities and fixed reason
+    // codes. Never persist a diagnostic as a price, or print RPC payloads.
+    const diagnostic=diagnostics?{chain:chain.key,block:trade.block,pools:[]}:undefined;
+    try {
+      Object.assign(trade,await confirmUniTrade(chain,rpc,trade,undefined,diagnostic));
+      if (!priced(trade)) diagnostics?.push(diagnostic);
+    } catch (e) {
+      diagnostics?.push({...diagnostic,reason:e.budgetExhausted?'budget_exhausted':
+        /changed/.test(e.message)?'evidence_mismatch':'proof_unavailable'});
+      if (e.budgetExhausted) break;
+    }
   }
   return pending.filter(t=>!priced(t)).length;
 }
 export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now = Date.now, job = false, readTransferBatch, maxTransferWindows = job ? 4000 : 0, maxRecentWindows = job ? 400 : 32 } = {}) {
+  const diagnostics=job?[]:undefined;
   validUniTradeBook(input); const book = clone(input), quotes = {}, wallets = [], errors = {}, historyErrors = {}, at = Math.floor((typeof now === 'function' ? now() : now) / 1000);
   for (const chain of Object.values(UNI_CHAINS)) {
     const chainDeadline=Date.now()+(job?200000:22000);
@@ -175,7 +218,7 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
         tip = { number: head, ts: Number(BigInt(block.timestamp)), hash: block.hash };
       if (Math.abs(Math.floor((typeof now === 'function' ? now() : now) / 1000) - tip.ts) > 180) throw Error('UNI chain head is stale');
       // Retry saved fills even if their nonce and transfer cursors have passed.
-      await retryCosts(book,chain,rpc,job?24:2,chainDeadline);
+      await retryCosts(book,chain,rpc,job?24:2,chainDeadline,diagnostics);
       try { const spot = await readUniSpot(chain, rpc, tip); quotes[chain.key] = spot.quote; wallets.push(...spot.wallets); } catch { errors[chain.key + '_quote'] = 'Current UNI price or wallet balance unavailable'; }
       let state = book.chains[chain.key];
       if (!state) {
@@ -241,7 +284,7 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
       }
       if ((await rpc('eth_getBlockByNumber', [hex(head), false])).hash !== tip.hash) throw Error('UNI source head changed during reading');
       state.head = head; state.ts = tip.ts;
-      const flowOptions={deadlineMs:chainDeadline,...(job?{transferTimeoutMs:200000}:{}),provePool:poolProof,readReturnPrice:readUniReturnPrice,quote:quotes[chain.key]||book.quotes?.[chain.key],
+      const flowOptions={job,deadlineMs:chainDeadline,...(job?{transferTimeoutMs:200000}:{}),provePool:poolProof,readReturnPrice:readUniReturnPrice,quote:quotes[chain.key]||book.quotes?.[chain.key],
         readBatch:readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):undefined};
       // Current fills have their own checkpoint and budget. An archive backfill
       // must not hold live reads behind months of old empty BNB blocks.
@@ -257,7 +300,7 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
   const complete=Object.values(UNI_CHAINS).every(c=>!!book.chains[c.key]&&(book.chains[c.key].recentCursor===book.chains[c.key].head||book.chains[c.key].transferCursor===book.chains[c.key].head)&&!errors[c.key]&&!errors[c.key+'_cost']),
     historyComplete=Object.values(UNI_CHAINS).every(c=>historyCovered(book.chains[c.key])&&!historyErrors[c.key]&&!errors[c.key]);
   const inventoryCoverage=Object.fromEntries(Object.entries(book.chains).map(([chain,state])=>{const full=historyCovered(state);return [chain,{complete:(full||state.recentCursor===state.head&&state.recentOpeningUni!==null)&&!errors[chain],fromBlock:full?state.transferStart:state.recentStart,throughBlock:full?state.head:state.recentCursor,openingUni:full?state.openingUni:state.recentOpeningUni}];}));
-  return {book,quotes,wallets,errors,historyErrors,historyComplete,inventoryCoverage,complete,at};
+  return {book,quotes,wallets,errors,historyErrors,historyComplete,inventoryCoverage,complete,at,...(job?{diagnostics}:{})};
 }
 /* The visible table only needs new verified UNI fills. It must not wait for
    wallet-wide nonce searches, price discovery or an old inventory backfill. */

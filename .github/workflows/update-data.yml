@@ -29,7 +29,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # A previous run may have saved a newer checkpoint while this run waited.
       - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
 
       # Full data every 5.5 hours, LP history after 45 minutes or on a failed reading.
       - name: Is the data due
@@ -75,7 +79,7 @@ jobs:
           else
             git commit -m "chore: auto-update dashboard data"
             git pull --rebase origin main
-            git push
+            git push origin HEAD:main
           fi
 
       # Keep successful chain prefixes even if another source failed, then

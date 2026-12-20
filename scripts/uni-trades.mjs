@@ -8,6 +8,7 @@ export async function updateUniTrades(root,{advance=advanceUniTrades}={}){
  try{saved=JSON.parse(await readFile(path,'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;saved=emptyUniTradeBook();}
  validUniTradeBook(saved);
  const next=await advance(saved,{job:true,maxWindows:2500});
+ for(const check of next.diagnostics||[]) console.log(JSON.stringify({pendingUniProof:check}));
  const quotes={...(saved.quotes||{}),...next.quotes},walletReadings=(saved.walletReadings||[]).filter(w=>!next.wallets.some(n=>n.chain===w.chain&&n.owner===w.owner)).concat(next.wallets);
  const book=validUniTradeBook({...next.book,quotes,walletReadings,lastAttempt:next.at,errors:next.errors,historyErrors:next.historyErrors||{},historyComplete:next.historyComplete===true,
    runs:[...(saved.runs||[]),{at:next.at,complete:next.complete,historyComplete:next.historyComplete===true,errors:next.errors}].slice(-20)});
