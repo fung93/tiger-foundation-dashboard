@@ -1,7 +1,7 @@
 {
   "tz": "UTC+8",
   "start_date": "2026-08-01",
-  "last_block": 51031184,
+  "last_block": 51052570,
   "days": {
     "2026-08-01": {
       "kat": 3393.61,
@@ -491,7 +491,7 @@
     },
     "state": {
       "robinhood": {
-        "last_block": 142631011,
+        "last_block": 142810057,
         "owed": {},
         "meta": {
           "1099863": {
@@ -540,7 +540,7 @@
         "ids": []
       },
       "katana": {
-        "last_block": 51031190,
+        "last_block": 51052575,
         "owed": {},
         "meta": {
           "422530": {
@@ -962,7 +962,7 @@
         ]
       },
       "arc": {
-        "last_block": 37361681,
+        "last_block": 37404453,
         "ids": [],
         "owed": {},
         "meta": {}
