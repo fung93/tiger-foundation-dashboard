@@ -1,6 +1,10 @@
 name: Update UNI strategy cash history
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [Update UNI trade history]
+    branches: [main]
+    types: [completed]
   schedule:
     - cron: '53 * * * *'
   push:
@@ -13,6 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   read:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -33,3 +38,6 @@ jobs:
           git commit -m 'chore: update UNI strategy cash history'
           git pull --rebase origin main
           git push origin HEAD:main
+      # Save verified progress first, including a prefix from a partial run.
+      - name: Verify current UNI strategy coverage
+        run: node scripts/uni-health.mjs strategy

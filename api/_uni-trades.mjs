@@ -4,9 +4,10 @@
 import {readFile} from 'node:fs/promises';
 import { CFG, encodeAgg3, decodeAgg3, pad } from './_core.mjs';
 import { UNI_CHAINS, UNI_FEE_TIERS, UNI_MULTICALL } from './_uni-config.mjs';
+import {verifyUniOrders} from './_uni-orders.mjs';
 import {scanUniFlows} from './_uni-flow-reader.mjs';
 import {createUniTransferBatch} from './_uni-transfers.mjs';
-import { createUniRpc, readCurrentUniTip } from './_uni-reader.mjs';
+import { createUniRpc, readCurrentUniTip, uniLogRangeError } from './_uni-reader.mjs';
 import { UNI_TRADE_VERSION, SWAPS, receiptUniTrade, uniTransfers, replayUniTrades, validateUniTradeBook } from '../uni-trade-core.mjs';
 import { createLiveCache, fetchJSON, requestOrigin, responseHeaders } from './_live-cache.mjs';
 const WALLETS = CFG.wallets.map(w => w.address.toLowerCase()), hex = n => '0x' + n.toString(16);
@@ -65,20 +66,106 @@ export async function readUniReturnPrice(chain,rpc,block,quote){
   return price>0&&Number.isFinite(price)?price:null;
  }catch{return null;}
 }
-async function poolProof(chain, rpc, receipt) {
-  const transfers = uniTransfers(receipt), emitters = [...new Set(receipt.logs.filter(l => SWAPS.has(l.topics?.[0]) && transfers.some(t => t.token === chain.uni.address
-    && [t.from, t.to].includes(l.address.toLowerCase()))).map(l => l.address.toLowerCase()))], verified = [];
+// Deployment registries: Uniswap/sdks sdk-core addresses.ts and the
+// aerodrome-finance/{contracts,slipstream} deployment tables. A reported
+// factory must also confirm the exact pool at the original trade block.
+const V2_FACTORY='0x8909dc15e40173ff4699343b6eb8132c65e18ec6';
+const V4_MANAGER={base:'0x498581ff718922c3f8e6a244956af099b2652b2b',bnb:'0x28e2ea090877bf75740558f6bfb36a5ffee9e9df'};
+const AERO='0x420dd381b31aef6683db6b902084cb0ffece40da';
+const SLIPSTREAM=new Set(['0x5e7bb104d84c7cb9b682aac2f3d509f5f406809a',
+  '0xade65c38cd4849adba595a4323a8c7ddfe89716a','0xf8f2eb4940cfe7d13603dddd87f123820fc061ef']);
+const V4_SWAP='0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f';
+function managerSwap(chain,receipt,transfers) {
+  const manager=V4_MANAGER[chain.key];
+  // V4 uses a singleton. Require a signed Swap amount matching the UNI
+  // settlement with that manager. Ambiguous netting stays pending.
+  const legs=transfers.filter(t=>t.token===chain.uni.address&&(t.from===manager||t.to===manager));
+  if (legs.length!==1||!legs[0].raw) return false;
+  const delta=legs[0].from===manager?legs[0].raw:-legs[0].raw;
+  const swaps=receipt.logs.filter(l=>l.address.toLowerCase()===manager&&l.topics?.[0]===V4_SWAP
+    &&l.topics.length===3&&/^0x[0-9a-f]{384}$/i.test(l.data));
+  return swaps.filter(l=>{
+    const [a,b]=[0,1].map(i=>BigInt.asIntN(256,word(l.data,i)));
+    return a*b<0n&&(a===delta||b===delta);
+  }).length===1;
+}
+export async function poolProof(chain, rpc, receipt) {
+  const transfers=uniTransfers(receipt),emitters=[...new Set(receipt.logs.filter(l=>SWAPS.has(l.topics?.[0])
+    &&transfers.some(t=>t.token===chain.uni.address&&[t.from,t.to].includes(l.address.toLowerCase()))).map(l=>l.address.toLowerCase()))];
+  const block=Number(BigInt(receipt.blockNumber)),verified=[];
   for (const pool of emitters) {
-    const r = await multi(rpc, ['0xc45a0155','0x0dfe1681','0xd21220a7','0xddca3f43'].map(data => ({ to: pool, data })), Number(BigInt(receipt.blockNumber)));
-    if (r.some(v => !v.ok)) continue;
-    const factory = addr(need(r[0])), a0 = addr(need(r[1])), a1 = addr(need(r[2])), fee = word(need(r[3]));
-    if (factory !== chain.factory || ![a0, a1].includes(chain.uni.address)) continue;
-    const found = await multi(rpc, [{ to: factory, data: '0x1698ee82' + pad(a0) + pad(a1) + pad(fee.toString(16)) }], Number(BigInt(receipt.blockNumber)));
-    if (addr(need(found[0])) === pool) verified.push(pool);
+    if (pool===V4_MANAGER[chain.key]) {
+      if (managerSwap(chain,receipt,transfers)) verified.push(pool);
+      continue;
+    }
+    const r=await multi(rpc,['0xc45a0155','0x0dfe1681','0xd21220a7','0xddca3f43'].map(data=>({to:pool,data})),block);
+    if (r.slice(0,3).some(v=>!v.ok)) continue;
+    const factory=addr(need(r[0])),a0=addr(need(r[1])),a1=addr(need(r[2]));
+    if (![a0,a1].includes(chain.uni.address)||a0===a1) continue;
+    const tokens=pad(a0)+pad(a1);
+    let data;
+    if (factory===chain.factory&&r[3]?.ok)
+      data='0x1698ee82'+tokens+pad(word(need(r[3])).toString(16));
+    else if (factory===V2_FACTORY) data='0xe6a43905'+tokens;
+    else if (chain.key==='base'&&(SLIPSTREAM.has(factory)||factory===AERO)) {
+      const stable=factory===AERO;
+      const [parameter]=await multi(rpc,[{to:pool,data:stable?'0x22be3de1':'0xd0c93a7c'}],block);
+      if (!parameter.ok) continue;
+      const n=word(need(parameter));
+      if (stable?n>1n:n===0n||n>8388607n) continue;
+      data=(stable?'0x79bc57d5':'0x28af8d0b')+tokens+pad(n.toString(16));
+    } else continue;
+    const [found]=await multi(rpc,[{to:factory,data}],block);
+    if (found.ok&&addr(need(found))===pool) verified.push(pool);
   }
   return verified;
 }
-export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now = Date.now, job = false, readTransferBatch, maxTransferWindows = job ? 4000 : 0, maxRecentWindows = 32 } = {}) {
+const priced=t=>t.verified&&Number.isFinite(t.usd)&&Number.isFinite(t.price);
+function sameExecution(old,row) {
+  return ['id','chain','chainId','hash','block','blockHash','index','ts','side','owner','raw','uni'].every(key=>old[key]===row[key])
+    &&JSON.stringify(old.quote)===JSON.stringify(row.quote);
+}
+// Confirmation can add proof and previously missing cost only. All original
+// execution amounts, hashes, gas, ordering and times remain immutable.
+export async function confirmUniTrade(chain,rpc,saved,evidence) {
+  if (priced(saved)) return saved;
+  let {receipt,tx,ts}=evidence||{};
+  if (!evidence) {
+    const match=v=>v?.blockHash===saved.blockHash&&Number(v.blockNumber)===saved.block;
+    [receipt,tx]=await Promise.all([
+      rpc('eth_getTransactionReceipt',[saved.hash],{validate:r=>match(r)&&r.transactionHash===saved.hash&&Array.isArray(r.logs)}),
+      rpc('eth_getTransactionByHash',[saved.hash],{validate:t=>match(t)&&t.hash===saved.hash}),
+    ]);
+    const block=await rpc('eth_getBlockByNumber',[hex(saved.block),false]);
+    if (block.hash!==saved.blockHash||Number(block.number)!==saved.block) throw Error('UNI execution block changed');
+    ts=Number(block.timestamp);
+  }
+  if (saved.chain!==chain.key||receipt?.blockHash!==saved.blockHash||tx?.blockHash!==saved.blockHash
+    ||Number(tx.blockNumber)!==saved.block||receipt.transactionHash!==saved.hash||tx.hash!==saved.hash
+    ||Number(receipt.blockNumber)!==saved.block||ts!==saved.ts||receipt.status!=='0x1'
+    ||Number(receipt.transactionIndex)!==saved.index||tx.chainId!=null&&Number(tx.chainId)!==chain.id
+    ||!Array.isArray(receipt.logs)||receipt.logs.some(l=>l.removed||l.blockHash!==saved.blockHash
+      ||l.transactionHash!==saved.hash||Number(l.blockNumber)!==saved.block))
+    throw Error('UNI execution receipt changed');
+  const verifiedOrders=await verifyUniOrders(chain,WALLETS,rpc,receipt,tx);
+  const verifiedPools=verifiedOrders.length?[]:await poolProof(chain,rpc,receipt);
+  const {trade}=receiptUniTrade({chain,wallets:WALLETS,receipt,transaction:tx,ts,verifiedOrders,verifiedPools});
+  if (!trade||!sameExecution(saved,trade)) throw Error('Recorded UNI execution changed');
+  if (!priced(trade)) return saved;
+  return {...saved,verified:true,usd:trade.usd,price:trade.price,note:null,route:trade.route,orderHashes:trade.orderHashes};
+}
+async function retryCosts(book,chain,rpc,limit,deadline) {
+  const pending=book.trades.filter(t=>t.chain===chain.key&&!priced(t));
+  // One persistently unsupported route cannot monopolise every retry slot.
+  const start=pending.length>limit?Math.floor(Date.now()/10000)*limit%pending.length:0;
+  for (const trade of [...pending.slice(start),...pending.slice(0,start)].slice(0,limit)) {
+    if (Date.now()>=deadline) break;
+    try { Object.assign(trade,await confirmUniTrade(chain,rpc,trade)); }
+    catch (e) { if (e.budgetExhausted) break; } // Keep unknown costs retryable.
+  }
+  return pending.filter(t=>!priced(t)).length;
+}
+export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now = Date.now, job = false, readTransferBatch, maxTransferWindows = job ? 4000 : 0, maxRecentWindows = job ? 400 : 32 } = {}) {
   validUniTradeBook(input); const book = clone(input), quotes = {}, wallets = [], errors = {}, historyErrors = {}, at = Math.floor((typeof now === 'function' ? now() : now) / 1000);
   for (const chain of Object.values(UNI_CHAINS)) {
     const chainDeadline=Date.now()+(job?200000:22000);
@@ -87,6 +174,8 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
       const head = Number(BigInt(await rpc('eth_blockNumber', []))), block = await rpc('eth_getBlockByNumber', [hex(head), false]),
         tip = { number: head, ts: Number(BigInt(block.timestamp)), hash: block.hash };
       if (Math.abs(Math.floor((typeof now === 'function' ? now() : now) / 1000) - tip.ts) > 180) throw Error('UNI chain head is stale');
+      // Retry saved fills even if their nonce and transfer cursors have passed.
+      await retryCosts(book,chain,rpc,job?24:2,chainDeadline);
       try { const spot = await readUniSpot(chain, rpc, tip); quotes[chain.key] = spot.quote; wallets.push(...spot.wallets); } catch { errors[chain.key + '_quote'] = 'Current UNI price or wallet balance unavailable'; }
       let state = book.chains[chain.key];
       if (!state) {
@@ -156,15 +245,16 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
         readBatch:readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):undefined};
       // Current fills have their own checkpoint and budget. An archive backfill
       // must not hold live reads behind months of old empty BNB blocks.
-      await scanUniFlows(book,chain,rpc,tip,{...flowOptions,recent:true,maxWindows:maxRecentWindows});
+      await scanUniFlows(book,chain,rpc,tip,{...flowOptions,recent:true,maxWindows:maxRecentWindows,...(job&&chain.key==='bnb'?{windowBlocks:25000}:{})});
       if(maxTransferWindows>0)try{await scanUniFlows(book,chain,rpc,tip,{...flowOptions,maxWindows:historyCovered(state)?0:maxTransferWindows});}catch(error){historyErrors[chain.key]=String(error.message).slice(0,160);}
       if(historyCovered(state))delete historyErrors[chain.key];
       else if(!historyErrors[chain.key])historyErrors[chain.key]='Earlier transfer history is still syncing';
 
     } catch (error) { errors[chain.key] = String(error.message).slice(0, 160); }
   }
+  for (const t of book.trades) if (!priced(t)) errors[t.chain+'_cost']='UNI trade cost awaiting receipt verification';
   validUniTradeBook(book);
-  const complete=Object.values(UNI_CHAINS).every(c=>!!book.chains[c.key]&&(book.chains[c.key].recentCursor===book.chains[c.key].head||book.chains[c.key].transferCursor===book.chains[c.key].head)&&!errors[c.key]),
+  const complete=Object.values(UNI_CHAINS).every(c=>!!book.chains[c.key]&&(book.chains[c.key].recentCursor===book.chains[c.key].head||book.chains[c.key].transferCursor===book.chains[c.key].head)&&!errors[c.key]&&!errors[c.key+'_cost']),
     historyComplete=Object.values(UNI_CHAINS).every(c=>historyCovered(book.chains[c.key])&&!historyErrors[c.key]&&!errors[c.key]);
   const inventoryCoverage=Object.fromEntries(Object.entries(book.chains).map(([chain,state])=>{const full=historyCovered(state);return [chain,{complete:(full||state.recentCursor===state.head&&state.recentOpeningUni!==null)&&!errors[chain],fromBlock:full?state.transferStart:state.recentStart,throughBlock:full?state.head:state.recentCursor,openingUni:full?state.openingUni:state.recentOpeningUni}];}));
   return {book,quotes,wallets,errors,historyErrors,historyComplete,inventoryCoverage,complete,at};
@@ -175,7 +265,8 @@ export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,ma
  if(!Array.isArray(onlyChains)||!onlyChains.length||onlyChains.some(key=>!Object.hasOwn(UNI_CHAINS,key))||new Set(onlyChains).size!==onlyChains.length)throw Error('Choose configured UNI networks');
  validUniTradeBook(input);const book=clone(input),errors={},checked={},nextWindowSizes={},at=Math.floor(now()/1000);
  await Promise.all(onlyChains.map(key=>UNI_CHAINS[key]).map(async chain=>{
-  const windowBlocks=windowSizes[chain.key]||5000;
+  const cap=chain.key==='bnb'?25000:50000;
+  const windowBlocks=Math.min(cap,windowSizes[chain.key]||5000);
   nextWindowSizes[chain.key]=windowBlocks;
   const state=book.chains[chain.key];if(!state){errors[chain.key]='The saved trade checkpoint is not available yet';return;}
   if(state.tradeCheckAt===undefined)state.tradeCheckAt=state.recentCursor===state.head&&!book.errors?.[chain.key]?state.ts:null;
@@ -189,18 +280,21 @@ export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,ma
    // oversized interval forever. Only resize log reads, never receipt proofs.
    const readBatch=async filters=>{
     try{return await read(filters);}catch(error){
-     nextWindowSizes[chain.key]=Math.max(1,Math.floor(windowBlocks/4));throw error;
+     if(uniLogRangeError(error)||/HTTP (400|413)/.test(error.message))
+      nextWindowSizes[chain.key]=Math.max(1,Math.floor(windowBlocks/4));
+     throw error;
     }
    };
    await scanUniFlows(book,chain,rpc,tip,{recent:true,verifyInventory:false,windowBlocks,maxWindows:maxRecentWindows,deadlineMs:deadline,readBatch,provePool:poolProof,readReturnPrice:async()=>null});
+   if(await retryCosts(book,chain,rpc,2,deadline)) errors[chain.key+'_cost']='UNI trade cost awaiting receipt verification';
    if(state.recentCursor===head){
-    state.tradeCheckAt=tip.ts;checked[chain.key]=true;nextWindowSizes[chain.key]=50000;
+    state.tradeCheckAt=tip.ts;checked[chain.key]=true;nextWindowSizes[chain.key]=cap;
    }else{
-    nextWindowSizes[chain.key]=Math.min(50000,windowBlocks*2);
+    nextWindowSizes[chain.key]=Math.min(cap,windowBlocks*2);
    }
   }catch(error){errors[chain.key]=String(error?.message||error).slice(0,160);}
  }));
- validUniTradeBook(book);return {book,errors,checked,nextWindowSizes,at,onlyChains,complete:onlyChains.every(key=>checked[key]===true)};
+ validUniTradeBook(book);return {book,errors,checked,nextWindowSizes,at,onlyChains,complete:onlyChains.every(key=>checked[key]===true&&!errors[key+'_cost'])};
 }
 export function uniTradeFeedView({book,errors={},checked={},at,onlyChains=Object.keys(UNI_CHAINS)}){
  validUniTradeBook(book);
@@ -208,9 +302,9 @@ export function uniTradeFeedView({book,errors={},checked={},at,onlyChains=Object
   return [chain.key,{current:checked[chain.key]===true,checkedAt:s?.tradeCheckAt??null,historyComplete:historyCovered(s)&&!book.historyErrors?.[chain.key],remainingBlocks:s?Math.max(0,s.head-(s.recentCursor??s.head)):null}];}));
  return {schemaVersion:'uni-trade-feed-v1',book:{wallets:book.wallets},...(onlyChains.length<2?{scope:onlyChains}:{}),
   trades:book.trades.map(({id,chain,side,ts,uni,usd,price,verified})=>({id,chain,side,ts,uni,usd,price,verified})).sort((a,b)=>b.ts-a.ts||a.id.localeCompare(b.id)),
-  complete:Object.values(coverage).every(c=>c.current),historyComplete:Object.values(coverage).every(c=>c.historyComplete),coverage,errors,at};
+  complete:Object.values(coverage).every(c=>c.current)&&book.trades.every(priced),historyComplete:Object.values(coverage).every(c=>c.historyComplete),coverage,errors,at};
 }
-const feedCache=createLiveCache({ttlMs:3000,complete:v=>(v.scope||Object.keys(UNI_CHAINS)).every(key=>v.coverage[key].current&&!v.errors[key])}),feedCheckpoints=new Map();
+const feedCache=createLiveCache({ttlMs:3000,complete:v=>(v.scope||Object.keys(UNI_CHAINS)).every(key=>v.coverage[key].current&&!v.errors[key]&&!v.errors[key+'_cost'])}),feedCheckpoints=new Map();
 async function readBundledTrades(){
  return JSON.parse(await readFile(new URL('../uni-trades.json',import.meta.url),'utf8'));
 }
@@ -229,7 +323,10 @@ export async function readUniTradeFeed(origin,readSaved=readBundledTrades,{onlyC
    const rows=new Map((merged[field]||[]).map(row=>[row.id,row]));
    for(const row of (next.book[field]||[]).filter(row=>onlyChains.includes(row.chain))){
     const old=rows.get(row.id);
-    if(old&&JSON.stringify(old)!==JSON.stringify(row))throw Error('Recorded UNI execution changed');
+    if(old&&JSON.stringify(old)!==JSON.stringify(row)){
+      if(field!=='trades'||!sameExecution(old,row)||priced(old)===priced(row)) throw Error('Recorded UNI execution changed');
+      if(priced(old)) continue;
+    }
     rows.set(row.id,row);
    }
    merged[field]=[...rows.values()];
@@ -237,7 +334,7 @@ export async function readUniTradeFeed(origin,readSaved=readBundledTrades,{onlyC
   validUniTradeBook(merged);
   feedCheckpoints.set(origin,{identity,book:merged,windowSizes:{...(latest?.identity===identity?latest.windowSizes:{}),...next.nextWindowSizes},historyComplete:Object.values(merged.chains).every(historyCovered),quotes:legacy?.quotes||saved.quotes||{},wallets:legacy?.wallets||saved.walletReadings||[]});
   if(feedCheckpoints.size>8)feedCheckpoints.delete(feedCheckpoints.keys().next().value);
-  return uniTradeFeedView(next);
+  return uniTradeFeedView({...next,book:merged});
  });
 }
 const cache = createLiveCache({ complete: v => v.complete === true && !Object.keys(v.errors).length }), checkpoints = new Map();
@@ -269,7 +366,7 @@ export async function handleUniTrades(req, res, readSaved) {
   if(query.view==='history'){
    responseHeaders(res);
    if(query.chain!==undefined&&!Object.hasOwn(UNI_CHAINS,query.chain)){res.status(400).end(JSON.stringify({error:'Choose Base or BNB Chain.'}));return true;}
-   try{const value=await readUniTradeFeed(requestOrigin(req),readSaved,query.chain?{onlyChains:[query.chain]}:{}),complete=query.chain?value.coverage[query.chain].current:value.complete;res.setHeader('cache-control',complete?'public, max-age=0, s-maxage=3, must-revalidate':'no-store');res.status(200).end(JSON.stringify(value));}
+   try{const value=await readUniTradeFeed(requestOrigin(req),readSaved,query.chain?{onlyChains:[query.chain]}:{}),complete=query.chain?value.coverage[query.chain].current&&!value.errors[query.chain+'_cost']:value.complete;res.setHeader('cache-control',complete?'public, max-age=0, s-maxage=3, must-revalidate':'no-store');res.status(200).end(JSON.stringify(value));}
    catch{res.status(502).end(JSON.stringify({error:'New UNI trades could not be checked.'}));}
    return true;
   }

@@ -46,14 +46,20 @@ const listeners={},puts=[],cached=new Map(),origin='https://uni-worker.test';let
 vm.runInNewContext(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{
  self:{location:{origin},addEventListener:(name,fn)=>{listeners[name]=fn;}},URL,Response,Promise,
  caches:{open:async()=>({put:(key,value)=>{puts.push(key);cached.set(key,value);}}),match:async key=>cached.get(key)?.clone()},
- fetch:async req=>{workerReads++;if(workerOffline)throw Error('Offline');return Response.json({source:'network',at:456,path:req.url});},
+ fetch:async req=>{workerReads++;if(workerOffline)throw Error('Offline');return req.url.includes('t=partial')?Response.json({source:'partial',at:999},{headers:{'cache-control':'no-store'}})
+    :Response.json({source:'network',at:456,path:req.url},{headers:{'cache-control':'no-store','x-dashboard-complete':'1'}});},
 });
 async function workerRead(path){let answer;listeners.fetch({request:{method:'GET',mode:'cors',url:origin+path},respondWith:value=>{answer=value;}});return (await answer).json();}
-for(const path of ['/uni-pools.json','/uni-strategy.json']){
+for(const path of ['/uni-pools.json','/uni-strategy.json','/lpbook.json','/katana-revenue.json']){
  cached.set(origin+path,Response.json({source:'saved',at:123}));const value=await workerRead(path);
  eq(value.source,'network','UNI saved JSON is network-first, not frozen in the shell cache: '+path);
 }
 for(const view of ['live','market','trades','strategy'])await workerRead('/api/uni?view='+view);
 eq(new Set(puts.filter(k=>k.includes('/api/uni?'))).size,4,'Offline cache keys preserve each distinct UNI response format');
-workerOffline=true;const retained=await workerRead('/uni-pools.json');eq(retained.at,456,'Offline fallback keeps the actual saved source clock');ok(workerReads>=7,'Data and API requests attempted the network before fallback');
+eq((await workerRead('/api/uni?view=strategy&t=partial')).source,'partial','A partial reading remains visible online');
+workerOffline=true;
+eq((await workerRead('/api/uni?view=strategy')).at,456,'An incomplete no-store reading cannot replace verified offline figures');
+for(const path of ['/lpbook.json','/katana-revenue.json'])
+ eq((await workerRead(path+'?t=222')).at,456,'Offline reads share a stable key across cache busters');
+const retained=await workerRead('/uni-pools.json');eq(retained.at,456,'Offline fallback keeps the actual saved source clock');ok(workerReads>=7,'Data and API requests attempted the network before fallback');
 console.log(`UNI fast API isolation, three-second cache, history concurrency and recovery: ${n} assertions passed.`);

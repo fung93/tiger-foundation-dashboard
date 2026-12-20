@@ -2,6 +2,15 @@
 (function () {
   'use strict';
   window.TF_ZH = Object.freeze({
+    "Waiting for a complete LP reading.":"正在等待完整的 LP 数据。",
+    "This position is not open.":"此仓位未开仓或已关闭。",
+    "Reading Katana Perps…":"正在读取 Katana Perps…",
+    "Some recent price ranges are incomplete.":"部分近期价格区间数据不完整。",
+    "Recent price ranges are not recorded yet.":"暂无近期价格区间记录。",
+    "The pool reading is out of date.":"资金池数据已过期。",
+    "Some trade costs are awaiting receipt verification.":"部分交易成本正在等待链上交易回执验证。",
+    "Waiting for verified trade costs before updating capital, value and P&L.":"交易成本核实后将更新本金、当前价值和盈亏。",
+    "Some pool readings could not be verified.":"部分资金池数据未能核实。",
     "Your avKAT":"我的 avKAT",
     "Wallet + lending collateral":"钱包 + 借贷抵押品",
     "Lending collateral":"借贷抵押品",

@@ -1,12 +1,9 @@
 /* ============================================================================
    api/lpbook — every card on the LP book page, finished.
 
-   The ledger on disk (lpbook.json) is moved forward by the Action every six
-   hours. That is too slow on its own: re-ranging is exactly when the page gets
-   looked at. So each request carries the book the rest of the way to the head of
-   every chain in memory — the same code the Action runs, so what the page shows
-   now is what the ledger will say after the next run — then values it all at
-   live prices.
+   The scheduled collector saves the ledger in lpbook.json. Each live request
+   catches up from a verified checkpoint within its history allowance, then
+   values the open positions at live prices.
    ========================================================================== */
 import { merklLp, advanceBook, bookLiveRows, livePrices, bookView, BOOK_VERSION, V3, FABLES, CFG } from './_core.mjs';
 import { createLiveCache, requestOrigin, fetchJSON, lpViewComplete, responseHeaders, savedBookValid } from './_live-cache.mjs';
@@ -49,7 +46,7 @@ async function readBook(origin, {uniOnly=false,snapshotFetch}={}) {
   const order=snapshotFetch&&!uniOnly?[...chainKeys.slice(first),...chainKeys.slice(0,first)]:undefined;
   if(order)checkpoint.nextChain=(first+1)%chainKeys.length;
   const { book: now, errors, behind, merkl = rawMerkl,syncingHistory=[] } = await withReadAllowance(uniOnly?28:22,()=>advanceBook(previous,
-    { merkl: rawMerkl, maxWindows: snapshotFetch&&!uniOnly?1:4, ranges: 'new', ...(uniOnly?{onlyChains:['base']}:{}),
+    { merkl: rawMerkl, maxWindows: snapshotFetch?1:4, catchupRounds:snapshotFetch?3:0, ranges: 'new', ...(uniOnly?{onlyChains:['base']}:{}),
       ...(order?{chainOrder:order}:{}),
       ...(snapshotFetch?{windowBlocks:windows}:{}) }));
   if(snapshotFetch){

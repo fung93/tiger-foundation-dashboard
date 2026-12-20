@@ -36,6 +36,15 @@ async function call(run,host,{cloud=true}={}){
 }
 try{
  globalThis.fetch=async()=>Response.json({result:'fixture'});
+ const fast=await withPublicReadContext({},()=>withReadAllowance(22,()=>ledger(seed,
+   {onlyChains:['base','robinhood'],maxWindows:1,catchupRounds:3,windowBlocks:{base:50000,robinhood:100000}})));
+ eq(fast.book.last_block,{katana:0,robinhood:125000,base:60000},'Spare budget catches both chains up in one request');
+ eq(fast.book.events.map(e=>e.from),[1,1,100001,50001],'Second windows wait for both first passes and start exactly after their prefixes');
+ const stopped=await withPublicReadContext({},()=>withReadAllowance(5,()=>ledger(seed,
+   {onlyChains:['base'],maxWindows:1,catchupRounds:3,windowBlocks:{base:50000}})));
+ eq(stopped.book.last_block.base,50000,'An interrupted later pass preserves the verified prefix');
+ eq(stopped.book.events,[{chain:'base',from:1,to:50000}],'No provisional second-window events leak into the verified prefix');
+ eq(stopped.behind.base,10000,'The remainder stays explicit');
  const run=harness(ledger),observed=[];
  for(let i=0;i<3;i++)observed.push(await call(run,'fairness.fixture.test'));
  eq(inputs.slice(0,3).map(x=>x.chainOrder[0]),['katana','robinhood','base'],'Every chain receives first priority over three consecutive history passes');

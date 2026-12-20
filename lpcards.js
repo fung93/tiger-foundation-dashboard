@@ -208,8 +208,10 @@
       + dailyEarnings(W) + '</div>';
   }
 
-  function list(views) {
-    return views && views.length ? views.map(card).join('') : '<div class="empty">Nothing open on any chain.</div>';
+  function list(views, partial, pinned) {
+    if (views && views.length) return views.map(card).join('');
+    return '<div class="empty">' + (partial ? 'Waiting for a complete LP reading.'
+      : pinned ? 'This position is not open.' : 'Nothing open on any chain.') + '</div>';
   }
 
   var layouts = new WeakMap();
@@ -266,7 +268,8 @@
     var hl = v && v.health || {};
     var time = v && v.generated ? Date.parse(v.generated) : Number(savedAt);
     if (!Number.isFinite(time) || time <= 0 || time > Date.now() + 30000) time = 0;
-    var partial = Object.keys(hl.errors || {}).length > 0
+    var partial = !!(v && v.cards && Number.isInteger(v.cards.open) && (!Array.isArray(v.live) || v.live.length !== v.cards.open))
+      || Object.keys(hl.errors || {}).length > 0
       || Object.keys(hl.behind || {}).some(function (key) { return Number(hl.behind[key]) > 0; })
       || (hl.unread || []).length > 0 || (hl.unpriced || []).length > 0;
     var fresh = time > 0 && Date.now() - time <= 90000;

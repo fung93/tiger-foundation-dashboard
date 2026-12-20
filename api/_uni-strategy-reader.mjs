@@ -4,7 +4,7 @@ import {CFG,encodeAgg3,decodeAgg3,pad} from './_core.mjs';
 import {UNI_CHAINS,UNI_MULTICALL} from './_uni-config.mjs';
 import {createUniRpc} from './_uni-reader.mjs';
 import {createUniTransferBatch} from './_uni-transfers.mjs';
-import {readUniReturnPrice} from './_uni-trades.mjs';
+import {readUniReturnPrice,confirmUniTrade} from './_uni-trades.mjs';
 import {uniTransfers,TRANSFER} from '../uni-trade-core.mjs';
 import {STRATEGY_ASSETS,strategyTokens,validateUniStrategy} from '../uni-strategy-core.mjs';
 const ZERO='0x'+'0'.repeat(40),hex=n=>'0x'+n.toString(16),hash=v=>/^0x[0-9a-f]{64}$/i.test(v||''),
@@ -66,7 +66,9 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
      }else if(l.topics?.[0]===TRANSFER&&l.topics.length===4){id=BigInt(l.topics[3]).toString();if(!owned('0x'+l.topics[1].slice(-40).toLowerCase())&&!owned('0x'+l.topics[2].slice(-40).toLowerCase()))continue;const p=await metadata(id,n,receipt);if(!p)continue;op={kind:'transfer',id,from:'0x'+l.topics[1].slice(-40).toLowerCase(),to:'0x'+l.topics[2].slice(-40).toLowerCase()};}
      if(op)lp.push(op);
     }
-    const savedTrade=trades.find(t=>t.hash===h),e={id:chain.key+':'+h,chain:chain.key,hash:h,block:n,blockHash:receipt.blockHash,index:Number(BigInt(receipt.transactionIndex)),ts,moves,lp,trade:null,prices:{},uniPriceUsd:null};
+    const original=trades.find(t=>t.hash===h);
+    const savedTrade=original&&await confirmUniTrade(chain,rpc,original,{receipt,tx,ts});
+    const e={id:chain.key+':'+h,chain:chain.key,hash:h,block:n,blockHash:receipt.blockHash,index:Number(BigInt(receipt.transactionIndex)),ts,moves,lp,trade:null,prices:{},uniPriceUsd:null};
     if(savedTrade){if(savedTrade.blockHash!==e.blockHash||!savedTrade.verified||!Number.isFinite(savedTrade.usd))throw Error('A UNI strategy trade cost is not verified yet.');
      const delta=moves.filter(m=>m.token===c.uni).reduce((q,m)=>q+(owned(m.to)?BigInt(m.raw):0n)-(owned(m.from)?BigInt(m.raw):0n),0n);if(delta!==(savedTrade.side==='buy'?1n:-1n)*BigInt(savedTrade.raw))throw Error('UNI trade and strategy receipt differ.');e.trade=structuredClone(savedTrade);e.uniPriceUsd=savedTrade.price;}
     const lpChanges=lp.some(op=>op.kind!=='transfer'),uniDelta=moves.filter(m=>m.token===c.uni).reduce((q,m)=>q+(owned(m.to)?BigInt(m.raw):0n)-(owned(m.from)?BigInt(m.raw):0n),0n),cashDelta=moves.filter(m=>m.token!==c.uni).reduce((q,m)=>q+(owned(m.to)?BigInt(m.raw):0n)-(owned(m.from)?BigInt(m.raw):0n),0n);

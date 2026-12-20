@@ -52,6 +52,9 @@ export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxR
         const value=await send(url,method,params);
         if(method==='eth_getBlockByNumber'&&!validBlock(value,params[0]))throw Error('Incomplete block reading from this provider');
         if(method==='eth_blockNumber'&&(!/^0x[0-9a-f]+$/i.test(value||'')||BigInt(value)<=0n))throw Error('Incomplete block number from this provider');
+        if(method==='eth_getLogs'&&!Array.isArray(value))throw Error('Incomplete log reading from this provider');
+        if(method==='eth_getTransactionReceipt'&&(!value||value.transactionHash!==params[0]||!Array.isArray(value.logs)))throw Error('Incomplete receipt from this provider');
+        if(method==='eth_getTransactionByHash'&&(!value||value.hash!==params[0]))throw Error('Incomplete transaction from this provider');
         if(validate&&!validate(value))throw Error('Incomplete contract readings from this provider');preferred=index;
         facts.preferred=index;if(preferHealthy){livePeers.set(peerKey,{url});if(livePeers.size>32)livePeers.delete(livePeers.keys().next().value);}return value;
       }catch(e){if(e?.budgetExhausted)throw e;last=e;facts.failures.set(url,e);
@@ -97,7 +100,19 @@ export async function completeUniLogs(rpc,addresses,from,to){
   if(to-from>=5000){const out=[];for(let a=from;a<=to;a+=5000)out.push(...await completeUniLogs(rpc,addresses,a,Math.min(to,a+4999)));return out;}
   try{const logs=await rpc('eth_getLogs',[{address:addresses[0],topics:[[UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC]],fromBlock:hex(from),toBlock:hex(to)}]);
     if(!Array.isArray(logs))throw Error('Malformed pool logs');if(logs.length>=10000)throw Error('Log result limit exceeded');return logs;
-  }catch(e){if(!uniLogRangeError(e)||from>=to)throw e;
+  }catch(e){
+    if(/HTTP 400|invalid (?:topics|params)/i.test(e.message)){
+      // Some providers disable OR filters. A full interval needs both the
+      // Swap and protocol-fee streams, with no missing blocks in either.
+      const rows=[];
+      for(const topic of [UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC]){
+        const logs=await rpc('eth_getLogs',[{address:addresses[0],topics:[topic],fromBlock:hex(from),toBlock:hex(to)}]);
+        if(!Array.isArray(logs)||logs.length>=10000||logs.some(l=>l.topics?.[0]!==topic))throw Error('Unverified pool log interval');
+        rows.push(...logs);
+      }
+      return rows;
+    }
+    if(!uniLogRangeError(e)||from>=to)throw e;
     const mid=Math.floor((from+to)/2);return [...await completeUniLogs(rpc,addresses,from,mid),...await completeUniLogs(rpc,addresses,mid+1,to)];}
 }
 export function uniObservedTrading(logs,pool,fromBlock,toBlock,initialProtocol){
@@ -180,7 +195,8 @@ export async function readUniChain(chain,{rpc,historyRpc,archiveRpc,now=Math.flo
     for(const p of pools){retainUniFeeHistory(p,savedPools);delete p._growth;}
     return {key:chain.key,name:chain.name,status:notes.length||pools.some(p=>p.status!=='fresh')?'partial':'fresh',quoteComplete,at:tip.ts,block:tip.number,pools,notes};
   }
-  const history=historyRpc||supplied||createUniRpc(chain,{timeoutMs:historyTimeoutMs,maxRequests:maxHistoryRequests});
+  const history=historyRpc||supplied||createUniRpc(chain,{timeoutMs:historyTimeoutMs,maxRequests:maxHistoryRequests,
+    ...(chain.key==='bnb'&&historyTimeoutMs>=90000?{minIntervalMs:150,rateRetries:1,retryDelayMs:700}:{})});
   let start,historyClock,historyReason=null;
   try{
     historyClock=await uniReadingClock(history,{pinnedTip:tip});start=await historyClock.before(tip.ts-86400);const seconds=tip.ts-start.ts;

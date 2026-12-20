@@ -65,7 +65,8 @@ export async function fetchJSON(url, { timeoutMs = 5000, fetcher = publicReadFet
 
 export function lpViewComplete(view) {
   const health = view && view.health;
-  return !!health && !view.error && !Object.keys(health.errors || {}).length
+  return !!health && !view.error
+    && (!Number.isInteger(view.cards?.open) || view.live?.length === view.cards.open) && !Object.keys(health.errors || {}).length
     && !(health.unread || []).length && !(health.unpriced || []).length
     && Object.values(health.behind || {}).every((blocks) => blocks === 0);
 }

@@ -1556,7 +1556,7 @@ export async function repairKatanaOpenPositions(book,ch){
    the others still move. A run takes at most `maxWindows` windows a chain, so it always
    finishes, and a book that has fallen behind catches up over several runs rather than
    timing out on one and never moving at all. */
-export async function advanceBook(input, { merkl, maxWindows = 60, pos, data, ranges = false, persistRollovers = false, onlyChains, chainOrder, windowBlocks = {} } = {}) {
+export async function advanceBook(input, { merkl, maxWindows = 60, catchupRounds = 0, pos, data, ranges = false, persistRollovers = false, onlyChains, chainOrder, windowBlocks = {} } = {}) {
   if (onlyChains && (!Array.isArray(onlyChains) || !onlyChains.length || onlyChains.some(key => !chainOf(key))))
     throw Error('Choose configured LP Book chains');
   if(chainOrder&&(!Array.isArray(chainOrder)||chainOrder.length!==V3.length||new Set(chainOrder).size!==V3.length||chainOrder.some(key=>!chainOf(key))))
@@ -1605,6 +1605,27 @@ export async function advanceBook(input, { merkl, maxWindows = 60, pos, data, ra
       Object.assign(book, JSON.parse(before));
       errors[ch.key] = String((e && e.message) || e).slice(0, 160);
       if(e?.budgetExhausted)syncingHistory.push(ch.key);
+    }
+  }
+  // Give every chain its first turn before using spare history requests.
+  // Each extra window commits independently against the same pinned head.
+  // A rate limit or exhausted allowance leaves the verified prefix intact.
+  for (let round = 0; round < catchupRounds && !syncingHistory.length; round++) {
+    const pending = (chainOrder || V3.map(ch => ch.key)).filter(key => behind[key] > 0 && !errors[key]);
+    if (!pending.length) break;
+    for (const key of pending) {
+      const ch = chainOf(key), from = book.last_block[key] + 1;
+      const count = Math.min(behind[key], windowBlocks[key] || ch.logSpan);
+      const next = JSON.parse(JSON.stringify(book));
+      try {
+        await applyWindow(next, ch, from, from + count - 1, merkl, {}, { ranges });
+        next.last_block[key] = from + count - 1;
+        Object.assign(book, next);
+        behind[key] -= count;
+      } catch (e) {
+        errors[key] = String(e?.message || e).slice(0, 160);
+        if (e?.budgetExhausted) { syncingHistory.push(key); break; }
+      }
     }
   }
   const refreshRewards = function () {
@@ -2173,7 +2194,13 @@ export function bookView(book, { rows, prices, merkl, errors, behind }) {
   for (const c of Object.values(chains)) for (const k of Object.keys(c)) if (typeof c[k] === 'number' && k.endsWith('_usd')) c[k] = r2(c[k]);
   live.sort((x, y) => (x.chain + x.id).localeCompare(y.chain + y.id));
   claimList.sort((x, y) => y.ts - x.ts);
-  const feeNow = usdOf(feeTokens);
+  const feeNow = usdOf(feeTokens), pendingNow = usdOf(pending);
+  // An unread open position does not have zero principal or zero fees due.
+  // Previously claimed fees remain independently verifiable from the book.
+  for (const key of unread) {
+    const c = chains[book.positions[key].chain];
+    c.value_usd = c.pnl_usd = c.unclaimed_usd = null;
+  }
 
   /* the live curve: claimed fees of the open positions, stepping at each claim and priced
      today; Net beside it wherever the PnL of exactly these positions was recorded */
@@ -2302,11 +2329,11 @@ export function bookView(book, { rows, prices, merkl, errors, behind }) {
     wallets: book.wallets.map((a) => ({ address: a, label: walletLabel(a) })),
     /* the LIVE page */
     cards: {
-      value_usd: r2(value), pnl_usd: r2(unrealised),
-      fees_usd: feeNow.usd, fee_tokens: Object.fromEntries(Object.entries(feeTokens).map(([k, a]) => [sym(k), a])),
+      value_usd: unread.length ? null : r2(value), pnl_usd: unread.length ? null : r2(unrealised),
+      fees_usd: feeNow.missing.length ? null : feeNow.usd, fee_tokens: Object.fromEntries(Object.entries(feeTokens).map(([k, a]) => [sym(k), a])),
       fee_tokens_usd: Object.fromEntries(Object.entries(feeTokens).map(([k, a]) => [sym(k), prices[k] === undefined ? null : r2(a * prices[k])])),
-      net_usd: r2(feeNow.usd + unrealised),
-      unclaimed_usd: usdOf(pending).usd, last_claim_ts: claimList.length ? claimList[0].ts : null,
+      net_usd: unread.length || feeNow.missing.length ? null : r2(feeNow.usd + unrealised),
+      unclaimed_usd: unread.length || pendingNow.missing.length ? null : pendingNow.usd, last_claim_ts: claimList.length ? claimList[0].ts : null,
       open: open.length, chains,
       comparison: aggregateComparisons(liveComparisons, open.length),
     },
@@ -2330,7 +2357,7 @@ export function bookView(book, { rows, prices, merkl, errors, behind }) {
     },
     health: {
       errors: errors || {}, behind: behind || {}, unread,
-      unpriced: feeNow.missing,
+      unpriced: [...new Set([...feeNow.missing, ...pendingNow.missing])],
       last_run: (book.runs || []).slice(-1)[0] || null,
     },
   };

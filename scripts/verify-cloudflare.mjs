@@ -13,6 +13,8 @@ export function verificationWebsite(value=VERIFICATION_WEBSITES[0]){
  return value;
 }
 export const WEBSITE=verificationWebsite(process.env.TIGER_WEBSITE_ORIGIN||undefined);
+const pricedTrades=(v,chain)=>Array.isArray(v.trades)&&!v.errors?.[chain+'_cost']
+  &&v.trades.filter(t=>t.chain===chain).every(t=>t.verified===true&&Number.isFinite(t.usd)&&Number.isFinite(t.price));
 export const CHECKS=[
   ['/lpbook.json',v=>Number.isSafeInteger(v.runs?.at(-1)?.ts)&&Date.now()-v.runs.at(-1).ts*1000>=-60000
     &&Date.now()-v.runs.at(-1).ts*1000<=90*60000&&!Object.keys(v.runs.at(-1).errors||{}).length
@@ -20,8 +22,8 @@ export const CHECKS=[
   ['/api/morpho',v=>v.full===true&&Array.isArray(v.markets)&&v.markets.length===4],
   ['/api/uni?view=live',v=>Array.isArray(v.chains)&&v.chains.length===2&&v.chains.every(c=>c.quoteComplete===true)],
   ['/api/uni?view=market',v=>v.complete===true&&v.schemaVersion==='uni-market-view-v1'],
-  ['/api/uni?view=history&chain=base',v=>v.scope?.[0]==='base'&&v.coverage?.base.current===true&&Array.isArray(v.trades)],
-  ['/api/uni?view=history&chain=bnb',v=>v.scope?.[0]==='bnb'&&v.coverage?.bnb.current===true&&Array.isArray(v.trades)],
+  ['/api/uni?view=history&chain=base',v=>v.scope?.[0]==='base'&&v.coverage?.base.current===true&&pricedTrades(v,'base')],
+  ['/api/uni?view=history&chain=bnb',v=>v.scope?.[0]==='bnb'&&v.coverage?.bnb.current===true&&pricedTrades(v,'bnb')],
   ['/api/uni?view=strategy',v=>v.complete===true&&!!v.book],
   ['/api/lpbook?scope=uni',v=>v.uni?.complete===true],
   ['/api/lpbook?view=base-portfolio',v=>v.complete===true&&v.schemaVersion==='base-portfolio-v1'],
@@ -31,9 +33,14 @@ export const CHECKS=[
   ['/api/vault',v=>v.complete===true],
   ['/api/lp',v=>Array.isArray(v.positions)&&!(v.errors||[]).length],
   ['/api/fables',v=>Array.isArray(v.lps)&&Array.isArray(v.locks)],
-  ['/api/strategy',v=>Array.isArray(v.fee_pools)&&new Set(v.fee_pools.map(p=>p.pairKey)).size===v.expected_pair_count&&v.fee_pools.every(p=>p.status==='fresh')],
+  ['/api/strategy',v=>v.health?.complete===true&&Number.isFinite(v.at)&&Date.now()/1000-v.at<=150&&v.at<=Date.now()/1000+30
+    &&Array.isArray(v.fee_pools)&&v.fee_pools.length>0&&new Set(v.fee_pools.map(p=>p.pairKey)).size===v.expected_pair_count
+    &&v.fee_pools.every(p=>p.status==='fresh'&&[7,14,21,30].every(d=>p.recent?.[d]?.complete===true))],
   ['/api/vkat?view=holdings',v=>v.schemaVersion==='katana-holdings-v1'&&!!v.network],
-  ['/api/vkat?view=revenue',v=>v.schemaVersion==='katana-revenue-v1'],
+  ['/api/vkat?view=revenue',v=>v.schemaVersion==='katana-revenue-v1'&&['complete','partial'].includes(v.status)
+    &&Array.isArray(v.sources)&&v.sources.length===4&&['swap','perps','vault_bridge','sequencer'].every(id=>
+      v.sources.some(s=>s.id===id&&Number.isInteger(s.periods?.[30]?.coveredDays)))
+    &&Date.now()-Date.parse(v.generatedAt)<=900000&&Date.parse(v.generatedAt)<=Date.now()+30000],
   ['/api/kat-trades',v=>Array.isArray(v.trades)],
 ];
 
@@ -45,6 +52,9 @@ export function failureCategory(text=''){
   if(/timed?\s*out|timeout|abort|deadline/i.test(text))return 'timeout';
   if(/reading limit|query limit|budget/i.test(text))return 'reading_budget';
   if(/different request|I\/O.*another|ioContext/i.test(text))return 'request_context';
+  if(/trade cost|trade verification|receipt verification/i.test(text))return 'pending_trade_cost';
+  if(/HTTP 400/i.test(text))return 'provider_rejected_request';
+  if(/pruned/i.test(text))return 'archive_unavailable';
   if(/403|forbidden/i.test(text))return 'provider_access';
   if(/429|rate.limit/i.test(text))return 'rate_limited';
   if(/method.*(?:not supported|disabled|not available|not found|does not exist)|unsupported method/i.test(text))return 'method_unavailable';
@@ -61,7 +71,7 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
     const response=await fetcher(url,{signal:AbortSignal.timeout(timeoutMs),cache:'no-store',redirect:'manual'});
     const text=await response.text();let value;try{value=JSON.parse(text);}catch{}
     const spec=CHECKS.find(([p])=>p===path),ok=response.ok&&!!value&&!value.error&&!!spec?.[1](value);
-    const at=path==='/lpbook.json'?value?.runs?.at(-1)?.ts:value?.generated||value?.generated_at||value?.at||value?.ts||value?.checkedAt;
+    const at=path==='/lpbook.json'?value?.runs?.at(-1)?.ts:value?.generated||value?.generated_at||value?.generatedAt||value?.at||value?.ts||value?.checkedAt;
     const sourceAt=typeof at==='number'&&Number.isFinite(at)&&at>=1e9&&at<1e13?at:
       typeof at==='string'&&/^\d{4}-\d{2}-\d{2}T[0-9:.]+Z$/.test(at)&&Number.isFinite(Date.parse(at))?at:null;
     const failures=value?.health?.errors||value?.errors;
@@ -80,7 +90,12 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
       ...(Object.keys(remainingBlocks).length?{remainingBlocks}:{}),
       ...(Array.isArray(value?.health?.notes)&&value.health.notes.length?{noteCategories:[...new Set(value.health.notes.map(note=>failureCategory(String(note))))]}:{}),
-      ...(Array.isArray(value?.fee_pools)?{poolCoverage:{pairs:new Set(value.fee_pools.map(p=>p.pairKey)).size,expected:value.expected_pair_count,partialFeeReadings:value.fee_pools.filter(p=>p.status!=='fresh').length}}:{}),
+      ...(path==='/api/vkat?view=revenue'&&Array.isArray(value?.sources)?{
+        revenueDaysOf30:Object.fromEntries(value.sources.filter(s=>['swap','perps','vault_bridge','sequencer'].includes(s?.id))
+          .map(s=>[s.id,Number.isInteger(s.periods?.[30]?.coveredDays)?s.periods[30].coveredDays:null])),
+        revenueComplete:value.status==='complete'}:{}),
+      ...(Array.isArray(value?.fee_pools)?{poolCoverage:{pairs:new Set(value.fee_pools.map(p=>p.pairKey)).size,expected:value.expected_pair_count,partialFeeReadings:value.fee_pools.filter(p=>p.status!=='fresh').length,
+        incompleteRanges:value.fee_pools.filter(p=>[7,14,21,30].some(d=>!p.recent?.[d]?.complete)).length}}:{}),
     };
   }catch(error){return {path,status:0,ok:false,reason:failureCategory(String(error))};}
 }

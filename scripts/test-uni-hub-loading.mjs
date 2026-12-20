@@ -47,7 +47,7 @@ assert.match(element('stamp').innerHTML,/STALE/,'A saved price keeps its origina
 await respond('/api/uni?view=market',fixture.market);
 await respond('/api/lpbook?scope=uni',fixture.lp);
 await respond('/api/uni?view=strategy',fixture.strategy);
-assert.match(element('stamp').innerHTML,/LIVE/);
+assert.match(element('stamp').innerHTML,/PARTIAL/,'Market and cash cannot certify an unchecked selected trade feed');
 assert.equal(element('uniCapital').textContent,'$250.00');
 assert.equal(element('uniPnl').textContent,'-$10.00');
 
@@ -65,6 +65,7 @@ const retry=intervals.get('loadTrades')();
 await respond(history,scoped(fixture.history,'base'));
 await retry;
 assert.equal(element('tradeHealth').textContent,'');
+assert.match(element('stamp').innerHTML,/LIVE/,'The verified Base view recovers independently from BNB');
 assert.match(element('tradeHistory').innerHTML,/<tbody>/);
 const expired=structuredClone(fixture.history);
 for(const c of Object.values(expired.coverage))c.checkedAt-=600;

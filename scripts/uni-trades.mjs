@@ -12,7 +12,8 @@ export async function updateUniTrades(root,{advance=advanceUniTrades}={}){
  const book=validUniTradeBook({...next.book,quotes,walletReadings,lastAttempt:next.at,errors:next.errors,historyErrors:next.historyErrors||{},historyComplete:next.historyComplete===true,
    runs:[...(saved.runs||[]),{at:next.at,complete:next.complete,historyComplete:next.historyComplete===true,errors:next.errors}].slice(-20)});
  await writeFile(path,JSON.stringify(book,null,2)+'\n');
- console.log(JSON.stringify({trades:book.trades.length,complete:next.complete,chains:book.chains,errors:next.errors}));
+ console.log(JSON.stringify({trades:book.trades.length,complete:next.complete,archiveComplete:book.historyComplete,
+  chains:Object.fromEntries(Object.entries(book.chains).map(([key,s])=>[key,{cursor:s.cursor,recentCursor:s.recentCursor,head:s.head}])),errors:next.errors}));
  return {book,complete:next.complete};
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)await updateUniTrades(fileURLToPath(new URL('../',import.meta.url)));

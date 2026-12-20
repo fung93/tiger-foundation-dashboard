@@ -4,7 +4,7 @@ import {CFG,pad,keccakHex} from '../api/_core.mjs';
 import {UNI_CHAINS} from '../api/_uni-config.mjs';
 import {createUniTransferBatch} from '../api/_uni-transfers.mjs';
 import {scanUniFlows} from '../api/_uni-flow-reader.mjs';
-import {emptyUniTradeBook,validUniTradeBook,advanceUniTradeFeed} from '../api/_uni-trades.mjs';
+import {confirmUniTrade,emptyUniTradeBook,validUniTradeBook,advanceUniTradeFeed} from '../api/_uni-trades.mjs';
 import {TRANSFER,ONEINCH_PROTOCOL} from '../uni-trade-core.mjs';
 let n=0;const eq=(a,b,m)=>{assert.deepEqual(a,b,m);n++;},ok=(v,m)=>{assert.ok(v,m);n++;},H=n=>'0x'+BigInt(n).toString(16).padStart(64,'0'),hex=n=>'0x'+n.toString(16),owners=CFG.wallets.map(w=>w.address),base=UNI_CHAINS.base;
 const filter=(from,to,side=2,chain=base)=>{const topics=[TRANSFER,null,null];topics[side]=owners.map(o=>'0x'+pad(o));return {address:chain.uni.address,topics,fromBlock:hex(from),toBlock:hex(to)};};
@@ -32,6 +32,10 @@ const read=async(method,params)=>{
 const readBatch=async filters=>filters.map(f=>entries.flatMap(e=>e.receipt.logs).filter(l=>l.address===base.uni.address&&l.topics[0]===TRANSFER&&BigInt(l.blockNumber)>=BigInt(f.fromBlock)&&BigInt(l.blockNumber)<=BigInt(f.toBlock)&&f.topics.slice(1).every((topics,i)=>!topics||topics.includes(l.topics[i+1]))));
 const fresh=()=>{const b=emptyUniTradeBook();b.chains.base={chainId:8453,uni:base.uni.address,startBlock:58688016,cursor:head,cursorHash:tip.hash,head,ts:tip.ts};return b;},opts={maxWindows:32,readBatch,provePool:async()=>[],readReturnPrice:async()=>5.2,quote:{pool:'0x1261d6c23a2d719e2543d2d51aec87656050b70d'}};
 const book=fresh();await scanUniFlows(book,base,read,tip,opts);eq(book.trades.length,3,'Complete transfer discovery finds all resolver fills despite another transaction sender');eq(book.flows.length,8,'LP principal changes remain inventory events, not additional trades');eq(book.chains.base.transferCursor,head,'The cursor advances only over complete verified transfer intervals');validUniTradeBook(book);n++;
+for(const trade of book.trades){
+ const pending={...trade,verified:false,usd:null,price:null,note:'Swap verification pending'};
+ eq(await confirmUniTrade(base,read,pending),trade,'A recorded resolver receipt can restore a missing cost after its cursor has passed');
+}
 const original=JSON.stringify(book.trades);await scanUniFlows(book,base,read,tip,opts);eq(JSON.stringify(book.trades),original,'Repeating a completed scan never duplicates or reprices fills');
 const failed=fresh();failReceipt=true;await assert.rejects(()=>scanUniFlows(failed,base,read,tip,opts),/receipt unavailable/);eq(failed.trades.length,0,'An unavailable resolver receipt does not publish a partial fill');eq(failed.chains.base.transferCursor,failed.chains.base.transferStart-1,'The failed interval stays retryable');failReceipt=false;await scanUniFlows(failed,base,read,tip,opts);eq(failed.trades.length,3,'Receipt recovery catches all fills exactly once');
 const incomplete=fresh();await assert.rejects(()=>scanUniFlows(incomplete,base,read,tip,{...opts,readBatch:async filters=>(await readBatch(filters)).slice(1)}),/Incomplete/);eq(incomplete.trades.length,0,'A missing RPC batch result cannot become an empty history');

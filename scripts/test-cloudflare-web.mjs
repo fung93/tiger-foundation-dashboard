@@ -43,6 +43,7 @@ try {
   eq(seen.headers['x-forwarded-host'], 'web.test', 'Caller headers cannot redirect same-origin snapshot requests');
   eq(seen.headers.host, 'web.test', 'The platform host is preserved');
   eq(a.headers.get('cache-control'), 'no-store', 'Browsers always revalidate readings');
+  eq(a.headers.get('x-dashboard-complete'),'1','Eligible offline readings are identified before applying browser no-store');
   const cached = await worker.fetch(req('/api/uni?scope=base&t=3'), env);
   eq((await cached.json()).at, savedAt, 'Cached values retain their source clock');
   eq(reads, 2, 'The completed reading is reused at the edge');

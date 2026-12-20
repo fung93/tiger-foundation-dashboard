@@ -44,7 +44,7 @@ jobs:
     needs: verify
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,5 +52,5 @@ jobs:
           node-version: 20
       - name: Install temporary browser verification tooling
         run: npm install --prefix /tmp/tiger-cloudflare-browser --no-save --ignore-scripts playwright@1.56.1
-      - name: Verify live Portfolio and UNI Hub rendering
+      - name: Verify Portfolio, LP Book, UNI Hub and Strategy in a browser
         run: node scripts/verify-cloudflare-browser.mjs

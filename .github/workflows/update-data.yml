@@ -2,12 +2,13 @@ name: Update dashboard data
 
 on:
   schedule:
-    # LP history refreshes hourly; the full portfolio remains six-hourly.
-    # GitHub delays and drops scheduled runs, worst on the hour:
-    # '0 */6' ran 10 to 13 hours apart (31 Oct - 3 Nov 2026), so the KAT page said its ledger
-    # was 13 hours behind. Now it wakes every hour at :17 and the first step goes on only
-    # when the full data is 5.5 hours old, with an LP-only pass between full reads.
-    - cron: '17 * * * *'
+    # Delayed or dropped schedules are common. Also use trusted main-branch
+    # collector completions as wake-ups. The age check avoids duplicate writes.
+    - cron: '7,27,47 * * * *'
+  workflow_run:
+    workflows: [Update UNI pool readings, Update UNI trade history, Update UNI strategy cash history]
+    branches: [main]
+    types: [completed]
   workflow_dispatch:
     inputs:
       lp_only:
@@ -24,12 +25,13 @@ concurrency:
 
 jobs:
   update:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
-      # a run by hand always goes on; a scheduled one only when the last update is 5.5 hours old
+      # Full data every 5.5 hours, LP history after 45 minutes or on a failed reading.
       - name: Is the data due
         id: due
         env:
@@ -37,8 +39,14 @@ jobs:
           LP_ONLY: ${{ inputs.lp_only }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "lp=true" >> "$GITHUB_OUTPUT"
             if [ "$LP_ONLY" = "true" ]; then echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
             exit 0
+          fi
+          if node --input-type=module -e "import {lpBookHealth} from './scripts/lpbook-health.mjs';import {readFileSync} from 'node:fs';process.exit(lpBookHealth(JSON.parse(readFileSync('lpbook.json')),{maxAgeMs:2700000}).ok?0:1)"; then
+            echo "lp=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "lp=true" >> "$GITHUB_OUTPUT"
           fi
           age=$(node -e "const t=Date.parse(require('./data.json').last_updated);console.log(Number.isFinite(t)?Math.floor((Date.now()-t)/1000):1e9)")
           echo "last update $((age / 60)) minutes ago"
@@ -53,10 +61,11 @@ jobs:
         run: node scripts/update-data.mjs
 
       - name: Refresh LP history between full snapshots
-        if: steps.due.outputs.go != 'true'
+        if: steps.due.outputs.go != 'true' && steps.due.outputs.lp == 'true'
         run: node scripts/lpbook.mjs
 
       - name: Commit and push if changed
+        if: steps.due.outputs.go == 'true' || steps.due.outputs.lp == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

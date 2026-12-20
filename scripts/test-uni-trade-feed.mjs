@@ -25,6 +25,25 @@ eq(mergedScope.complete,true,'Independent current network readings combine witho
 eq(Object.keys(view.trades[0]).sort(),['id','chain','side','ts','uni','usd','price','verified'].sort(),'The visible response omits gas, routes, full receipts and settlement calculations');
 const bytes=Buffer.byteLength(JSON.stringify(view)),fullBytes=Buffer.byteLength(JSON.stringify({...result,book:result.book,trades:result.book.trades,flows:result.book.flows}));ok(bytes<fullBytes*.6,'The small table response is less than 60% of the legacy full view');
 const repeated=await advanceUniTradeFeed(result.book,{rpcFactory:c=>fx[c.key].rpc,now});eq(repeated.book.trades,result.book.trades,'Polling never duplicates or reprices a fill');
+// Both cursors are already past the trade. No new Transfer is needed.
+const unpriced=structuredClone(result.book),pending=unpriced.trades[0];
+Object.assign(pending,{verified:false,usd:null,price:null,note:'Swap verification pending'});
+const proofOptions={now,onlyChains:['base'],rpcFactory:()=>fx.base.rpc};
+const restored=await advanceUniTradeFeed(unpriced,proofOptions);
+eq(restored.book.trades,result.book.trades,'A retry recovers the exact original receipt cost, once');
+eq(unpriced.trades[0].usd,null,'The saved ledger is never edited by a web read');
+for(const field of ['raw','owner','ts','blockHash','quote']){
+ const changed=structuredClone(unpriced),row=changed.trades[0];
+ if(field==='raw'){row.raw=(BigInt(row.raw)+10n**18n).toString();row.uni++;}
+ if(field==='owner')row.owner=changed.wallets[1];
+ if(field==='ts')row.ts--;
+ if(field==='blockHash')row.blockHash=H(99);
+ if(field==='quote')row.quote[0].raw='-1';
+ const conflict=await advanceUniTradeFeed(changed,proofOptions);
+ eq(conflict.book.trades[0].usd,null,'A mismatched '+field+' keeps cost unavailable');
+ eq(conflict.complete,false,'A pending cost cannot be reported as complete');
+ eq(conflict.book.trades[1],result.book.trades[1],'A failed proof cannot change another execution');
+}
 const failed=await advanceUniTradeFeed(source(),{rpcFactory:c=>c.key==='bnb'?async()=>{throw Error('BNB offline');}:fx.base.rpc,now});
 eq(failed.complete,false,'One failed network is not marked live');eq(failed.book.trades.length,2,'BNB failure does not hide verified Base buys');ok(failed.checked.base&&!failed.checked.bnb&&failed.errors.bnb,'Current coverage and errors are per network');
 let heads=0,release;const gate=new Promise(r=>{release=r;});
@@ -104,5 +123,5 @@ try{
 const client=readFileSync(new URL('../uni-trade.js',import.meta.url),'utf8'),worker=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 ok(client.includes("'/api/uni?view=history&chain='+chain,12000")&&client.includes('setInterval(loadTrades,10000)'),'Each requested network uses a short independent poll');
 ok(!client.includes('replayUniTrades')&&!client.includes('Time · wallet'),'The table no longer waits for cost replay or renders wallet details');
-ok(worker.includes('/uni-history.mjs?v=209'),'The scoped history validator is available in the offline shell');
+ok(worker.includes('/uni-history.mjs?v=216'),'The scoped history validator is available in the offline shell');
 console.log(`UNI lightweight history, accounting preservation, concurrent reads and recovery: ${n} assertions passed; ${bytes} vs ${fullBytes} bytes in fixture.`);

@@ -11,7 +11,7 @@ export function createUniTransferBatch(chain,{fetcher=publicReadFetch,timeoutMs=
  const allowed=new Set([chain.uni.address,...chain.stables.map(t=>t.address)]);
  if(!Array.isArray(tokenAddresses)||!tokenAddresses.length||tokenAddresses.some(a=>!allowed.has(a)))throw Error('Invalid fixed strategy token set');
  const first=chain.rpcs.filter(u=>u.includes('publicnode')),other=chain.rpcs.filter(u=>!u.includes('publicnode')),extras=extra[chain.key]||[];
- const sources=rpcSources(chain.key,[...new Set(preferHealthy?[...first,...other,...extras]:[...first,...extras,...other])]);
+ const sources=rpcSources(chain.key,[...new Set(preferHealthy||chain.key==='bnb'?[...first,...other,...extras]:[...first,...extras,...other])]);
  const peerKey=chain.id+':'+sources.join(','),until=Date.now()+timeoutMs,owners=CFG.wallets.map(w=>'0x'+pad(w.address));
  const facts=(fetcher===publicReadFetch&&peerHealth('transfers:'+peerKey))||{verified:new Set(),cooldown:new Map(),failures:new Map(),preferred:0},verified=facts.verified;
  let used=0,preferred=preferHealthy?livePeers.get(peerKey)||sources[facts.preferred]:null,nextArchiveSend=0;
@@ -29,7 +29,23 @@ export function createUniTransferBatch(chain,{fetcher=publicReadFetch,timeoutMs=
   }catch(error){const from=Number(BigInt(filter.fromBlock)),to=Number(BigInt(filter.toBlock));
    // Foreground checks try another peer first and can shrink the next interval.
    // Archive jobs have a longer budget to split and exhaust this exact range.
-   if(preferHealthy||!uniLogRangeError(error)||from>=to)throw error;
+   // Some BNB peers accept JSON-RPC but reject an OR of indexed wallets,
+   // even for a single request. Retry each fixed wallet separately, never
+   // widening the filter. Both responses must succeed before this can return.
+   if(chain.key==='bnb'&&/HTTP 400|invalid (?:topics|params)/i.test(error.message)){
+    const side=filter.topics.findIndex(Array.isArray);
+    if(side>0){
+     const logs=[];
+     for(const owner of owners){
+      const topics=filter.topics.slice();topics[side]=owner;
+      if(topics.at(-1)===null)topics.pop();
+      logs.push(...await single(url,{...filter,topics}));
+     }
+     return logs;
+    }
+   }
+   const rejectedRange=chain.key==='bnb'&&/HTTP 400/.test(error.message)&&to-from>=1000;
+   if(preferHealthy||(!uniLogRangeError(error)&&!rejectedRange)||from>=to)throw error;
    const middle=Math.floor((from+to)/2);
    return [...await single(url,{...filter,toBlock:'0x'+middle.toString(16)}),...await single(url,{...filter,fromBlock:'0x'+(middle+1).toString(16)})];
   }
@@ -50,10 +66,12 @@ export function createUniTransferBatch(chain,{fetcher=publicReadFetch,timeoutMs=
    if((facts.cooldown.get(url)||0)>Date.now()){last=facts.failures.get(url)||last;continue;}
    try{
     if(!verified.has(url)){const j=await send(url,{jsonrpc:'2.0',id:1,method:'eth_chainId',params:[]});if(j.error||Number(BigInt(j.result))!==chain.id)throw Error('UNI transfer chain mismatch');verified.add(url);}
-    const pieces=filters.flatMap((filter,parent)=>{const from=Number(BigInt(filter.fromBlock)),to=Number(BigInt(filter.toBlock)),step=url.includes('rpc.thirdweb.com')?1000:50000,result=[];
+    const pieces=filters.flatMap((filter,parent)=>{const from=Number(BigInt(filter.fromBlock)),to=Number(BigInt(filter.toBlock)),step=url.includes('rpc.thirdweb.com')?1000:chain.key==='bnb'?5000:50000,result=[];
       for(let a=from;a<=to;a+=step)result.push({parent,filter:{...filter,fromBlock:'0x'+a.toString(16),toBlock:'0x'+Math.min(to,a+step-1).toString(16)}});return result;});
     const rows=filters.map(()=>[]);
-    const size=url.includes('rpc.thirdweb.com')?10:100,parallel=url.includes('rpc.thirdweb.com')?1:2;
+    // Group 5,000-block BNB filters under a single outer checkpoint. A
+    // failed piece prevents committing any of that checkpoint's movements.
+    const size=chain.key==='bnb'||url.includes('rpc.thirdweb.com')?10:100,parallel=chain.key==='bnb'||url.includes('rpc.thirdweb.com')?1:2;
     for(let offset=0;offset<pieces.length;offset+=size*parallel)await Promise.all(Array.from({length:parallel},(_,i)=>pieces.slice(offset+i*size,offset+(i+1)*size)).filter(part=>part.length).map(async part=>{
       if((unsupportedBatches.get(url)||0)>Date.now())return singles(url,part,rows);
       let replies;
@@ -76,7 +94,7 @@ export function createUniTransferBatch(chain,{fetcher=publicReadFetch,timeoutMs=
     preferred=url;facts.preferred=sources.indexOf(url);if(preferHealthy){livePeers.set(peerKey,url);if(livePeers.size>32)livePeers.delete(livePeers.keys().next().value);}return rows;
    }catch(error){if(error?.budgetExhausted)throw error;last=error;facts.failures.set(url,error);
     if(/chain mismatch/.test(error.message))facts.cooldown.set(url,Infinity);
-    else if(/HTTP (401|403)/.test(error.message))facts.cooldown.set(url,Date.now()+60000);
+    else if(/HTTP (401|403)|pruned|historical logs unavailable/i.test(error.message))facts.cooldown.set(url,Date.now()+60000);
     else if(/429|rate.?limit|too many requests|quota|capacity/i.test(error.message))facts.cooldown.set(url,Date.now()+10000);
    }
   }

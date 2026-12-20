@@ -39,7 +39,11 @@ export function mergeUniTradeFeeds(previous,next){
   return [chain,{...reading,checkedAt}];
  }));
  const errors={...previous?.errors};
- for(const chain of next.scope||chains){delete errors[chain];if(next.errors[chain])errors[chain]=next.errors[chain];}
- const result={...next,coverage,errors,trades:[...rows.values()].sort(newestFirst),complete:chains.every(c=>coverage[c].current&&!errors[c]),historyComplete:chains.every(c=>coverage[c].historyComplete)};
+ for(const chain of next.scope||chains){
+  delete errors[chain];delete errors[chain+'_cost'];
+  if(next.errors[chain])errors[chain]=next.errors[chain];
+  if([...rows.values()].some(t=>t.chain===chain&&(!t.verified||t.usd===null)))errors[chain+'_cost']='UNI trade cost awaiting receipt verification';
+ }
+ const result={...next,coverage,errors,trades:[...rows.values()].sort(newestFirst),complete:chains.every(c=>coverage[c].current&&!errors[c]&&!errors[c+'_cost']),historyComplete:chains.every(c=>coverage[c].historyComplete)};
  delete result.scope;return result;
 }

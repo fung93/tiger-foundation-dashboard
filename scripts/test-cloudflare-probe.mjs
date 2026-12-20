@@ -38,7 +38,16 @@ eq(notices.length,2,'Each production result has an accessible Actions annotation
 eq(notices[1].includes('::error title=Cloudflare refresh::'),true,'Failed probes remain visible when log downloads are unavailable');
 let shellFailure;await waitForShell('tiger-v206',{attempts:1,onAttempt:value=>{shellFailure=value;},fetcher:async()=>new Response('access denied',{status:403})});
 eq(shellFailure.status,403,'A blocked production probe records its actual HTTP status');
-eq((await probe('/api/strategy',{fetcher:response({expected_pair_count:2,fee_pools:[{pairKey:'A/B',status:'fresh'},{pairKey:'A/B',status:'fresh'},{pairKey:'C/D',status:'fresh'}]})})).ok,true,'Multiple fee tiers do not disguise complete token-pair coverage');
+const revenue={schemaVersion:'katana-revenue-v1',status:'partial',generatedAt:new Date().toISOString(),
+  sources:['swap','perps','vault_bridge','sequencer'].map((id,i)=>({id,periods:{30:{coveredDays:i<2?30:0}}}))};
+const report=await probe('/api/vkat?view=revenue',{fetcher:response(revenue)});
+eq(report.revenueComplete,false,'Reachable income readings distinguish incomplete retained revenue');
+eq(report.revenueDaysOf30,{swap:30,perps:30,vault_bridge:0,sequencer:0},'The probe reports coverage without publishing amounts');
+eq((await probe('/api/vkat?view=revenue',{fetcher:response({...revenue,status:'unavailable'})})).ok,false,'An unavailable history cannot pass by schema alone');
+eq((await probe('/api/uni?view=history&chain=base',{fetcher:response({scope:['base'],coverage:{base:{current:true}},trades:[{chain:'base',verified:false,usd:null}]})})).ok,false,'A current cursor cannot hide an unpriced Base buy');
+const feeView={health:{complete:true},at:Date.now()/1000,expected_pair_count:2,fee_pools:['A/B','A/B','C/D'].map(pairKey=>({pairKey,status:'fresh',recent:Object.fromEntries([7,14,21,30].map(d=>[d,{complete:true}]))}))};
+eq((await probe('/api/strategy',{fetcher:response({...feeView,fee_pools:feeView.fee_pools.map(p=>({...p,recent:null}))})})).ok,false,'Missing ranges prevent a successful Strategy probe');
+eq((await probe('/api/strategy',{fetcher:response(feeView)})).ok,true,'Multiple fee tiers do not disguise complete token-pair coverage');
 eq((await probe('/api/strategy',{fetcher:response({expected_pair_count:1,fee_pools:[{pairKey:'A/B',status:'partial'}]})})).ok,false,'Present pool cards cannot conceal unavailable fee/volume readings');
 eq((await probe('/api/strategy',{fetcher:response({expected_pair_count:2,fee_pools:[{pairKey:'A/B'},{pairKey:'A/B'}]})})).ok,false,'Duplicate tiers cannot conceal a missing token pair');
 let recoveryReads=0;

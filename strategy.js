@@ -1,7 +1,7 @@
 /* strategy.js: lays out /api/strategy and runs each pool's estimate with strategy-core.mjs.
    Inputs and open pools survive every refresh: the cards are built once and updated in
    place, never rebuilt under the cursor. */
-import { estimateReward, estimateFees, edgeOutcome, sortFeePools, RANGE_DAYS, hedgePlan, rehedgeStep } from './strategy-core.mjs';
+import { estimateReward, estimateFees, edgeOutcome, sortFeePools, RANGE_DAYS, PERP_OF, hedgePlan, rehedgeStep } from './strategy-core.mjs';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -88,7 +88,7 @@ function build(p) {
   });
   const hedgeOn = el.querySelector('.hedge-on');
   hedgeOn.checked = !!s.hedge;
-  hedgeOn.addEventListener('change', () => { s.hedge = hedgeOn.checked; estimate(p.pool); });
+  hedgeOn.addEventListener('change', () => { s.hedge = hedgeOn.checked; if (s.hedge) loadHedge(); estimate(p.pool); renderStamp(); });
   const head = el.querySelector('.pool-head');
   const toggle = () => {
     s.open = !s.open;
@@ -170,6 +170,37 @@ function estimate(pool) {
   renderHedge(el, p, e, x, s);
 }
 
+let hedgeReading=null, hedgeBusy=false;
+const hedgeSymbols=p=>[p.token0.symbol,p.token1.symbol].map(name=>PERP_OF[name]).filter(Boolean);
+function hedgeWanted() {
+  return view?.fee_pools.some(p=>state.get(p.pool)?.hedge&&hedgeSymbols(p).length);
+}
+function hedgeReady(p) {
+  return hedgeSymbols(p).every(symbol=>hedgeFresh()&&hedgeReading.available?.includes(symbol));
+}
+function hedgeMissing() {
+  return view?.fee_pools.some(p=>state.get(p.pool)?.hedge&&!hedgeReady(p));
+}
+function hedgeFresh() {
+  const age=nowS()-hedgeReading?.perps?.at;
+  return age>=-30&&age<=FRESH;
+}
+async function loadHedge(force=false) {
+  if (hedgeBusy||!hedgeWanted()||(!force&&!hedgeMissing())) return;
+  hedgeBusy=true;
+  try {
+    const r=await fetch('/api/strategy?view=hedge',{cache:'no-store',signal:AbortSignal.timeout(20000)});
+    const data=await r.json();
+    if (!r.ok||!data.perps?.markets||!Number.isFinite(data.perps.at)) throw Error('Hedge market data is unavailable.');
+    hedgeReading=data;
+  } catch { hedgeReading=null; }
+  finally {
+    hedgeBusy=false;
+    for (const p of view.fee_pools) if (state.get(p.pool)?.hedge) estimate(p.pool);
+    renderStamp();
+  }
+}
+
 /* ---- the hedge: what to short on Katana Perps to be delta neutral at today's price, what it
    costs and earns to the period's end, and how the hedged position ends up at each edge ---- */
 const signedMoney = (v) => (Number.isFinite(v) ? (v > 0.0049 ? '+' : v < -0.0049 ? '−' : '') + money(Math.abs(v)) : '—');
@@ -178,8 +209,10 @@ function renderHedge(el, p, e, x, s) {
   const body = el.querySelector('.hedge-body');
   body.hidden = !s.hedge;
   if (!s.hedge) return;
-  if (!view.perps) { body.innerHTML = '<div class="calc-note warn">Katana Perps could not be read this time, so the hedge cannot be simulated. It will try again on the next refresh.</div>'; return; }
-  const plan = hedgePlan(p, e.deposit, view.perps, { days: e.days, from: e.from, to: view.reward.end, katUsdTotal: e.totalUsd, capitalUsd: Number(s.capital), edges: x });
+  const perps=hedgeReady(p)?hedgeReading?.perps||{}:null;
+  if (!perps&&hedgeBusy) { body.textContent='Reading Katana Perps…'; return; }
+  if (!perps) { body.innerHTML = '<div class="calc-note warn">Katana Perps could not be read this time, so the hedge cannot be simulated. It will try again on the next refresh.</div>'; return; }
+  const plan = hedgePlan(p, e.deposit, perps, { days: e.days, from: e.from, to: view.reward.end, katUsdTotal: e.totalUsd, capitalUsd: Number(s.capital), edges: x });
   if (plan.nothing) { body.innerHTML = '<div class="calc-note">Nothing to hedge: both tokens are dollars, so the position has no price exposure to short.</div>'; return; }
   if (!plan.legs.length) { body.innerHTML = `<div class="calc-note warn">Katana Perps has no market for ${esc(plan.missing.join(' or '))}, so this position cannot be hedged there.</div>`; return; }
   const legs = plan.legs.map((l) => {
@@ -251,9 +284,21 @@ const POPS = '.pool-info, .hedge-info';
 document.addEventListener('click', (ev) => {
   const btn = ev.target.closest('.pool-info .info-btn, .hedge-info .info-btn');
   document.querySelectorAll('.pool-info.open, .hedge-info.open').forEach((w) => { if (!btn || w !== btn.parentElement) { w.classList.remove('open'); w.querySelector('.info-btn').setAttribute('aria-expanded', 'false'); } });
-  if (btn) { const w = btn.parentElement, open = !w.classList.contains('open'); w.classList.toggle('open', open); btn.setAttribute('aria-expanded', String(open)); }
+  if (btn) { const w = btn.parentElement, open = !w.classList.contains('open'); w.classList.toggle('open', open); w.classList.toggle('dismissed', !open); btn.setAttribute('aria-expanded', String(open)); }
 });
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') document.querySelectorAll(POPS).forEach((w) => w.classList.remove('open')); });
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  document.querySelectorAll(POPS).forEach(w=>{
+    if (!w.matches('.open,:focus-within,:hover')) return;
+    w.classList.remove('open');
+    w.classList.add('dismissed');
+    w.querySelector('.info-btn').setAttribute('aria-expanded','false');
+  });
+});
+for (const event of ['focusin','pointerover']) document.addEventListener(event, ev=>{
+  const w=ev.target.closest?.(POPS);
+  if (w&&!w.contains(ev.relatedTarget)) w.classList.remove('dismissed');
+});
 
 /* Sort existing cards in place so expanded inputs survive refresh and reordering. */
 const EMPTY = { pools: 'The requested trading-fee pools could not be read. Retrying.', feePools: 'The pools without KAT could not be read this time.' };
@@ -286,7 +331,7 @@ function renderPool(box, p) {
   /* the recent-range buttons: enabled once the pool's history is read, each titled with its range */
   el.querySelectorAll('.recent button[data-days]').forEach((b) => {
     const r = (p.recent || {})[b.dataset.days];
-    b.disabled = !r||p.quote_usable===false;
+    b.disabled = !r?.complete||p.quote_usable===false;
     b.title = r ? `${b.dataset.days}-day low ${price(r.low)} – high ${price(r.high)} ${p.quote} per ${p.base}${r.complete ? '' : ' (history incomplete)'}`
       : 'Recent price history is not recorded yet';
   });
@@ -344,10 +389,14 @@ function renderOverview(){
   set(3,String(pools.length),new Set(pools.map(p=>p.pairKey)).size+' token pairs · funded fee tiers');
 }
 
+function completeReading(v) {
+  return v.health?.complete===true&&new Set(v.fee_pools.map(p=>p.pairKey)).size===(v.expected_pair_count||6)
+    &&v.fee_pools.every(p=>p.status==='fresh'&&RANGE_DAYS.every(d=>p.recent?.[d]?.complete));
+}
 function renderStamp() {
-  const age = nowS() - readAt, fresh = lastOk && age <= FRESH,
-    partial=!!view&&(view.fee_pools.some(p=>p.status!=='fresh')||new Set(view.fee_pools.map(p=>p.pairKey)).size<(view.expected_pair_count||6));
-  $('stamp').className = 'stamp' + (fresh ? '' : ' stale');
+  const age = nowS() - readAt, fresh = lastOk && age >= -30 && age <= FRESH,
+    partial=!!view&&(!completeReading(view)||hedgeMissing());
+  $('stamp').className = 'stamp' + (fresh && !partial ? '' : ' stale');
   $('stamp').innerHTML = `<span class="dot"></span><span class="st">${fresh ? partial?'PARTIAL':'LIVE' : readAt ? 'STALE' : 'LOADING'}</span><br>${readAt ? clockTime(readAt) : '—'}`;
 }
 
@@ -362,12 +411,15 @@ function render() {
 async function load(force) {
   if (busy || (!force && document.hidden)) return;
   busy = true;
+  if (hedgeWanted()) loadHedge(true);
   try {
     const r = await fetch('/api/strategy', { cache: 'no-store', signal: AbortSignal.timeout(25000) });
     const v = await r.json();
     if (!r.ok || v.error || v.mode!=='trading-fees' || !Array.isArray(v.fee_pools)) throw new Error(v.error || 'The trading-fee reading is unavailable');
-    view = v; readAt = Number.isFinite(v.at)?v.at:nowS(); lastOk = true; failure = '';
-    try { localStorage.setItem(KEY, JSON.stringify({ t: readAt, v })); } catch (e) { /* storage is a convenience */ }
+    if (!v.fee_pools.length||!Number.isFinite(v.at)||v.at>nowS()+30||v.at<readAt||nowS()-v.at>FRESH)
+      throw Error('The pool reading is out of date.');
+    view = v; readAt = v.at; lastOk = true; failure = '';
+    if (completeReading(v)) try { localStorage.setItem(KEY, JSON.stringify({ t: readAt, v })); } catch (e) { /* storage is a convenience */ }
   } catch (e) {
     lastOk = false;
     failure = view ? `Could not refresh (${e.message}). Showing the reading from ${when(readAt)} MYT.` : `Could not read the pools yet (${e.message}). Retrying.`;
@@ -377,7 +429,7 @@ async function load(force) {
 /* the last reading paints at once, marked STALE until a fresh one arrives */
 try {
   const seed = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (seed && seed.v && Array.isArray(seed.v.fee_pools) && seed.v.mode==='trading-fees') { view = seed.v; readAt = seed.t; }
+  if (seed && seed.v && Number.isFinite(seed.t) && seed.t<=nowS()+30 && Array.isArray(seed.v.fee_pools) && seed.v.mode==='trading-fees') { view = seed.v; readAt = seed.t; }
 } catch (e) { /* no saved reading */ }
 render();
 load(true);

@@ -33,3 +33,6 @@ jobs:
           git commit -m 'chore: update UNI trade history'
           git pull --rebase origin main
           git push origin HEAD:main
+      # Save verified progress first, including a prefix from a partial run.
+      - name: Verify current UNI trades coverage
+        run: node scripts/uni-health.mjs trades

@@ -640,3 +640,45 @@ The requested Base/Robinhood LP repair is published and verified live. The
 collector cadence, source-to-website deployment and UI recovery were checked;
 there is no claim that external RPC providers can never fail. Agent tasks,
 AI learning, Cron and Telegram automation remain paused.
+
+### V216 — dashboard refresh repairs, tested locally on 20 December 2026
+
+LP Book gives each selected chain a turn before using the remaining history
+allowance for up to three additional passes. Each pass uses the original
+chain head and a separate copy of the last verified window. Failure discards
+that window and reports the remaining blocks. The full and UNI history
+limits remain 22 and 28 calls respectively, within the 46-call Worker limit.
+The scheduled workflow now checks every 20 minutes and when the main branch
+UNI jobs finish. It skips a healthy LP checkpoint younger than 45 minutes
+unless the full snapshot is due. GitHub can delay these runs.
+
+UNI Hub rechecks pending executions independently of the transfer cursor.
+An upgrade requires the original receipt, block, owner, direction, raw UNI
+and stablecoin movements, and verified pool or maker order. The cash reader
+can use the same proof with its own receipt. The contract lists come from
+[Uniswap SDK Core](https://github.com/Uniswap/sdks/blob/main/sdks/sdk-core/src/addresses.ts),
+[Aerodrome](https://github.com/aerodrome-finance/contracts#deployments) and
+[Slipstream](https://github.com/aerodrome-finance/slipstream#deployments).
+BNB transfer filters cover at most 5,000 blocks each, or 1,000 for the
+existing archive peer. An incomplete set leaves its checkpoint retryable.
+The three UNI workflows report coverage after saving verified progress.
+The older transfer archive has its own progress indicator.
+
+Strategy uses one pinned block for pool values, 24-hour fees and the recent
+range calculation. It fetches extra history only for missing earlier blocks.
+The optional hedge has an independent request. A failed hedge leaves the fee
+calculator usable. The browser probe now checks the Strategy page as well.
+
+Local verification used the actual Worker handler with public Katana data.
+At block 51,014,867 the grouped reading matched independent requests for
+1,627 swaps across 13 pools, including fees, volume and all five range
+periods. Replaying the 01:04:04 UTC LP checkpoint against Robinhood and
+Katana caught up 221,956 and 28,659 blocks in 15 calls. This replay excluded
+Base. Chromium checks covered English and Chinese at 320 and 1,280 pixels,
+including simulated outages and offline recovery.
+
+The checked-in trade history still needs two Base receipt proofs. The
+BNB transfer and Base cash checkpoints also require fresh reads from
+their providers. The deployment checks expose these gaps. The income
+probe reports coverage per source, including missing Vault Bridge and
+Sequencer revenue. No ledger values were edited for this repair.

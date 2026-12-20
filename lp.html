@@ -21,7 +21,7 @@
   this page whole — value, PnL, claims — and appears, fixed, on the All-Time page
   (/lp-all.html). The figures come finished from /api/lpbook; this file only lays them out.
 -->
-<script src="/i18n-zh.js?v=214"></script>
+<script src="/i18n-zh.js?v=216"></script>
 <script src="/i18n.js?v=194"></script>
 <link rel="stylesheet" href="/i18n.css?v=194">
 </head>
@@ -96,7 +96,7 @@
   </div>
 </div>
 
-<script src="/lpcards.js?v=196"></script>
+<script src="/lpcards.js?v=216"></script>
 <script src="/lpbook.js"></script>
 <script>
 (function () {
@@ -125,7 +125,10 @@
 
   function render(v) {
     var C = v.cards;
-    OWED = owedHtml(C);
+    var partial = LPCards.readingState(v).partial;
+    var waiting = 'Waiting for a complete LP reading.';
+    var unavailable = '<div class="empty">' + waiting + '</div>';
+    OWED = partial ? unavailable : owedHtml(C);
     if ($('claimsModal').classList.contains('open')) claims.body.innerHTML = OWED;   /* an open record follows each refresh */
     var chains = Object.keys(C.chains).filter(function (k) { return C.chains[k].open; }).length;
     $('c1').textContent = money(C.value_usd);
@@ -150,9 +153,18 @@
         + '<div class="split">' + c.open + ' open · fees claimed ' + esc(money(c.fees_usd)) + '</div></div>';
     }).join('') || '<div class="empty">Nothing open on any chain.</div>';
 
-    B.chart($('c7'), $('c7x'), v.series, { net: true, empty: 'Nothing open yet.' });
-    $('liveComparison').innerHTML = LPCards.comparison(C.comparison, { summary: true, title: 'LP vs holding · open positions' });
-    $('c6').innerHTML = LPCards.list(v.live);
+    if (partial) {
+      ['c1', 'c2', 'c4', 'c9'].forEach(function (id) {
+        $(id).textContent = '—';
+        $(id).className = 'big';
+        $(id + 'n').textContent = waiting;
+      });
+      CHAINS = unavailable;
+    }
+    if ($('chainsModal').classList.contains('open')) byChain.body.innerHTML = CHAINS;
+    B.chart($('c7'), $('c7x'), v.series, { net: true, empty: partial ? waiting : 'Nothing open yet.' });
+    $('liveComparison').innerHTML = partial ? unavailable : LPCards.comparison(C.comparison, { summary: true, title: 'LP vs holding · open positions' });
+    $('c6').innerHTML = LPCards.list(v.live, partial);
     LPCards.align($('c6'));
   }
 

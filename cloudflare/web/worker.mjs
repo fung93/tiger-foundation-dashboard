@@ -110,6 +110,7 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
               snapshotFetch: snapshotReader(request, env.ASSETS) });
           response.headers.set('x-dashboard-upstream-requests',String(publicReadStats().used));
           const seconds = cacheSeconds(response);
+          if (seconds) response.headers.set('x-dashboard-complete', '1');
           if (seconds && shared) {
             const stored = new Response(response.clone().body, { status: response.status, headers: response.headers });
             stored.headers.set('cache-control', 'public, max-age=' + seconds);

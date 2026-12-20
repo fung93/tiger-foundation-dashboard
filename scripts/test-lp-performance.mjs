@@ -240,6 +240,11 @@ try {
   unavailable(v.cards.comparison, 'Incomplete aggregate coverage');
   check(v.cards.comparison.available_count, 1, 'Incomplete summary identifies the supported count');
   check(v.cards.comparison.expected_count, 2, 'Incomplete summary includes the missing position in coverage');
+  const unreadBook=render(ledger([P]),{});
+  for(const key of ['value_usd','pnl_usd','net_usd','unclaimed_usd'])
+    check(unreadBook.cards[key],null,'An unread open position cannot produce a zero '+key);
+  check(unreadBook.cards.chains[P.chain].value_usd,null,'Unread chain principal remains unavailable');
+  check(render(ledger([]),{}).cards.value_usd,0,'A confirmed empty book has zero principal');
 
   const zero = position('zero', { fees: {} }), zeroRow = row(zero);
   zeroRow.raw.fee0 = 0; zeroRow.raw.fee1 = 0;

@@ -25,7 +25,7 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v215';  /* Verified hourly LP checkpoints and fair live catch-up */
+var CACHE_VERSION = 'tiger-v216';  /* Recover LP, UNI and Strategy readings and refresh snapshot caches. */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
@@ -41,7 +41,7 @@ var SHELL_ASSETS = [
   '/index.html',
   '/manifest.webmanifest',
   '/theme.js',
-  '/i18n-zh.js?v=214',
+  '/i18n-zh.js?v=216',
   '/i18n.js?v=194',
   '/i18n.css?v=194',
   '/rpc-reader.js',
@@ -54,7 +54,7 @@ var SHELL_ASSETS = [
   '/lp.html',
   /* the live position card, shared by the LP Book and the widget */
   '/lpcards.css?v=196',
-  '/lpcards.js?v=196',
+  '/lpcards.js?v=216',
   /* the LP Book's two pages and what they share */
   '/lp-all.html',
   '/lpbook.css',
@@ -65,8 +65,8 @@ var SHELL_ASSETS = [
   '/lending.js?v=182',
   /* the Strategy page: KAT emissions and the per-pool estimate */
   '/strategy.html',
-  '/strategy.css',
-  '/strategy.js',
+  '/strategy.css?v=216',
+  '/strategy.js?v=216',
   '/strategy-core.mjs',
   '/uni.html',
   '/uni.css?v=203',
@@ -77,8 +77,8 @@ var SHELL_ASSETS = [
   '/uni-refresh.mjs?v=190',
   '/uni-trade.html',
   '/uni-trade.css?v=192',
-  '/uni-trade.js?v=209',
-  '/uni-history.mjs?v=209',
+  '/uni-trade.js?v=216',
+  '/uni-history.mjs?v=216',
   '/uni-trade-core.mjs?v=180',
   '/uni-accounting.mjs?v=188',
   '/uni-strategy-core.mjs?v=189',
@@ -171,6 +171,7 @@ self.addEventListener('fetch', function (e) {
   /* Data + third-party APIs → network-first, cache fallback.
      Strip the cache-buster ?t= so offline lookups hit. */
   var isData = url.pathname === '/data.json' || url.pathname === '/history.json' ||
+               url.pathname === '/lpbook.json' || url.pathname === '/katana-revenue.json' ||
                url.pathname === '/claims.json' || url.pathname === '/positions.json' ||
                url.pathname === '/morpho-history.json' || url.pathname === '/uni-trades.json' ||
                url.pathname === '/uni-pools.json' || url.pathname === '/uni-strategy.json';
@@ -184,8 +185,10 @@ self.addEventListener('fetch', function (e) {
     if (isData) cacheKey = url.origin + url.pathname;
     else if (isApi) { var k = new URL(req.url); k.searchParams.delete('t'); cacheKey = k.href; }
     e.respondWith(
-      fetch(req).then(function (res) {
-        if (res && res.ok) {
+      fetch(req, isData ? {cache: 'no-store'} : undefined).then(function (res) {
+        // A partial live reading must never replace the last complete offline answer.
+        if (res && res.ok && (!isApi || res.headers.get('x-dashboard-complete') === '1'
+            || /s-maxage=[1-9]/i.test(res.headers.get('cache-control') || ''))) {
           var copy = res.clone();
           caches.open(DATA_CACHE).then(function (c) { c.put(cacheKey, copy); });
         }

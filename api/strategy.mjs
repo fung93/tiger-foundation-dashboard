@@ -127,7 +127,7 @@ export async function readCampaigns(now) {
    now, a week ago and a day ago (archive reads; Katana makes a block a second, and the blocks'
    own times are used). The rows have the KAT pools' shape, so the page's range, edges and
    hedge run on them unchanged. */
-export async function readFeePools({catalog=FEE_POOLS}={}) {
+export async function readFeePools({catalog=FEE_POOLS, dayLogs=new Map(), unavailable=[]}={}) {
   const head=Number(BigInt(await rpc(RPC,'eth_blockNumber',[]))),tag=n=>'0x'+n.toString(16),at=[head,head-FEE_WINDOW,head-86400];
   const blocks=await Promise.all(at.map(n=>rpc(RPC,'eth_getBlockByNumber',[tag(n),false]))),ts=blocks.map(b=>Number(BigInt(b.timestamp)));
   const growth=catalog.flatMap(f=>[{to:f.pool,data:SEL.feeGrowthGlobal0X128},{to:f.pool,data:SEL.feeGrowthGlobal1X128}]);
@@ -164,18 +164,28 @@ export async function readFeePools({catalog=FEE_POOLS}={}) {
       p.kat_usd=katUsd;
       p.balances={amount0:whole(word(need(r[3],'token balance')),f.token0.decimals),amount1:whole(word(need(r[4],'token balance')),f.token1.decimals)};
       p.tvl_usd=p.balances.amount0*p.token0.usd+p.balances.amount1*p.token1.usd;
-      // Each pool is independent: a failed historical read cannot erase its peers.
-      try{const logs=await swapLogs(p.pool,at[2]+1,head);Object.assign(p.fees,observedSwapFees(logs,p));
-        p.apr=p.tvl_usd>0?p.fees.usd_24h*365/p.tvl_usd:null;
-        p.volume_basis='Complete 24-hour Swap inputs, valued at the current token quotes. LP fees use the observed protocol split.';
-      }catch{p.apr=null;p.status='partial';p.fees.volume_usd_24h=null;p.fees.usd_24h=null;p.volume_error='24-hour swaps could not be verified.';}
+      if (!before) p.status='partial';
       pools.push(p);
-    }catch{/* Invalid pools remain unavailable; a pair-level coverage note is returned below. */}
+    }catch{unavailable.push(f.pool);}
   }
   // Keep funded tiers, plus the best available row for every requested pair even
   // when it currently has no active liquidity. Zero activity is not fabricated APR.
   const preferred=new Map();for(const p of pools){const old=preferred.get(p.pairKey);if(!old||p.tvl_usd>old.tvl_usd)preferred.set(p.pairKey,p);}
-  return pools.filter(p=>p.tvl_usd>=1||preferred.get(p.pairKey)===p);
+  const funded=pools.filter(p=>p.tvl_usd>=1||preferred.get(p.pairKey)===p);
+  const swaps=await poolSwaps(funded.map(p=>p.pool),at[2]+1,head);
+  for (const p of funded) {
+    try {
+      const logs=swaps.get(p.pool);
+      if (!logs) throw Error('Missing swap history');
+      Object.assign(p.fees,observedSwapFees(logs,p));
+      dayLogs.set(p.pool,{from:at[2]+1,head,logs});
+      p.apr=p.tvl_usd>0?p.fees.usd_24h*365/p.tvl_usd:null;
+      p.volume_basis='Complete 24-hour Swap inputs, valued at the current token quotes. LP fees use the observed protocol split.';
+    } catch {
+      p.apr=null;p.status='partial';p.fees.volume_usd_24h=null;p.fees.usd_24h=null;p.volume_error='24-hour swaps could not be verified.';
+    }
+  }
+  return funded;
 }
 
 /* Each pool's 7D/14D/21D/30D low and high, in the pool's own quoting. The job's rows run to
@@ -190,23 +200,73 @@ export async function swapLogs(pool, from, to) {
     if(!Array.isArray(logs))throw Error('Malformed swap logs');
     if(logs.length>=10000)throw Error('Log result limit exceeded');return logs;
   }catch(e){
-    if(!/limit exceeded|more than \d+ results/i.test(String(e?.message||e))||to<=from)throw e;
+    if(e.budgetExhausted||/429|rate.?limit|quota|capacity/i.test(e.message)
+      ||!/limit exceeded|more than \d+ results/i.test(String(e?.message||e))||to<=from)throw e;
     const mid=Math.floor((from+to)/2);return [...await swapLogs(pool,from,mid),...await swapLogs(pool,mid+1,to)];
   }
 }
-async function addRecentRanges(pools, ranges, now, notes) {
-  if (!ranges || !ranges.pools) { notes.push('Recent price ranges are not recorded yet; they appear after the next data update.'); return; }
-  const head = Number(BigInt(await rpc(RPC, 'eth_blockNumber', [])));
-  await Promise.all(pools.map(async (p) => {
-    const e = ranges.pools[p.pool];
-    if (!e) { p.recent = null; return; }
-    const gap = head - e.last_block > TAIL, from = gap ? head - TAIL : e.last_block + 1;
-    const logs = from <= head ? await swapLogs(p.pool, from, head) : [];
-    const hours = mergeSwapHours(e.hours, logs.map(swapFromLog));
-    const r = recentRanges(hours, now, p.tick, [1, ...RANGE_DAYS], e.recorded_from);
-    p.recent = Object.fromEntries(Object.entries(r).map(([d, x]) => [d, x && { ...x, ...rangePrices(x, p), complete: x.complete && !gap }]));
-    if (gap) notes.push(`${p.base}/${p.quote}: the recorded price history is more than four days behind, so its recent ranges may miss some prices.`);
-  }));
+// Read the entire address list at one pinned block. Split rejected filters
+// by pool, but never fan out on quota or outage errors. A missing key is a
+// failed read. An empty array is a successful reading with no swaps.
+export async function poolSwaps(addresses, from, to, read=swapLogs) {
+  const rows=new Map();
+  async function collect(group) {
+    if (!group.length) return;
+    try {
+      const logs=await read(group.length===1?group[0]:group,from,to);
+      const batch=new Map(group.map(pool=>[pool,[]])), seen=new Set();
+      for (const log of logs) {
+        const pool=lc(log.address), block=Number(log.blockNumber), id=block+':'+Number(log.logIndex);
+        if (!batch.has(pool)||log.removed||lc(log.topics?.[0])!==SWAP_TOPIC||
+          !Number.isSafeInteger(block)||block<from||block>to||!Number.isSafeInteger(Number(log.logIndex))||
+          seen.has(id)) throw Error('Unverified swap log');
+        seen.add(id);
+        batch.get(pool).push(log);
+      }
+      for (const [pool,logs] of batch) rows.set(pool,logs);
+    } catch (e) {
+      if (group.length===1||e.budgetExhausted||/429|rate limit|timeout|HTTP 5/i.test(e.message)) return;
+      const half=Math.ceil(group.length/2);
+      await collect(group.slice(0,half));
+      await collect(group.slice(half));
+    }
+  }
+  await collect(addresses);
+  return rows;
+}
+export async function addRecentRanges(pools, ranges, now, notes, dayLogs) {
+  if (!ranges?.pools) { notes.push('Recent price ranges are not recorded yet.'); return; }
+  const head=dayLogs ? pools[0]?.block : Number(BigInt(await rpc(RPC,'eth_blockNumber',[])));
+  const prefixes=new Map(), work=[];
+  for (const p of pools) {
+    p.recent=null;
+    const e=ranges.pools[p.pool], day=dayLogs?.get(p.pool);
+    if (!Array.isArray(e?.hours)||!Number.isSafeInteger(e.last_block)||e.last_block>head||
+      (dayLogs&&(!day||day.head!==head))) continue;
+    const gap=head-e.last_block>TAIL, from=gap?head-TAIL+1:e.last_block+1;
+    // Only request blocks preceding the already verified day, if any.
+    const to=day?day.from-1:head, key=from+':'+to;
+    if (from<=to) {
+      if (!prefixes.has(key)) prefixes.set(key,{from,to,addresses:[]});
+      prefixes.get(key).addresses.push(p.pool);
+    }
+    work.push({p,e,day,gap,from,key});
+  }
+  for (const prefix of prefixes.values())
+    prefix.logs=await poolSwaps(prefix.addresses,prefix.from,prefix.to);
+  for (const {p,e,day,gap,from,key} of work) {
+    try {
+      const prefix=prefixes.get(key);
+      const logs=prefix?prefix.logs.get(p.pool):[];
+      if (!logs) continue;
+      const tail=day?day.logs.filter(log=>Number(log.blockNumber)>=from):[];
+      const hours=mergeSwapHours(e.hours,[...logs,...tail].map(swapFromLog));
+      const r=recentRanges(hours,now,p.tick,[1,...RANGE_DAYS],e.recorded_from);
+      p.recent=Object.fromEntries(Object.entries(r).map(([d,x])=>[d,x&&{...x,...rangePrices(x,p),complete:x.complete&&!gap}]));
+    } catch { p.recent=null; }
+  }
+  if (pools.some(p=>!p.recent||RANGE_DAYS.some(d=>!p.recent[d]?.complete)))
+    notes.push('Some recent price ranges are incomplete.');
 }
 
 /* Katana Perps, for each pool's hedge: the markets its volatile tokens map to (fees, margin
@@ -231,7 +291,9 @@ export async function readPerps(symbols) {
   if (!want.length) return null;
   const markets = await getJson(PERPS + '/markets');
   const gas = await getJson(PERPS + '/gasFees').catch(() => null);
-  const out = { at: Math.floor(Date.now() / 1000), markets: {}, funding: {}, book: {}, withdraw_fee: gas && gas.withdrawal ? Number(gas.withdrawal['katana.katana']) || 0 : 0.05 };
+  const fee=gas?.withdrawal?.['katana.katana'];
+  const out = { at: Math.floor(Date.now() / 1000), markets: {}, funding: {}, book: {},
+    withdraw_fee: fee!=null&&fee!==''&&Number.isFinite(Number(fee))&&Number(fee)>=0?Number(fee):null };
   for (const sym of want) {   /* one market at a time, gentle on the exchange */
     const m = markets.find((x) => x.market === sym && x.status === 'active');
     if (!m) continue;
@@ -367,16 +429,17 @@ export async function readEmissionStrategy(now = Math.floor(Date.now() / 1000), 
 /* Public Strategy now compares owner trading fees, independently of expired
    gauge campaigns. Legacy emission readers remain available for historical tools. */
 export async function readStrategy(now=Math.floor(Date.now()/1000),{ranges}={}){
-  const notes=[],symbols=[...new Set(FEE_POOLS.flatMap(p=>[p.token0.symbol,p.token1.symbol]).map(s=>PERP_OF[s]).filter(Boolean))];
-  const perpsP=readPerps(symbols).catch(()=>{notes.push('Hedge market data is unavailable; fee estimates remain available.');return null;});
-  const feePools=await readFeePools();
-  // avKAT is handled as KAT exposure at its observed conversion ratio by hedgePlan.
-  try{await addRecentRanges(feePools,ranges,now,notes);}catch{notes.push('Some recent range history is unavailable.');}
+  const notes=[],dayLogs=new Map(),unavailable=[];
+  const feePools=await readFeePools({dayLogs,unavailable});
+  if(unavailable.length) notes.push('Some pool readings could not be verified.');
+  const at=feePools.length?Date.parse(feePools[0].observedAt)/1000:now;
+  await addRecentRanges(feePools,ranges,at,notes,dayLogs);
   const expected=new Set(FEE_POOLS.map(p=>p.pairKey)),covered=new Set(feePools.map(p=>p.pairKey));
   for(const pair of expected)if(!covered.has(pair))notes.push(pair+': the pool reading is unavailable.');
   if(feePools.some(p=>p.status!=='fresh'))notes.push('Some 24-hour volume and fee readings could not be verified.');
-  return {at:now,mode:'trading-fees',expected_pair_count:expected.size,epoch:null,reward:{start:now,end:now+7*86400},estimate_days:7,
-    total:{kat:0,katPerDay:0},kat_usd:feePools.find(p=>p.kat_usd>0)?.kat_usd??null,pools:[],fee_pools:feePools,perps:await perpsP,health:{notes}};
+  if (!Number.isFinite(at)||now-at>150||at-now>30) notes.push('The pool reading is out of date.');
+  return {at,mode:'trading-fees',expected_pair_count:expected.size,epoch:null,reward:{start:now,end:now+7*86400},estimate_days:7,
+    total:{kat:0,katPerDay:0},kat_usd:feePools.find(p=>p.kat_usd>0)?.kat_usd??null,pools:[],fee_pools:feePools,perps:null,health:{notes,complete:notes.length===0}};
 }
 
 /* the dollar value of some token amounts in a pool; null when an amount or a price is missing */
@@ -399,6 +462,24 @@ export default async function handler(req, res) {
   res.setHeader('content-type', 'application/json; charset=utf-8');
   if (await handleLPAutofillFunding(req, res)) return;
   if (await handleAgentObservation(req, res)) return;
+  // The optional hedge has its own request budget and failure state.
+  if ((req.query?.view||new URL(req.url||'/','https://dashboard.invalid').searchParams.get('view'))==='hedge') {
+    try {
+      const symbols=[...new Set(FEE_POOLS.flatMap(p=>[p.token0.symbol,p.token1.symbol]).map(s=>PERP_OF[s]).filter(Boolean))];
+      const perps=await readPerps(symbols);
+      const available=symbols.filter(symbol=>{
+        const m=perps.markets[symbol],book=perps.book[symbol],funding=perps.funding[symbol];
+        return Number.isFinite(perps.withdraw_fee)&&m?.step>0&&m.min>=0&&Number.isFinite(m.taker)&&Number.isFinite(m.mmf)
+          &&book?.mark>0&&book.bids.length>0&&book.asks.length>0&&funding?.n>0&&Number.isFinite(funding.avg);
+      });
+      const complete=available.length===symbols.length;
+      if (!complete) res.setHeader('cache-control','no-store');
+      return res.status(200).end(JSON.stringify({perps,available,complete}));
+    } catch {
+      res.setHeader('cache-control','no-store');
+      return res.status(502).end(JSON.stringify({error:'Hedge market data is unavailable.'}));
+    }
+  }
   /* the job's hourly ranges, fetched from this same site as /api/lpbook fetches its ledger */
   let ranges = null;
   try {
@@ -406,6 +487,10 @@ export default async function handler(req, res) {
     const r = await (req.snapshotFetch||fetch)(proto + '://' + host + '/strategy-ranges.json?t=' + Date.now(), { signal: AbortSignal.timeout(8000) });
     if (r.ok) ranges = await r.json();
   } catch (e) { /* the page still works; the range buttons say they are waiting */ }
-  try { res.status(200).end(JSON.stringify(await readStrategy(undefined, { ranges }))); }
+  try {
+    const view=await readStrategy(undefined, { ranges });
+    if (!view.health.complete) res.setHeader('cache-control','no-store');
+    res.status(200).end(JSON.stringify(view));
+  }
   catch (e) { res.setHeader('cache-control','no-store');res.status(502).end(JSON.stringify({ error: String((e && e.message) || e) })); }
 }
