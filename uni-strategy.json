@@ -7,10 +7,10 @@
   "chains": {
     "base": {
       "startBlock": 58688016,
-      "cursor": 72485467,
-      "head": 72774799,
-      "hash": "0xe48d01a18b6ea78221af37f6edb1001e09b41d05e3cbbdd1815f9f00295a9f23",
-      "ts": 1797745335,
+      "cursor": 72535467,
+      "head": 72843183,
+      "hash": "0xf096b4200c3508d58a13d2a4b46e94bb3389cab5fc2f1f703e8d1a7e5f62bcd7",
+      "ts": 1797759012,
       "opening": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": {
           "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "0",
@@ -5398,6 +5398,203 @@
         "token": "ETH",
         "raw": "1275358808926"
       }
+    },
+    {
+      "id": "base:0xaff8ea73e4e9099d8838c36a7957a5b0dc5cd745d886dab930cb8684c370a695",
+      "chain": "base",
+      "hash": "0xaff8ea73e4e9099d8838c36a7957a5b0dc5cd745d886dab930cb8684c370a695",
+      "block": 72492270,
+      "blockHash": "0x28f6923f989755a43f4e8ee4457ee2e64b11724b1020550211be2a14911071e6",
+      "index": 4,
+      "ts": 1797688829,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "raw": "832011879"
+        },
+        {
+          "token": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
+          "from": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "raw": "15493967343797166"
+        }
+      ],
+      "lp": [
+        {
+          "kind": "remove",
+          "id": "6989557",
+          "liquidity": "2191848665255211",
+          "a0": "831943081",
+          "a1": "0"
+        },
+        {
+          "kind": "collect",
+          "id": "6989557",
+          "recipient": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "a0": "832011879",
+          "a1": "15493967343797166"
+        }
+      ],
+      "trade": null,
+      "prices": {
+        "base:6989557": 4.483330303095709
+      },
+      "uniPriceUsd": 4.483330303095709,
+      "gas": {
+        "token": "ETH",
+        "raw": "1484953745608"
+      }
+    },
+    {
+      "id": "base:0xc2df4ca1fe0f05412a6c7f62a3aadca201be2f01fbcb6553b128f6ab999a12b3",
+      "chain": "base",
+      "hash": "0xc2df4ca1fe0f05412a6c7f62a3aadca201be2f01fbcb6553b128f6ab999a12b3",
+      "block": 72535217,
+      "blockHash": "0xfdabf59c6832c828c6dc3ec4eee6ba6f17f8d32674b1d952abbab4fa1b013642",
+      "index": 8,
+      "ts": 1797697419,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "raw": "832032940"
+        },
+        {
+          "token": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
+          "from": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "raw": "4723721466420919"
+        }
+      ],
+      "lp": [
+        {
+          "kind": "remove",
+          "id": "6990189",
+          "liquidity": "2192029918775898",
+          "a0": "832011878",
+          "a1": "0"
+        },
+        {
+          "kind": "collect",
+          "id": "6990189",
+          "recipient": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "a0": "832032940",
+          "a1": "4723721466420919"
+        }
+      ],
+      "trade": null,
+      "prices": {
+        "base:6990189": 4.4917252146144495
+      },
+      "uniPriceUsd": 4.4917252146144495,
+      "gas": {
+        "token": "ETH",
+        "raw": "1253247753270"
+      }
+    },
+    {
+      "id": "base:0x4c0aade45e52892f3fae17b248525a17553ae594bb98cd5c802d11b46912e47b",
+      "chain": "base",
+      "hash": "0x4c0aade45e52892f3fae17b248525a17553ae594bb98cd5c802d11b46912e47b",
+      "block": 72535368,
+      "blockHash": "0x49fbd76e5f420063dd8dd836a6b4a745ab583277d94a03f983faf5ed0248cac2",
+      "index": 8,
+      "ts": 1797697449,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "to": "0x111117da07cd15dd3d6e0919d3503fec3242ca11",
+          "raw": "5000000"
+        },
+        {
+          "token": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
+          "from": "0x111111125421ca6dc452d289314280a0f8842a65",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "raw": "1112926183138345999"
+        }
+      ],
+      "lp": [],
+      "trade": {
+        "id": "base:0x4c0aade45e52892f3fae17b248525a17553ae594bb98cd5c802d11b46912e47b",
+        "chain": "base",
+        "chainId": 8453,
+        "hash": "0x4c0aade45e52892f3fae17b248525a17553ae594bb98cd5c802d11b46912e47b",
+        "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+        "side": "buy",
+        "route": "swap",
+        "orderHashes": [],
+        "gasPayer": "wallet",
+        "raw": "1112926183138345999",
+        "uni": 1.112926183138346,
+        "usd": 5,
+        "price": 4.492660947108348,
+        "quote": [
+          {
+            "symbol": "USDC",
+            "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+            "raw": "-5000000",
+            "decimals": 6
+          }
+        ],
+        "verified": true,
+        "block": 72535368,
+        "blockHash": "0x49fbd76e5f420063dd8dd836a6b4a745ab583277d94a03f983faf5ed0248cac2",
+        "index": 8,
+        "ts": 1797697449,
+        "gasRaw": "1030684183113",
+        "gasToken": "ETH",
+        "gas": 0.000001030684183113,
+        "note": null
+      },
+      "prices": {},
+      "uniPriceUsd": 4.492660947108348,
+      "gas": {
+        "token": "ETH",
+        "raw": "1030684183113"
+      }
+    },
+    {
+      "id": "base:0x6e767e20a2339b30064fa92f599e0a34189e01e67d01dfbd2c43542f22e339f9",
+      "chain": "base",
+      "hash": "0x6e767e20a2339b30064fa92f599e0a34189e01e67d01dfbd2c43542f22e339f9",
+      "block": 72493819,
+      "blockHash": "0xd36be70213baea9e11b7ba88301d24d1642a5ba28bd08162831202411528d925",
+      "index": 21,
+      "ts": 1797689139,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "to": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "raw": "832011879"
+        }
+      ],
+      "lp": [
+        {
+          "kind": "transfer",
+          "id": "6990189",
+          "from": "0x0000000000000000000000000000000000000000",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770"
+        },
+        {
+          "kind": "add",
+          "id": "6990189",
+          "liquidity": "2192029918775898",
+          "a0": "832011879",
+          "a1": "0"
+        }
+      ],
+      "trade": null,
+      "prices": {},
+      "uniPriceUsd": null,
+      "gas": {
+        "token": "ETH",
+        "raw": "3928628643206"
+      }
     }
   ],
   "owed": {
@@ -5572,7 +5769,7 @@
       "block": 72485467
     }
   },
-  "lastAttempt": 1797745336,
+  "lastAttempt": 1797759013,
   "complete": false,
   "errors": {
     "base": "A UNI strategy trade cost is not verified yet."
