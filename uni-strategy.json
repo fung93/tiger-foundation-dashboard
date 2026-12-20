@@ -8,9 +8,9 @@
     "base": {
       "startBlock": 58688016,
       "cursor": 72874175,
-      "head": 72874175,
+      "head": 72928551,
       "hash": "0x4385a5aeca91975f0381c001273772558514dc71eb034df72ac660b8b0ae39f5",
-      "ts": 1797765210,
+      "ts": 1797776085,
       "opening": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": {
           "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "0",
@@ -364,6 +364,15 @@
     "base:6991031": {
       "chain": "base",
       "id": "6991031",
+      "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+      "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+      "pair": "UNI / USDC",
+      "token0": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "token1": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83"
+    },
+    "base:6998380": {
+      "chain": "base",
+      "id": "6998380",
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
       "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
       "pair": "UNI / USDC",
@@ -5947,7 +5956,9 @@
       "block": 72874175
     }
   },
-  "lastAttempt": 1797765210,
-  "complete": true,
-  "errors": {}
+  "lastAttempt": 1797776087,
+  "complete": false,
+  "errors": {
+    "base": "A UNI strategy trade cost is not verified yet."
+  }
 }
