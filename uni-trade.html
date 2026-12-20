@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#050505">
-<link rel="modulepreload" href="/uni-trade.js?v=216">
+<link rel="modulepreload" href="/uni-trade.js?v=218">
 <script src="/theme.js"></script>
 <title>UNI HUB · Tiger Foundation</title>
 <link rel="icon" href="/icons/favicon-32.png">
@@ -20,7 +20,7 @@
 <script src="/i18n-zh.js?v=216"></script>
 <script src="/i18n.js?v=194"></script>
 <link rel="stylesheet" href="/i18n.css?v=194">
-<link rel="stylesheet" href="/uni-trade.css?v=192">
+<link rel="stylesheet" href="/uni-trade.css?v=218">
 </head>
 <body class="themed-page">
 <header><div class="hdr-inner">
@@ -36,7 +36,7 @@
   <a href="/uni-trade.html" class="on" aria-current="page" title="UNI HUB"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 4v9a7 7 0 0 0 14 0V4M9 4v9a3 3 0 0 0 6 0V4"/></svg><span>UNI HUB</span></a>
 </nav></div>
 <main class="book-content">
-  <div class="uni-trade-heading"><div><div class="label">UNI · Base &amp; BNB Chain</div><h2>UNI HUB</h2><p>Confirmed buys and sells. LP deposits, withdrawals and claims stay out of this trade book.</p></div><a class="uni-trade-link" href="/uni.html">LP guide ↗</a></div>
+  <div class="uni-trade-heading"><div><div class="label">UNI · Base &amp; BNB Chain</div><h2>UNI HUB</h2></div><a class="uni-trade-link" href="/uni.html">LP guide ↗</a></div>
   <div class="health" id="strategyHealth" role="status"></div>
   <div class="uni-trade-cards">
     <div class="card uni-average-card"><div class="label">Average buy price</div><div id="uniPrice" class="uni-trade-value">—</div><div class="uni-trade-help"><span>Current price</span>: <span id="uniCurrentPrice">—</span></div></div>
@@ -47,11 +47,14 @@
   </div>
   <div class="uni-trade-section"><div class="label">Current UNI LPs</div><a class="uni-trade-link" href="/lp.html">LP Book ↗</a></div>
   <p class="uni-trade-help" id="lpHealth" role="status"></p><div class="lpw-grid" id="uniLps"></div>
-  <div class="uni-trade-section"><div class="label" id="tradeCount">Buy / sell history</div><label class="uni-trade-help" for="tradeNetwork">Network <select id="tradeNetwork"><option value="base">Base</option><option value="all">Both networks</option><option value="bnb">BNB Chain</option></select></label></div>
-  <div class="health" id="tradeHealth" role="status"></div>
-  <div class="card uni-trade-history" id="tradeHistory"></div>
-  <details class="uni-trade-method"><summary>How UNI trade accounting works</summary><p id="historyCoverage"></p><p>History counts confirmed UNI swaps and 1inch limit-order fills on Base and BNB Chain, including fills submitted by a resolver. Average buy price is weighted across recorded purchases. Sale results use the carried strategy cost, including tokens returned from LPs. LP deposits, withdrawals and claims are not buys or sells.</p><p>Trade prices use the tokens actually paid or received in that transaction. Supported dollar stablecoins use the stated $1 anchor. Unverified swaps or missing dollar costs keep cost-based results unavailable. UNI held counts actual wallet UNI and UNI inside open tracked LPs. Capital is fresh funding minus withdrawals, including funds used to buy UNI or to fund the stablecoin side of a UNI LP. Reinvesting returned funds does not add capital. Value now includes wallet UNI, open LPs, returned strategy cash and pending principal or fees, counted once. P&amp;L equals Value now minus net Capital, split between settled results and current gains or losses. An LP reaching its upper edge is still open; settled LP results require confirmed withdrawal and collection. Settled values keep their original transaction prices, and the existing LP Book history stays unchanged. Native network fees are excluded from P&amp;L. Source blocks and transaction links remain attached to the saved history.</p></details>
-  <noscript><div class="card uni-trade-empty">Turn on JavaScript to read your UNI trades.</div></noscript>
+  <details class="uni-trade-method">
+    <summary>How UNI trade accounting works</summary>
+    <p><strong>Capital</strong> · <span>Fresh money invested minus withdrawals. Reinvested UNI or returned LP cash is not new capital. Native network fees are excluded.</span></p>
+    <p><strong>Value now</strong> · <span>Wallet UNI, both tokens in open UNI LPs, returned strategy cash and pending principal or fees. Each amount is counted once.</span></p>
+    <p><strong>P&amp;L</strong> · <span>Value now − Capital</span></p>
+    <p>Earlier activity on an untracked network is not included until verified.</p>
+  </details>
+  <noscript><div class="card uni-trade-empty">Turn on JavaScript to read your holdings.</div></noscript>
 </main>
 <span class="uni-watermark" aria-hidden="true"></span>
 <dialog id="uniPnlRecord" class="uni-pnl-dialog" aria-labelledby="uniPnlRecordTitle">
@@ -59,6 +62,6 @@
   <div id="uniPnlRecordBody"></div>
 </dialog>
 <script src="/lpcards.js?v=216"></script>
-<script type="module" src="/uni-trade.js?v=216"></script>
+<script type="module" src="/uni-trade.js?v=218"></script>
 </body>
 </html>

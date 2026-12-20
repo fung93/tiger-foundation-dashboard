@@ -121,7 +121,8 @@ try{
  invalid=true;const bad=response();await handler(req('bad-feed.invalid'),bad);eq(bad.statusCode,502,'An invalid saved ledger cannot silently restart history');eq(bad.headers['cache-control'],'no-store','Invalid data cannot enter the edge cache');
 }finally{globalThis.fetch=originalFetch;Date.now=originalNow;}
 const client=readFileSync(new URL('../uni-trade.js',import.meta.url),'utf8'),worker=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-ok(client.includes("'/api/uni?view=history&chain='+chain,12000")&&client.includes('setInterval(loadTrades,10000)'),'Each requested network uses a short independent poll');
-ok(!client.includes('replayUniTrades')&&!client.includes('Time · wallet'),'The table no longer waits for cost replay or renders wallet details');
-ok(worker.includes('/uni-history.mjs?v=216'),'The scoped history validator is available in the offline shell');
+const page=readFileSync(new URL('../uni-trade.html',import.meta.url),'utf8');
+ok(!client.includes('view=history')&&!client.includes('uni-history.mjs')&&!client.includes('tf_uni_trade_feed_v1'),'The Hub has no dependency on the old table feed or its browser cache');
+ok(!/tradeNetwork|tradeCount|tradeHealth|tradeHistory|historyCoverage|uni-trade-table|Buy \/ sell history/.test(page+client),'The history table and network selector are absent');
+ok(!worker.includes('/uni-history.mjs')&&worker.includes('/uni-trade.js?v=218'),'The offline shell loads the current Hub without the history module');
 console.log(`UNI lightweight history, accounting preservation, concurrent reads and recovery: ${n} assertions passed; ${bytes} vs ${fullBytes} bytes in fixture.`);

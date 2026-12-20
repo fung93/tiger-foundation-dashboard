@@ -23,6 +23,33 @@ export function uniTransfers(receipt) {
       to: '0x' + l.topics[2].slice(-40).toLowerCase(), raw: BigInt(l.data) };
   });
 }
+// A direct 1inch Aggregation Router V6 swap has its own execution proof,
+// independent of how the executor split the trade across intermediate pools.
+// ABI and address: 1inch/1inch-sdk-go constants/{abi/aggregationRouterV6.abi.json,contracts.go}.
+// Only a successful call by the owner with an exact payment and an actual
+// router payout qualifies. Never price from a minimum, preview or route hint.
+export function directRouterSwap(chain,owned,receipt,tx,transfers) {
+  const owner=address(tx.from),input=tx.input;
+  if (receipt.status!=='0x1'||tx.hash!==receipt.transactionHash||!hash(tx.hash)
+    ||!owned.has(owner)||address(tx.to)!==ONEINCH_PROTOCOL||!/^0x0+$/i.test(tx.value)
+    ||receipt.from!=null&&address(receipt.from)!==owner||receipt.to!=null&&address(receipt.to)!==ONEINCH_PROTOCOL
+    ||typeof input!=='string'||input.length<714||input.length>500000||input.length%2||!/^0x07ed2379[0-9a-f]+$/i.test(input)
+    ||tx.blockHash!==receipt.blockHash||!hash(tx.blockHash)||Number(tx.blockNumber)!==Number(receipt.blockNumber)
+    ||tx.chainId!=null&&Number(tx.chainId)!==chain.id
+    ||receipt.logs.some(l=>l.removed||l.transactionHash!==tx.hash||l.blockHash!==receipt.blockHash||Number(l.blockNumber)!==Number(receipt.blockNumber))) return false;
+  // Nine ABI head words, then the executor data length and padded payload.
+  const word=i=>input.slice(10+i*64,74+i*64).toLowerCase(),number=i=>BigInt('0x'+word(i));
+  const account=i=>/^0{24}/.test(word(i))?'0x'+word(i).slice(24):null;
+  const source=account(1),target=account(2),sourceReceiver=account(3),receiver=account(4),amount=number(5),minimum=number(6);
+  if (!account(0)||!number(0)||!sourceReceiver||!number(3)||!receiver||number(4)!==0n&&receiver!==owner
+    ||!amount||!minimum||number(8)!==288n||!number(9)||(number(9)+31n)/32n>BigInt(Math.floor((input.length-650)/64))
+    ||![source,target].includes(chain.uni.address)||!chain.stables.some(t=>[source,target].includes(t.address))) return false;
+  const moves=transfers.filter(t=>t.raw&&(owned.has(t.from)||owned.has(t.to)));
+  if (moves.length!==2) return false;
+  const [paid,received]=moves;
+  return paid.token===source&&paid.from===owner&&paid.to===sourceReceiver&&paid.raw===amount
+    &&received.token===target&&received.from===ONEINCH_PROTOCOL&&received.to===owner&&received.raw>=minimum;
+}
 export function receiptUniTrade({ chain, wallets, receipt, transaction, ts, verifiedPools = [], verifiedOrders = [] }) {
   if (receipt.status !== '0x1' || !hash(receipt.transactionHash) || receipt.transactionHash !== transaction.hash
     || !Number.isSafeInteger(ts) || ts <= 0) throw Error('The UNI transaction could not be verified');
@@ -46,7 +73,8 @@ export function receiptUniTrade({ chain, wallets, receipt, transaction, ts, veri
     if (delta !== 0n) parts.push({ symbol: stable.symbol, address: stable.address, raw: delta.toString(), decimals: stable.decimals });
   }
   const opposite = parts.length > 0 && parts.every(p => side === 'buy' ? BigInt(p.raw) < 0n : BigInt(p.raw) > 0n);
-  const verified = orders.length > 0 || swaps.some(l => verifiedPools.includes(l.address.toLowerCase()));
+  const verified = orders.length > 0 || swaps.some(l => verifiedPools.includes(l.address.toLowerCase()))
+    || directRouterSwap(chain,owned,receipt,transaction,transfers);
   const usd = verified && opposite ? parts.reduce((sum, p) => sum + Number(BigInt(p.raw) < 0n ? -BigInt(p.raw) : BigInt(p.raw)) / 10 ** p.decimals, 0) : null;
   const gasRaw = paidGas && receipt.gasUsed && receipt.effectiveGasPrice ? BigInt(receipt.gasUsed) * BigInt(receipt.effectiveGasPrice) + BigInt(receipt.l1Fee || '0') : null;
   const owner = orders[0]?.maker || (owned.has(transaction.from?.toLowerCase()) ? transaction.from.toLowerCase()

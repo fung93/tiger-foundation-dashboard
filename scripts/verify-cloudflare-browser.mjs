@@ -25,7 +25,8 @@ try{
     if(path==='/lp.html')return document.getElementById('stamp')?.dataset.state==='live'&&!document.getElementById('health')?.textContent.trim();
     if(path==='/strategy.html')return document.querySelector('#stamp .st')?.textContent==='LIVE'
       &&document.querySelector('.pool-card .recent button:enabled')!==null;
-    return /LIVE/.test(document.getElementById('stamp')?.textContent||'')&&/^[-+]?\$[\d,]/.test(document.getElementById('uniCapital')?.textContent||'');
+    return document.querySelector('#stamp .st')?.textContent==='LIVE'
+      &&['uniCapital','uniWorth','uniPnl'].every(id=>/^[-+]?\$[\d,]/.test(document.getElementById(id)?.textContent||''));
    },path,{timeout:65000}).catch(()=>{});
    const state=await page.evaluate(path=>{
     if(path==='/'){
@@ -39,11 +40,15 @@ try{
      return {live:document.querySelector('#stamp .st')?.textContent==='LIVE',rendered:count>0&&enabled>0,
        poolCount:count,enabledRanges:enabled,healthWarning:!!document.getElementById('health')?.textContent.trim()};
     }
-    const stamp=document.getElementById('stamp')?.textContent||'',capital=document.getElementById('uniCapital')?.textContent||'';
-    return {live:/LIVE/.test(stamp),rendered:!!document.getElementById('uniLps'),hasCapital:/^[-+]?\$[\d,]/.test(capital),historyWarning:!!document.getElementById('tradeHealth')?.textContent.trim(),lpWarning:!!document.getElementById('lpHealth')?.textContent.trim()};
+    const money=id=>/^[-+]?\$[\d,]/.test(document.getElementById(id)?.textContent||'');
+    return {live:document.querySelector('#stamp .st')?.textContent==='LIVE',rendered:!!document.getElementById('uniLps'),
+      hasCapital:money('uniCapital'),hasValue:money('uniWorth'),hasPnl:money('uniPnl'),
+      strategyWarning:!!document.getElementById('strategyHealth')?.textContent.trim(),
+      lpWarning:!!document.getElementById('lpHealth')?.textContent.trim(),
+      historyVisible:!!document.querySelector('#tradeNetwork,#tradeHealth,#tradeHistory,.uni-trade-table')};
    },path);
    checks.push({path,status:response.status(),ok:response.ok()&&state.live&&state.rendered&&runtimeErrors===0
-    &&(path==='/'||(path==='/lp.html'||path==='/strategy.html'?!state.healthWarning:state.hasCapital&&!state.historyWarning&&!state.lpWarning)),...state,runtimeErrors,
+    &&(path==='/'||(path==='/lp.html'||path==='/strategy.html'?!state.healthWarning:state.hasCapital&&state.hasValue&&state.hasPnl&&!state.historyVisible&&!state.strategyWarning&&!state.lpWarning)),...state,runtimeErrors,
     ...(failures.size?{failedSources:Object.fromEntries(failures)}:{})});
   }catch(error){checks.push({path,status:0,ok:false,reason:failureCategory(String(error)),runtimeErrors});}
   finally{await context.close();}

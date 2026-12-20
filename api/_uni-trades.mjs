@@ -8,7 +8,7 @@ import {verifyUniOrders} from './_uni-orders.mjs';
 import {scanUniFlows} from './_uni-flow-reader.mjs';
 import {createUniTransferBatch} from './_uni-transfers.mjs';
 import { createUniRpc, readCurrentUniTip, uniLogRangeError } from './_uni-reader.mjs';
-import { UNI_TRADE_VERSION, SWAPS, receiptUniTrade, uniTransfers, replayUniTrades, validateUniTradeBook } from '../uni-trade-core.mjs';
+import { UNI_TRADE_VERSION, SWAPS, receiptUniTrade, directRouterSwap, uniTransfers, replayUniTrades, validateUniTradeBook } from '../uni-trade-core.mjs';
 import { createLiveCache, fetchJSON, requestOrigin, responseHeaders } from './_live-cache.mjs';
 const WALLETS = CFG.wallets.map(w => w.address.toLowerCase()), hex = n => '0x' + n.toString(16);
 const word = (value, n = 0) => { if (!/^0x[0-9a-f]+$/i.test(value || '') || value.length < 66 + n * 64) throw Error('Incomplete contract reading'); return BigInt('0x' + value.slice(2 + n * 64, 66 + n * 64)); };
@@ -78,47 +78,98 @@ const AERO='0x420dd381b31aef6683db6b902084cb0ffece40da';
 const SLIPSTREAM=new Set(['0x5e7bb104d84c7cb9b682aac2f3d509f5f406809a',
   '0xade65c38cd4849adba595a4323a8c7ddfe89716a','0xf8f2eb4940cfe7d13603dddd87f123820fc061ef']);
 const V4_SWAP='0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f';
-async function managerSwap(chain,rpc,receipt,transfers) {
-  const manager=V4_MANAGER[chain.key];
-  // V4 uses a singleton. Require a signed Swap amount matching the UNI
-  // settlement with that manager. Ambiguous netting stays pending.
-  const legs=transfers.filter(t=>t.token===chain.uni.address&&(t.from===manager||t.to===manager));
-  if (!legs.length||legs.some(t=>!t.raw||t.from===t.to)) return false;
+// A router can split a manager payout between the wallet and a fee recipient.
+// Trace the actual UNI transfers in log order. Only the manager (buy) or the
+// tracked wallets (sell) may supply tokens. An intermediary cannot spend its
+// own inventory, leave a shortfall or rely on a later, unrelated transfer.
+function settledUni(transfers,manager,buy) {
+  const source=a=>buy?a===manager:WALLETS.includes(a);
+  const destination=a=>buy?WALLETS.includes(a):a===manager;
+  const balances=new Map(),routers=new Set();
+  let received=0n;
+  for (const {from,to,raw} of transfers) {
+    if (!raw) continue;
+    if (from===to||source(to)||destination(from)) return false;
+    if (!source(from)) {
+      const available=balances.get(from)??0n;
+      if (raw>available) return false;
+      balances.set(from,available-raw);
+      routers.add(from);
+    }
+    if (destination(to)) received+=raw;
+    else balances.set(to,(balances.get(to)??0n)+raw);
+  }
+  return received>0n&&[...routers].every(a=>balances.get(a)===0n);
+}
+
+// Some pools are initialized outside the NFT PositionManager. The router
+// can supply the five ABI words of a PoolKey too. Trust a key only if its
+// full pool ID matches the canonical manager event, never a router hint.
+function transactionPoolKeys(input,ids) {
+  const found=new Map();
+  if (!input||input.length>131082||!/^0x[0-9a-f]+$/i.test(input)) return found;
+  const data=input.slice(10).toLowerCase();
+  const keyPattern=/^(0{24}[0-9a-f]{40}){2}0{58}[0-9a-f]{6}0{60}[0-7][0-9a-f]{3}0{24}[0-9a-f]{40}$/;
+  let candidates=0;
+  for (let offset=0;offset+320<=data.length;offset+=64) {
+    const key=data.slice(offset,offset+320);
+    if (!keyPattern.test(key)||key.slice(0,64)>=key.slice(64,128)||!word('0x'+key,3)) continue;
+    if (++candidates>24) break;
+    const id='0x'+keccakHex(key);
+    if (ids.includes(id)) found.set(id,'0x'+key);
+  }
+  return found;
+}
+async function managerSwap(chain,rpc,receipt,transfers,check,tx) {
+  const manager=V4_MANAGER[chain.key],uni=transfers.filter(t=>t.token===chain.uni.address);
+  const legs=uni.filter(t=>t.raw&&(t.from===manager||t.to===manager));
   const delta=legs.reduce((s,t)=>s+(t.from===manager?t.raw:-t.raw),0n);
   const swaps=receipt.logs.filter(l=>l.address.toLowerCase()===manager&&l.topics?.[0]===V4_SWAP);
-  if (!delta||!swaps.length||swaps.some(l=>l.topics.length!==3||!/^0x[0-9a-f]{384}$/i.test(l.data))) return false;
+  check.reason='v4_invalid_swap';
+  if (!delta||!swaps.length||swaps.length>32||swaps.some(l=>l.topics.length!==3||!/^0x[0-9a-f]{384}$/i.test(l.data)
+    ||!/^0x[0-9a-f]{64}$/i.test(l.topics[1])||!/^0x[0-9a-f]+$/i.test(l.logIndex)||!Number.isSafeInteger(Number(l.logIndex)))
+    ||new Set(swaps.map(l=>Number(l.logIndex))).size!==swaps.length) return false;
   const amounts=swaps.map(l=>[0,1].map(i=>BigInt.asIntN(256,word(l.data,i))));
   if (amounts.some(([a,b])=>a*b>=0n||[a,b].some(n=>BigInt.asIntN(128,n)!==n))) return false;
+  check.reason='v4_wallet_path_mismatch';
+  if (!settledUni(uni,manager,delta>0n)) return false;
+  check.reason='v4_amount_mismatch';
   if (swaps.length===1&&legs.length===1) return amounts[0].includes(delta);
 
-  // For split settlement, never add anonymous deltas. Bind every Swap to its
-  // full pool ID via PositionManager.poolKeys(bytes25) at the receipt block.
-  if (swaps.some(l=>!/^0x[0-9a-f]+$/i.test(l.logIndex)||!Number.isSafeInteger(Number(l.logIndex)))
-    ||new Set(swaps.map(l=>Number(l.logIndex))).size!==swaps.length) return false;
-  const ids=[...new Set(swaps.map(l=>l.topics[1]))];
-  if (swaps.length>32||ids.length>12||ids.some(id=>!/^0x[0-9a-f]{64}$/i.test(id))) return false;
-  const keys=await multi(rpc,ids.map(id=>({to:V4_POSITIONS[chain.key],
-    data:'0x86b6be7d'+id.slice(2,52).padEnd(64,'0')})),Number(receipt.blockNumber));
-  const indices=new Map();
-  for (const [i,id] of ids.entries()) {
-    const key=keys[i];
-    if (!key?.ok||!/^0x[0-9a-f]{320}$/i.test(key.data)||'0x'+keccakHex(key.data)!==id.toLowerCase()) return false;
-    indices.set(id,[word(key.data),word(key.data,1)].indexOf(BigInt(chain.uni.address)));
+  // For split settlement, never add anonymous deltas. Bind each Swap to a
+  // full pool ID. Only the UNI side of that exact pool contributes to the sum.
+  const ids=[...new Set(swaps.map(l=>l.topics[1].toLowerCase()))];
+  check.reason='v4_pool_key_unavailable';
+  if (ids.length>12) return false;
+  const keys=transactionPoolKeys(tx?.input,ids);
+  const missing=ids.filter(id=>!keys.has(id));
+  if (missing.length) {
+    const rows=await multi(rpc,missing.map(id=>({to:V4_POSITIONS[chain.key],
+      data:'0x86b6be7d'+id.slice(2,52).padEnd(64,'0')})),Number(receipt.blockNumber));
+    for (const [i,id] of missing.entries()) {
+      const key=rows[i];
+      if (!key?.ok||!/^0x[0-9a-f]{320}$/i.test(key.data)||/^0x0+$/i.test(key.data)) return false;
+      if ('0x'+keccakHex(key.data)!==id) { check.reason='v4_pool_key_mismatch'; return false; }
+      keys.set(id,key.data);
+    }
   }
-  const walletDelta=transfers.filter(t=>t.token===chain.uni.address).reduce((s,t)=>s
-    +(WALLETS.includes(t.to)?t.raw:0n)-(WALLETS.includes(t.from)?t.raw:0n),0n);
-  return delta===walletDelta&&delta===swaps.reduce((s,l,i)=>s+(amounts[i][indices.get(l.topics[1])]??0n),0n);
+  const indices=new Map([...keys].map(([id,key])=>[id,[word(key),word(key,1)].indexOf(BigInt(chain.uni.address))]));
+  check.reason='v4_amount_mismatch';
+  return delta===swaps.reduce((s,l,i)=>s+(amounts[i][indices.get(l.topics[1].toLowerCase())]??0n),0n);
 }
-export async function poolProof(chain, rpc, receipt, checks) {
-  const transfers=uniTransfers(receipt),emitters=[...new Set(receipt.logs.filter(l=>SWAPS.has(l.topics?.[0])
+export async function poolProof(chain, rpc, receipt, checks, tx) {
+  const transfers=uniTransfers(receipt);
+  // A proven direct swap needs no archive call. Do not mark any underlying
+  // pool as verified on the strength of a router execution.
+  if (tx&&directRouterSwap(chain,new Set(WALLETS),receipt,tx,transfers)) return [];
+  const emitters=[...new Set(receipt.logs.filter(l=>SWAPS.has(l.topics?.[0])
     &&transfers.some(t=>t.token===chain.uni.address&&[t.from,t.to].includes(l.address.toLowerCase()))).map(l=>l.address.toLowerCase()))];
   const block=Number(BigInt(receipt.blockNumber)),verified=[];
   for (const pool of emitters) {
     const check={pool,reason:'pool_metadata_unavailable'};
     if (checks&&checks.length<8) checks.push(check);
     if (pool===V4_MANAGER[chain.key]) {
-      check.reason='v4_settlement_unconfirmed';
-      if (await managerSwap(chain,rpc,receipt,transfers)) { check.reason='verified'; verified.push(pool); }
+      if (await managerSwap(chain,rpc,receipt,transfers,check,tx)) { check.reason='verified'; verified.push(pool); }
       continue;
     }
     const r=await multi(rpc,['0xc45a0155','0x0dfe1681','0xd21220a7','0xddca3f43'].map(data=>({to:pool,data})),block);
@@ -155,6 +206,21 @@ function sameExecution(old,row) {
   return ['id','chain','chainId','hash','block','blockHash','index','ts','side','owner','raw','uni'].every(key=>old[key]===row[key])
     &&JSON.stringify(old.quote)===JSON.stringify(row.quote);
 }
+// Cash can see a fill before the independent trade collector. Use the same
+// order/pool proof and exact transferred amounts, even without a saved row.
+export async function tradeFromUniReceipt(chain,rpc,{receipt,tx,ts},diagnostic) {
+  if (receipt?.status!=='0x1'||!/^0x[0-9a-f]{64}$/i.test(receipt.blockHash)
+    ||tx?.blockHash!==receipt.blockHash||receipt.transactionHash!==tx.hash
+    ||!Number.isSafeInteger(Number(receipt.blockNumber))||Number(receipt.blockNumber)!==Number(tx.blockNumber)
+    ||receipt.transactionIndex==null||!Number.isSafeInteger(Number(receipt.transactionIndex))||Number(receipt.transactionIndex)<0
+    ||tx.chainId!=null&&Number(tx.chainId)!==chain.id
+    ||!Array.isArray(receipt.logs)||receipt.logs.some(l=>l.removed||l.blockHash!==receipt.blockHash
+      ||l.transactionHash!==receipt.transactionHash||Number(l.blockNumber)!==Number(receipt.blockNumber)))
+    throw Error('UNI execution receipt changed');
+  const verifiedOrders=await verifyUniOrders(chain,WALLETS,rpc,receipt,tx);
+  const verifiedPools=verifiedOrders.length?[]:await poolProof(chain,rpc,receipt,diagnostic?.pools,tx);
+  return receiptUniTrade({chain,wallets:WALLETS,receipt,transaction:tx,ts,verifiedOrders,verifiedPools}).trade;
+}
 // Confirmation can add proof and previously missing cost only. All original
 // execution amounts, hashes, gas, ordering and times remain immutable.
 export async function confirmUniTrade(chain,rpc,saved,evidence,diagnostic) {
@@ -170,16 +236,10 @@ export async function confirmUniTrade(chain,rpc,saved,evidence,diagnostic) {
     if (block.hash!==saved.blockHash||Number(block.number)!==saved.block) throw Error('UNI execution block changed');
     ts=Number(block.timestamp);
   }
-  if (saved.chain!==chain.key||receipt?.blockHash!==saved.blockHash||tx?.blockHash!==saved.blockHash
-    ||Number(tx.blockNumber)!==saved.block||receipt.transactionHash!==saved.hash||tx.hash!==saved.hash
-    ||Number(receipt.blockNumber)!==saved.block||ts!==saved.ts||receipt.status!=='0x1'
-    ||Number(receipt.transactionIndex)!==saved.index||tx.chainId!=null&&Number(tx.chainId)!==chain.id
-    ||!Array.isArray(receipt.logs)||receipt.logs.some(l=>l.removed||l.blockHash!==saved.blockHash
-      ||l.transactionHash!==saved.hash||Number(l.blockNumber)!==saved.block))
+  if (saved.chain!==chain.key||receipt?.blockHash!==saved.blockHash||receipt.transactionHash!==saved.hash
+    ||Number(receipt.blockNumber)!==saved.block||ts!==saved.ts||Number(receipt.transactionIndex)!==saved.index)
     throw Error('UNI execution receipt changed');
-  const verifiedOrders=await verifyUniOrders(chain,WALLETS,rpc,receipt,tx);
-  const verifiedPools=verifiedOrders.length?[]:await poolProof(chain,rpc,receipt,diagnostic?.pools);
-  const {trade}=receiptUniTrade({chain,wallets:WALLETS,receipt,transaction:tx,ts,verifiedOrders,verifiedPools});
+  const trade=await tradeFromUniReceipt(chain,rpc,{receipt,tx,ts},diagnostic);
   if (!trade||!sameExecution(saved,trade)) throw Error('Recorded UNI execution changed');
   if (!priced(trade)) {
     if (diagnostic) diagnostic.reason=trade.verified?'missing_quote':'unconfirmed_swap';
@@ -270,7 +330,7 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
           const receipt = await rpc('eth_getTransactionReceipt', [transaction.hash]);
           if (!receipt || receipt.transactionHash !== transaction.hash || receipt.blockHash !== source.hash || Number(BigInt(receipt.blockNumber)) !== number || !['0x0','0x1'].includes(receipt.status)) throw Error('UNI receipt unavailable');
           if (receipt.status !== '0x1' || !uniTransfers(receipt).some(t => t.token === chain.uni.address)) continue;
-          const verifiedPools = await poolProof(chain, rpc, receipt), found = receiptUniTrade({ chain, wallets: WALLETS, receipt, transaction, ts: Number(BigInt(source.timestamp)), verifiedPools });
+          const verifiedPools = await poolProof(chain, rpc, receipt, undefined, transaction), found = receiptUniTrade({ chain, wallets: WALLETS, receipt, transaction, ts: Number(BigInt(source.timestamp)), verifiedPools });
           if (found.trade && !book.trades.some(t => t.id === found.trade.id)) fresh.push(found.trade);
         }
         const confirm = await rpc('eth_getBlockByNumber', [hex(number), false]);
@@ -302,7 +362,7 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
   const inventoryCoverage=Object.fromEntries(Object.entries(book.chains).map(([chain,state])=>{const full=historyCovered(state);return [chain,{complete:(full||state.recentCursor===state.head&&state.recentOpeningUni!==null)&&!errors[chain],fromBlock:full?state.transferStart:state.recentStart,throughBlock:full?state.head:state.recentCursor,openingUni:full?state.openingUni:state.recentOpeningUni}];}));
   return {book,quotes,wallets,errors,historyErrors,historyComplete,inventoryCoverage,complete,at,...(job?{diagnostics}:{})};
 }
-/* The visible table only needs new verified UNI fills. It must not wait for
+/* The lightweight feed only needs new verified UNI fills. It must not wait for
    wallet-wide nonce searches, price discovery or an old inventory backfill. */
 export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,maxRecentWindows=4,budgetMs=6500,windowSizes={},now=Date.now,onlyChains=Object.keys(UNI_CHAINS)}={}){
  if(!Array.isArray(onlyChains)||!onlyChains.length||onlyChains.some(key=>!Object.hasOwn(UNI_CHAINS,key))||new Set(onlyChains).size!==onlyChains.length)throw Error('Choose configured UNI networks');

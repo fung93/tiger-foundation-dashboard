@@ -1,13 +1,11 @@
-import {validUniTradeFeed,savedUniTradeFeed,mergeUniTradeFeeds} from './uni-history.mjs?v=216';
 import {fetchUniJSON} from './uni-refresh.mjs?v=190';
 import {uniTradeOverview} from './uni-accounting.mjs?v=188';
 import {replayUniStrategy,valueUniStrategy,validateUniStrategy} from './uni-strategy-core.mjs?v=189';
-const $=id=>document.getElementById(id),TOKENS={base:'0xc3de830ea07524a0761646a6a4e4be0e114a3c83',bnb:'0xbf5140a22578168fd562dccf235e5d43a02ce9b1'},KEY='tf_uni_trade_feed_v1';
-let trade=null,lp=null,lastLP=null,tradeBusy=false,lpBusy=false,failedNetworks=[],lpFailed=false,
- strategy=null,strategyReplay=null,strategyBusy=false,strategyFailed=false,lastStrategyTotals=null,lastStrategyAt=null,totalsCurrent=false,
+const $=id=>document.getElementById(id),TOKENS={base:'0xc3de830ea07524a0761646a6a4e4be0e114a3c83',bnb:'0xbf5140a22578168fd562dccf235e5d43a02ce9b1'};
+let lp=null,lastLP=null,lpBusy=false,lpFailed=false,
+ strategy=null,strategyReplay=null,strategyBusy=false,strategyFailed=false,strategyRetry=null,lastStrategyTotals=null,lastStrategyAt=null,totalsCurrent=false,
  market=null,savedQuotes={},marketBusy=false,marketFailed=false;
 const money=n=>{if(!Number.isFinite(n))return '—';const value=Math.abs(n)<.005?0:n;return (value<0?'-$':'$')+Math.abs(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});};
-const unitPrice=money;
 const num=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—',
  esc=LPCards.esc,chainName=c=>c==='bnb'?'BNB Chain':'Base';
 const when=ts=>new Date(ts*1000).toLocaleString(window.TFI18n?.getLanguage()==='zh-CN'?'zh-CN':'en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
@@ -28,10 +26,14 @@ function validMarket(v){
  }
  return balances.size===v.wallets.length&&(!v.complete||Object.keys(v.quotes).length===2&&balances.size===4&&owners.size===2&&!Object.keys(v.errors).length);
 }
+// Average price and net capital must use the same verified receipts. A
+// separate table cache can retain provisional rows after the ledger catches up.
 function displayTrade(){
- if(!market)return trade;
- const owners=strategy?.book.wallets??[...new Set(market.wallets.map(w=>w.owner))];
- return {...trade,book:trade?.book??{wallets:owners},quotes:market.quotes,wallets:market.wallets,complete:market.complete&&!marketFailed};
+ const wallets=market?.wallets||[],owners=strategy?.book.wallets??[...new Set(wallets.map(w=>w.owner))];
+ const trades=strategyReplay?strategy.book.events.filter(e=>e.trade).map(e=>({
+  id:e.id,chain:e.chain,side:e.trade.side,verified:e.trade.verified,usd:e.trade.usd,uni:Number(BigInt(e.trade.raw))/1e18
+ })):undefined;
+ return {book:{wallets:owners},trades,quotes:market?.quotes,wallets};
 }
 function uniLPState(view){
  const status=LPCards.readingState(view),records=view?.uni?.positions;
@@ -43,20 +45,10 @@ function uniLPState(view){
  const baseGap=Number(view?.health?.behind?.base)>0||Object.keys(view?.health?.errors||{}).some(k=>/^base(?: |$)/i.test(k));
  return {...status,partial:!complete||baseGap};
 }
-function pendingCosts() {
- return trade?.trades.some(t=>!t.verified||!Number.isFinite(t.usd)||!Number.isFinite(t.price));
-}
-function currentHistory() {
- const selected=$('tradeNetwork').value;
- return (selected==='all'?Object.keys(TOKENS):[selected]).every(key=>{
-  const row=trade?.coverage?.[key],age=Date.now()/1000-row?.checkedAt;
-  return row?.current&&!failedNetworks.includes(key)&&age>=-30&&age<=180;
- });
-}
 function stamp(){
  const dates=Object.values(market?.quotes??savedQuotes).map(q=>q.ts),ts=dates.length?Math.min(...dates):0,
   fresh=market?.complete&&!marketFailed&&dates.length===2&&ts>0&&Date.now()/1000-ts<=180&&dates.every(t=>t<=Date.now()/1000+30);
- const complete=fresh&&currentHistory()&&!pendingCosts()&&totalsCurrent&&!strategyFailed&&!lpFailed
+ const complete=fresh&&totalsCurrent&&!strategyFailed&&!lpFailed
   &&Date.now()/1000-lastStrategyAt<=180&&uniLPState(lp||lastLP).fresh;
  const box=$('stamp');box.className='stamp'+(complete?'':' stale');box.innerHTML='<span class="dot"></span><span class="st">'+(complete?'LIVE':fresh?'PARTIAL':ts?'STALE':'LOADING')+'</span><br>'+(ts?new Date(ts*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false}):'—');
  box.title=ts?when(ts)+' MYT':'';
@@ -66,27 +58,7 @@ function renderPrice(){
  $('uniCurrentPrice').textContent=money((quotes.base||quotes.bnb)?.priceUsd);
  stamp();
 }
-function renderHistory(){
- const selected=$('tradeNetwork').value,networks=selected==='all'?['base','bnb']:[selected],
-  unavailable=networks.filter(c=>failedNetworks.includes(c)),pending=!!trade&&networks.some(c=>!trade.coverage[c].current),
-  rows=(trade?.trades||[]).filter(t=>selected==='all'||t.chain===selected);
- const message=unavailable.length?(rows.length?'Could not check new UNI trades. Showing your confirmed trades.':'Reading unavailable')
-  :rows.some(t=>!t.verified||!Number.isFinite(t.usd))?'Some trade costs are awaiting receipt verification.'
-  :pending?'Checking newer trades. Confirmed trades are shown below.':'';
- const health=$('tradeHealth');
- health.replaceChildren();
- if(message){
-  if(unavailable.length===1)health.append(chainName(unavailable[0])+' · ');
-  const label=document.createElement('span');label.textContent=message;health.append(label);
- }
- health.classList.toggle('on',!!message);
- $('tradeCount').textContent=trade?rows.length+' recorded swaps':'Buy / sell history';
- $('tradeHistory').innerHTML=rows.length?'<table class="uni-trade-table"><thead><tr><th>Time</th><th>Side</th><th class="num">UNI</th><th class="num">Trade price</th><th class="num">Paid / received</th></tr></thead><tbody>'+rows.map(t=>
-  '<tr><td>'+esc(when(t.ts))+' MYT<small>'+chainName(t.chain)+'</small></td><td data-label="'+esc(window.TFI18n?.translate('Side')||'Side')+'" class="'+(t.side==='buy'?'up':'down')+'">'+(t.side==='buy'?'Buy':'Sell')+'</td><td data-label="UNI" class="num">'+esc(num(t.uni))+'</td><td data-label="'+esc(window.TFI18n?.translate('Trade price')||'Trade price')+'" class="num">'+esc(unitPrice(t.price))+'</td><td data-label="'+esc(window.TFI18n?.translate('Paid / received')||'Paid / received')+'" class="num">'+esc(money(t.usd))+'</td></tr>'
- ).join('')+'</tbody></table>':'<div class="uni-trade-empty">'+(unavailable.length?'Reading unavailable':!trade?'Reading your UNI swap history…':pending?'No UNI trades recorded yet. Checking for new trades.':'No UNI buys or sells on this network.')+'</div>';
- $('historyCoverage').innerHTML=trade?networks.map(c=>'<span>'+chainName(c)+' · '+(trade.coverage[c].checkedAt?'<span>Last checked</span>: '+esc(when(trade.coverage[c].checkedAt))+' MYT':'<span>New trades have not been checked yet.</span>')+'</span>').join('<br>')+(!trade.historyComplete?'<br><span>Older activity is still being verified separately.</span>':''):'';
-}
-function render(){renderPrice();renderHistory();renderLP();renderTotals();}
+function render(){renderPrice();renderLP();renderTotals();}
 function renderTotals(){
  const display=displayTrade(),view=lp||lastLP,
   overview=uniTradeOverview({trade:display,lpView:view});
@@ -95,8 +67,10 @@ function renderTotals(){
  $('uniHeldDetail').textContent='Wallet '+num(overview.walletUni)+' · LP '+num(overview.lpUni);
  let record=null;
  const sourceTimes=[...Object.values(strategy?.book?.chains||{}).map(s=>s.ts),...Object.values(display?.quotes||{}).map(q=>q.ts),Date.parse(view?.generated)/1000],freshSources=sourceTimes.length>=4&&sourceTimes.every(ts=>Number.isFinite(ts)&&ts>0&&Date.now()/1000-ts<=180&&ts<=Date.now()/1000+30);
- if(strategyReplay&&market?.complete&&view&&freshSources&&uniLPState(view).fresh&&!pendingCosts()
+ if(strategyReplay&&market?.complete&&view&&freshSources&&uniLPState(view).fresh
     &&!marketFailed&&!lpFailed&&!strategyFailed)try{
+  // A wallet on a newly active network must be covered by the cash ledger.
+  if(display.wallets.some(w=>BigInt(w.raw)>0n&&!strategy.book.chains[w.chain]))throw Error('Missing strategy network');
   record=valueUniStrategy(strategyReplay,{trade:display,lpView:view});
   lastStrategyTotals=record;lastStrategyAt=Math.min(...sourceTimes);
  }catch{/* Keep the previous complete calculation while independent readers catch up. */}
@@ -110,9 +84,12 @@ function renderTotals(){
  $('uniWorthDetail').innerHTML=record?label('Wallet',record.walletValueUsd)+' · '+label('LP',record.lpValueUsd)+' · '+label('Cash',record.cashUsd)+(record.pendingValueUsd>.004?' · '+label('Pending',record.pendingValueUsd):''):'Includes returned LP cash';
  $('uniPnl').textContent=money(record?.pnlUsd);$('uniPnl').className='uni-trade-value '+(record?.pnlUsd>.004?'up':record?.pnlUsd<-.004?'down':'');
  $('uniPnlDetail').innerHTML=record?label('Realized',record.realizedUsd)+' · '+label('Current',record.unrealizedUsd):'Realized + current';
- const syncing=!!strategy&&!strategy.complete,hasError=strategyFailed||marketFailed||lpFailed||Object.keys(strategy?.errors||{}).length;
- const costWarning=pendingCosts()||Object.values(strategy?.errors||{}).some(s=>/trade cost|trade verification/.test(s));
- $('strategyHealth').textContent=retained?'Strategy figures could not refresh. Last verified reading: '+when(lastStrategyAt)+' MYT.':costWarning?'Waiting for verified trade costs before updating capital, value and P&L.':hasError?'Strategy cash history could not be verified yet. Retrying automatically.':syncing||!record?'Strategy cash history is syncing. Prices and LP cards refresh independently.':'';
+ const hasError=strategyFailed||Object.keys(strategy?.errors||{}).length;
+ const incomplete=marketFailed||lpFailed||strategy?.complete&&market&&view&&!record;
+ $('strategyHealth').textContent=retained?'Strategy figures could not refresh. Last verified reading: '+when(lastStrategyAt)+' MYT.'
+  :hasError?'Strategy cash history could not be verified yet. Retrying automatically.'
+  :incomplete?'Some live readings could not be refreshed.'
+  :strategy&&!strategy.complete?'Strategy cash history is syncing. Prices and LP cards refresh independently.':'';
  $('strategyHealth').classList.toggle('on',!!$('strategyHealth').textContent);
  stamp();
  if($('uniPnlRecord').open)renderPnlRecord(record,lastStrategyAt);
@@ -147,30 +124,6 @@ function renderLP(){
  $('lpHealth').textContent=lpFailed||status.partial||!status.fresh?'Could not refresh every LP reading. Previous figures keep their original reading time.':'';
  requestAnimationFrame(()=>LPCards.align($('uniLps')));
 }
-async function loadTrades(){
- if(tradeBusy||document.hidden)return;
- tradeBusy=true;
- try{
-  const selected=$('tradeNetwork').value,networks=selected==='all'?Object.keys(TOKENS):[selected];
-  await Promise.all(networks.map(async chain=>{
-   try{const next=await json('/api/uni?view=history&chain='+chain,12000);
-    if(next.scope?.length!==1||next.scope[0]!==chain)throw Error('Unexpected UNI network');
-    trade=mergeUniTradeFeeds(trade,next);
-    failedNetworks=failedNetworks.filter(key=>key!==chain);
-    if(next.errors[chain])failedNetworks.push(chain);
-   }catch{if(!failedNetworks.includes(chain))failedNetworks.push(chain);}
-  }));
-  // The service worker may return a previously complete reading while offline.
-  for(const [chain,coverage] of Object.entries(trade.coverage)){
-   const age=Date.now()/1000-coverage.checkedAt;
-   if(coverage.current&&(age>180||age < -30)){
-    coverage.current=false;trade.complete=false;failedNetworks.push(chain);
-   }
-  }
-  try{localStorage.setItem(KEY,JSON.stringify(trade));}catch{}
- }catch{failedNetworks=Object.keys(TOKENS);}finally{tradeBusy=false;}
- renderHistory();renderTotals();
-}
 async function loadLP(){
  if(lpBusy||document.hidden)return;
  lpBusy=true;
@@ -188,14 +141,21 @@ async function loadLP(){
  }catch{lpFailed=true;}finally{lpBusy=false;}
  renderLP();renderTotals();
 }
-async function loadStrategy(){
+async function loadStrategy(retries=3){
  if(strategyBusy||document.hidden)return;
+ clearTimeout(strategyRetry);
  strategyBusy=true;
  try{
   const next=await json('/api/uni?view=strategy');
   if(next?.schemaVersion!=='uni-strategy-view-v1'||typeof next.complete!=='boolean')throw Error('Invalid strategy reading');
   validateUniStrategy(next.book);
+  if(next.complete&&Object.keys(next.errors||{}).length)throw Error('Incomplete strategy reading');
   const replay=next.complete?replayUniStrategy(next.book):null;
+  // One bounded read may only cover part of the gap since the last job.
+  // Resume while the verified cursor advances. Errors use the normal interval.
+  if(!next.complete&&retries>0&&!Object.keys(next.errors||{}).length
+    &&Object.entries(next.book.chains).some(([k,s])=>s.cursor<s.head&&s.cursor>(strategy?.book.chains[k]?.cursor??s.startBlock-1)))
+   strategyRetry=setTimeout(()=>loadStrategy(retries-1),4000);
   strategy=next;strategyReplay=replay;strategyFailed=false;
  }catch{strategyFailed=true;}finally{strategyBusy=false;}
  renderTotals();
@@ -211,23 +171,23 @@ async function loadMarket(){
  }catch{marketFailed=true;}finally{marketBusy=false;}
  renderPrice();renderTotals();
 }
-async function loadSavedTrades(){
+async function loadSavedQuotes(){
  try{
-  const book=await json('/uni-trades.json',6000),saved=savedUniTradeFeed(book);
-  trade=trade?mergeUniTradeFeeds(saved,trade):saved;
-  savedQuotes=Object.fromEntries(Object.entries(book.quotes||{}).filter(([chain,q])=>validQuote(chain,q)));
-  renderHistory();renderPrice();renderTotals();
- }catch{/* Live checks can recover independently from a missing snapshot. */}
+  const snapshot=await json('/uni-pools.json',6000);
+  if(market)return;
+  for(const chain of Object.keys(TOKENS)){
+   const source=snapshot.chains.find(c=>c.key===chain&&c.quoteComplete);
+   const pool=snapshot.pools.filter(p=>p.chain===chain&&!p.retained&&p.at===source?.at&&p.block===source?.block)
+    .sort((a,b)=>b.tvlUsd-a.tvlUsd)[0];
+   const quote={priceUsd:pool?.price,block:pool?.block,ts:pool?.at};
+   if(validQuote(chain,quote))savedQuotes[chain]=quote;
+  }
+  renderPrice();
+ }catch{/* Live quotes are independent of the last saved pool reading. */}
 }
-try{
- const saved=JSON.parse(localStorage.getItem(KEY)||'null');
- if(validUniTradeFeed(saved)){
-  trade={...saved,complete:false,coverage:Object.fromEntries(Object.entries(saved.coverage).map(([c,s])=>[c,{...s,current:false}]))};
- }
-}catch{}
-$('tradeNetwork').addEventListener('change',()=>{renderHistory();stamp();loadTrades();});window.addEventListener('tf-language-change',render);
+window.addEventListener('tf-language-change',render);
 $('uniPnlRecordBtn').addEventListener('click',()=>{renderPnlRecord(lastStrategyTotals,lastStrategyAt);$('uniPnlRecord').showModal();});
 $('uniPnlRecordClose').addEventListener('click',()=>$('uniPnlRecord').close());
 $('uniPnlRecord').addEventListener('click',event=>{if(event.target!==$('uniPnlRecord'))return;const rect=event.target.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)event.target.close();});
-render();loadMarket();loadSavedTrades();loadTrades();loadLP();loadStrategy();setInterval(loadMarket,10000);setInterval(loadTrades,10000);setInterval(loadLP,10000);setInterval(loadStrategy,30000);setInterval(stamp,1000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadMarket();loadTrades();loadLP();loadStrategy();}});
+render();loadMarket();loadSavedQuotes();loadLP();loadStrategy();setInterval(loadMarket,10000);setInterval(loadLP,10000);setInterval(loadStrategy,30000);setInterval(stamp,1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadMarket();loadLP();loadStrategy();}});

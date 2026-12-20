@@ -12,6 +12,13 @@ for(const scenario of ['open','closed','pending','reuse','topup','internal','par
  eq(JSON.stringify(empty),before,'Source checkpoint is immutable: '+scenario);
  const second=await advance(r.book,f);eq(second.book.events.length,r.book.events.length,'Warm refresh does not duplicate receipts: '+scenario);
 }
+const prior=strategyRpcFixture('open');
+const current=await advance(emptyUniStrategy(prior.book.wallets),prior);
+const stale=structuredClone(current.book);
+stale.events.find(e=>e.trade).trade=null;
+eq((await advance(stale,prior)).complete,false,'A matching hash alone cannot turn a transfer into a verified purchase');
+prior.trade.trades[0].usd++;
+eq((await advance(current.book,prior)).complete,false,'A different purchase cost cannot be silently reused');
 const discovered=strategyRpcFixture('reuse',{discover:true}),found=await advance(emptyUniStrategy(discovered.book.wallets),discovered);
 eq(found.complete,true,'New owned NFTs are discovered from Transfer receipts without waiting for LP Book');eq(Object.keys(found.book.positions).length,2,'Both fresh and closed canonical UNI pools are verified');
 const warmCalls=[];

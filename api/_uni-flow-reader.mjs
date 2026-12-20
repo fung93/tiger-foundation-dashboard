@@ -49,7 +49,7 @@ export async function scanUniFlows(book,chain,rpc,tip,{job=false,maxWindows=32,r
     if(!blocks.has(n))blocks.set(n,await rpc('eth_getBlockByNumber',[hex(n),false]));const source=blocks.get(n);
     if(source.hash!==receipt.blockHash||transaction.blockHash!==source.hash||logs.filter(l=>l.transactionHash.toLowerCase()===h).some(l=>l.blockHash!==source.hash||!receipt.logs.some(r=>r.logIndex===l.logIndex&&r.address?.toLowerCase()===chain.uni.address&&r.data===l.data&&JSON.stringify(r.topics)===JSON.stringify(l.topics))))throw Error('UNI transfer receipt changed');
     const ts=Number(BigInt(source.timestamp)),legs=uniTransfers(receipt),delta=legs.filter(t=>t.token===chain.uni.address).reduce((s,t)=>s+(owners.includes(t.to)?t.raw:0n)-(owners.includes(t.from)?t.raw:0n),0n);
-    const verifiedOrders=await verifyUniOrders(chain,owners,rpc,receipt,transaction),verifiedPools=verifiedOrders.length?[]:await provePool(chain,rpc,receipt),found=receiptUniTrade({chain,wallets:owners,receipt,transaction,ts,verifiedOrders,verifiedPools});
+    const verifiedOrders=await verifyUniOrders(chain,owners,rpc,receipt,transaction),verifiedPools=verifiedOrders.length?[]:await provePool(chain,rpc,receipt,undefined,transaction),found=receiptUniTrade({chain,wallets:owners,receipt,transaction,ts,verifiedOrders,verifiedPools});
     if(found.trade&&!book.trades.some(t=>t.id===found.trade.id))trades.push(found.trade);
     if(delta!==0n){
      const collections=receipt.logs.filter(l=>l.address?.toLowerCase()===npms[chain.key]&&l.topics?.[0]===collect&&/^0x[0-9a-f]{192}$/i.test(l.data||'')&&owners.includes('0x'+l.data.slice(26,66).toLowerCase())).map(l=>({id:BigInt(l.topics[1]).toString()}));

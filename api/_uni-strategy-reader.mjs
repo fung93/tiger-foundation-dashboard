@@ -4,8 +4,8 @@ import {CFG,encodeAgg3,decodeAgg3,pad} from './_core.mjs';
 import {UNI_CHAINS,UNI_MULTICALL} from './_uni-config.mjs';
 import {createUniRpc} from './_uni-reader.mjs';
 import {createUniTransferBatch} from './_uni-transfers.mjs';
-import {readUniReturnPrice,confirmUniTrade} from './_uni-trades.mjs';
-import {uniTransfers,TRANSFER} from '../uni-trade-core.mjs';
+import {readUniReturnPrice,confirmUniTrade,tradeFromUniReceipt} from './_uni-trades.mjs';
+import {uniTransfers,TRANSFER,receiptUniTrade,ONEINCH_FILLED,ONEINCH_PROTOCOL} from '../uni-trade-core.mjs';
 import {STRATEGY_ASSETS,strategyTokens,validateUniStrategy} from '../uni-strategy-core.mjs';
 const ZERO='0x'+'0'.repeat(40),hex=n=>'0x'+n.toString(16),hash=v=>/^0x[0-9a-f]{64}$/i.test(v||''),
  INC='0x3067048beee31b25b2f1681f88dac838c8bba36af25bfb2b7cf7473a5847e35f',DEC='0x26f6a048ee9138f2c0ce266f322cb99228e8d619ae2bff30c67f8dcf9d2377b4',COL='0x40d0efd1a53d60ecbf40971b9daf7dc90178c3aadc7aab1765632738fa8b8f01';
@@ -66,13 +66,26 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
      }else if(l.topics?.[0]===TRANSFER&&l.topics.length===4){id=BigInt(l.topics[3]).toString();if(!owned('0x'+l.topics[1].slice(-40).toLowerCase())&&!owned('0x'+l.topics[2].slice(-40).toLowerCase()))continue;const p=await metadata(id,n,receipt);if(!p)continue;op={kind:'transfer',id,from:'0x'+l.topics[1].slice(-40).toLowerCase(),to:'0x'+l.topics[2].slice(-40).toLowerCase()};}
      if(op)lp.push(op);
     }
-    const original=trades.find(t=>t.hash===h);
-    const savedTrade=original&&await confirmUniTrade(chain,rpc,original,{receipt,tx,ts});
     const e={id:chain.key+':'+h,chain:chain.key,hash:h,block:n,blockHash:receipt.blockHash,index:Number(BigInt(receipt.transactionIndex)),ts,moves,lp,trade:null,prices:{},uniPriceUsd:null};
-    if(savedTrade){if(savedTrade.blockHash!==e.blockHash||!savedTrade.verified||!Number.isFinite(savedTrade.usd))throw Error('A UNI strategy trade cost is not verified yet.');
-     const delta=moves.filter(m=>m.token===c.uni).reduce((q,m)=>q+(owned(m.to)?BigInt(m.raw):0n)-(owned(m.from)?BigInt(m.raw):0n),0n);if(delta!==(savedTrade.side==='buy'?1n:-1n)*BigInt(savedTrade.raw))throw Error('UNI trade and strategy receipt differ.');e.trade=structuredClone(savedTrade);e.uniPriceUsd=savedTrade.price;}
-    const lpChanges=lp.some(op=>op.kind!=='transfer'),uniDelta=moves.filter(m=>m.token===c.uni).reduce((q,m)=>q+(owned(m.to)?BigInt(m.raw):0n)-(owned(m.from)?BigInt(m.raw):0n),0n),cashDelta=moves.filter(m=>m.token!==c.uni).reduce((q,m)=>q+(owned(m.to)?BigInt(m.raw):0n)-(owned(m.from)?BigInt(m.raw):0n),0n);
-    if(!savedTrade&&!lpChanges&&uniDelta!==0n&&cashDelta!==0n)throw Error('A new UNI swap is waiting for trade verification.');
+    const net=token=>moves.filter(m=>m.token===token).reduce((q,m)=>q+(owned(m.to)?BigInt(m.raw):0n)-(owned(m.from)?BigInt(m.raw):0n),0n);
+    const uniDelta=net(c.uni),original=trades.find(t=>t.hash===h);
+    // A new swap must be provable in its own receipt. Do not wait for a
+    // different request to populate a warm feed or for the next hourly job.
+    // Missing dollar consideration must not turn a swap into an ordinary
+    // incoming transfer valued at the block price.
+    const exchange=!original&&uniDelta!==0n&&!lp.some(op=>op.kind!=='transfer')&&(
+      tokens.some(t=>t.address!==c.uni&&net(t.address)!==0n)
+      ||receiptUniTrade({chain,wallets:owners,receipt,transaction:tx,ts}).trade
+      ||receipt.logs.some(l=>l.address?.toLowerCase()===ONEINCH_PROTOCOL&&l.topics?.[0]===ONEINCH_FILLED));
+    if(original||exchange){
+     const evidence={receipt,tx,ts},fill=original?await confirmUniTrade(chain,rpc,original,evidence)
+       :await tradeFromUniReceipt(chain,rpc,evidence);
+     if(!fill)throw Error('A new UNI swap is waiting for trade verification.');
+     if(fill.blockHash!==e.blockHash||!fill.verified||!Number.isFinite(fill.usd)||!Number.isFinite(fill.price))
+      throw Error('A UNI strategy trade cost is not verified yet.');
+     if(uniDelta!==(fill.side==='buy'?1n:-1n)*BigInt(fill.raw))throw Error('UNI trade and strategy receipt differ.');
+     e.trade=structuredClone(fill);e.uniPriceUsd=fill.price;
+    }
     for(const op of lp.filter(op=>['remove','collect'].includes(op.kind))){const key=chain.key+':'+op.id,p=book.positions[key],old=known.find(x=>String(x.id)===op.id);if((p.token0===c.uni?BigInt(op.a0):BigInt(op.a1))===0n)continue;
      const recorded=old?.frozen?.at_block===n?old.frozen.prices?.['UNI@'+chain.key]:null;
      if(recorded>0)e.prices[key]=recorded;
@@ -110,7 +123,15 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
    if(state.cursor===head){
     // A provider returning empty logs is not proof of an empty strategy when
     // the independent trade/LP ledgers already establish historical activity.
-    if(trades.some(t=>t.block>head||!book.events.some(e=>e.chain===chain.key&&e.hash===t.hash)))throw Error('A known UNI trade is missing from strategy receipt history.');
+    const receiptsByHash=new Map(book.events.filter(e=>e.chain===chain.key&&e.trade).map(e=>[e.hash,e]));
+    for(const t of trades){
+     const event=receiptsByHash.get(t.hash);
+     if(!event||t.block>head)throw Error('A known UNI trade is missing from strategy receipt history.');
+     const fill=event.trade;
+     if(event.blockHash!==t.blockHash||event.block!==t.block||fill.owner!==t.owner||fill.side!==t.side||fill.raw!==t.raw
+       ||JSON.stringify(fill.quote)!==JSON.stringify(t.quote)||t.usd!==null&&fill.usd!==t.usd)
+      throw Error('UNI trade and strategy receipt differ.');
+    }
     for(const p of known)if(!book.events.some(e=>e.chain===chain.key&&e.lp.some(op=>op.id===String(p.id)&&op.kind==='add')))throw Error('A known UNI LP is missing from strategy receipt history.');
     const livePositions=Object.values(book.positions).filter(p=>p.chain===chain.key&&!book.events.filter(e=>e.chain===chain.key)
       .some(e=>e.lp.some(op=>op.id===p.id&&op.kind==='transfer'&&op.to===ZERO)));
