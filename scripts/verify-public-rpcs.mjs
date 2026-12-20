@@ -44,3 +44,9 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  // keeps every network's sanitized result accessible without log downloads.
  if(process.env.GITHUB_ACTIONS==='true')console.log('::notice title=Public RPC check::'+JSON.stringify({checks:results}).replace(/%/g,'%25'));
 }
+
+// Isolated, read-only test branch only. Use the existing verification job.
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+ const {checkPendingSwap}=await import('./verify-uni-receipt.mjs');
+ console.log(JSON.stringify({uniReceiptCheck:await checkPendingSwap()}));
+}
