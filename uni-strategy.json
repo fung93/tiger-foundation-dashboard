@@ -8,9 +8,9 @@
     "base": {
       "startBlock": 58688016,
       "cursor": 72874175,
-      "head": 73103050,
+      "head": 73219089,
       "hash": "0x4385a5aeca91975f0381c001273772558514dc71eb034df72ac660b8b0ae39f5",
-      "ts": 1797810985,
+      "ts": 1797834193,
       "opening": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": {
           "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "0",
@@ -5956,7 +5956,7 @@
       "block": 72874175
     }
   },
-  "lastAttempt": 1797810987,
+  "lastAttempt": 1797834194,
   "complete": false,
   "errors": {
     "base": "A UNI strategy trade cost is not verified yet."
