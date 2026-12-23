@@ -129,16 +129,25 @@ async function managerSwap(chain,rpc,receipt,transfers,check,tx) {
   if (!delta||!swaps.length||swaps.length>32||swaps.some(l=>l.topics.length!==3||!/^0x[0-9a-f]{384}$/i.test(l.data)
     ||!/^0x[0-9a-f]{64}$/i.test(l.topics[1])||!/^0x[0-9a-f]+$/i.test(l.logIndex)||!Number.isSafeInteger(Number(l.logIndex)))
     ||new Set(swaps.map(l=>Number(l.logIndex))).size!==swaps.length) return false;
-  const amounts=swaps.map(l=>[0,1].map(i=>BigInt.asIntN(256,word(l.data,i))));
-  if (amounts.some(([a,b])=>a*b>=0n||[a,b].some(n=>BigInt.asIntN(128,n)!==n))) return false;
+  // V4 may emit a Swap with no exchange in either currency. Check its
+  // envelope and index above, but it contributes no settlement or pool proof.
+  const active=[];
+  for (const log of swaps) {
+    const amounts=[0,1].map(i=>BigInt.asIntN(256,word(log.data,i)));
+    const [a,b]=amounts;
+    if (a===0n&&b===0n) continue;
+    if (a*b>=0n||amounts.some(n=>BigInt.asIntN(128,n)!==n)) return false;
+    active.push({id:log.topics[1].toLowerCase(),amounts});
+  }
+  if (!active.length) return false;
   check.reason='v4_wallet_path_mismatch';
   if (!settledUni(uni,manager,delta>0n)) return false;
   check.reason='v4_amount_mismatch';
-  if (swaps.length===1&&legs.length===1) return amounts[0].includes(delta);
+  if (swaps.length===1&&legs.length===1) return active[0].amounts.includes(delta);
 
-  // For split settlement, never add anonymous deltas. Bind each Swap to a
+  // For split settlement, never add anonymous deltas. Bind each active swap to a
   // full pool ID. Only the UNI side of that exact pool contributes to the sum.
-  const ids=[...new Set(swaps.map(l=>l.topics[1].toLowerCase()))];
+  const ids=[...new Set(active.map(s=>s.id))];
   check.reason='v4_pool_key_unavailable';
   if (ids.length>12) return false;
   const keys=transactionPoolKeys(tx?.input,ids);
@@ -155,7 +164,7 @@ async function managerSwap(chain,rpc,receipt,transfers,check,tx) {
   }
   const indices=new Map([...keys].map(([id,key])=>[id,[word(key),word(key,1)].indexOf(BigInt(chain.uni.address))]));
   check.reason='v4_amount_mismatch';
-  return delta===swaps.reduce((s,l,i)=>s+(amounts[i][indices.get(l.topics[1].toLowerCase())]??0n),0n);
+  return delta===active.reduce((sum,{id,amounts})=>sum+(amounts[indices.get(id)]??0n),0n);
 }
 export async function poolProof(chain, rpc, receipt, checks, tx) {
   const transfers=uniTransfers(receipt);

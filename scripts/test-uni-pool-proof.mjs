@@ -23,11 +23,11 @@ const swap=(i,amount)=>({...receipt.logs[2],logIndex:'0x'+(i+2),
  topics:[[...SWAPS][2],ids[i],H(9)],data:'0x'+[-40000000n,amount,1,1,0,500].map(abi).join('')});
 const unit=10n**18n;
 receipt.logs.splice(2,1,swap(0,4n*unit),swap(1,6n*unit));
-const rpcFor=rows=>async(method,[call,block])=>{
+const rpcFor=(rows,expectedIds=ids)=>async(method,[call,block])=>{
  assert.equal(method,'eth_call');
  assert.equal(block,receipt.blockNumber);
  assert.equal(call.to,UNI_MULTICALL);
- assert.equal(call.data,encodeAgg3(ids.map(id=>({to:positions,data:'0x86b6be7d'+id.slice(2,52)+'0'.repeat(14)}))));
+ assert.equal(call.data,encodeAgg3(expectedIds.map(id=>({to:positions,data:'0x86b6be7d'+id.slice(2,52)+'0'.repeat(14)}))));
  return response(rows);
 };
 const evidence={receipt,tx:transaction,ts:1794661200};
@@ -49,6 +49,38 @@ assert.deepEqual(await poolProof(base,null,receipt),[]);
 receipt.logs[3].logIndex=null;
 assert.deepEqual(await poolProof(base,null,receipt),[]);
 receipt.logs[3].logIndex='0x3';
+// Reproduce the pending Base buy's event pattern with synthetic pool IDs.
+// The middle pool is unlisted and emits (0, 0). Only the two nonempty
+// swaps may contribute to the proof, and both must keep their exact keys.
+{
+ const fx=tradeReceipt(base,{pool:manager,usd:10}),r=fx.receipt,quantity=2173232297616087026n;
+ const bridge='0x'+'a'.repeat(40);
+ const poolKeys=[[base.stables[0].address,bridge],[bridge,base.uni.address]]
+  .map(pair=>[...pair,500,10,0].map(abi).join(''));
+ const activeIds=poolKeys.map(k=>'0x'+keccakHex(k));
+ const event=(index,id,a,b)=>({...r.logs[2],logIndex:H(index),topics:[[...SWAPS][2],id,H(9)],
+  data:'0x'+[a,b,1,1,0,500].map(abi).join('')});
+ const first=event(2,activeIds[0],-10000000n,9995000n),empty=event(3,H(555),0n,0n);
+ const last=event(4,activeIds[1],-9995000n,quantity);
+ r.logs[0].data=H(quantity);
+ r.logs.splice(2,1,first,empty,last);
+ const proof=rpcFor(poolKeys,activeIds),input={...evidence,receipt:r,tx:fx.transaction};
+ const pending=receiptUniTrade({chain:base,receipt:r,transaction:input.tx,ts:input.ts,wallets:CFG.wallets.map(w=>w.address)}).trade;
+ const priced=await confirmUniTrade(base,proof,pending,input);
+ assert.equal(priced.verified,true);
+ assert.equal(priced.usd,10);
+ assert.equal(priced.price,10/(Number(quantity)/1e18));
+ assert.equal(priced.raw,quantity.toString());
+ assert.equal(pending.usd,null);
+ assert.deepEqual(await poolProof(base,rpcFor([poolKeys[0],key(499)],activeIds),r),[]);
+ const check=logs=>poolProof(base,proof,{...r,logs:[...r.logs.slice(0,2),...logs]});
+ assert.deepEqual(await check([empty]),[]);
+ assert.deepEqual(await check([first,empty,event(4,activeIds[1],-9995000n,quantity-1n)]),[]);
+ for(const bad of [event(3,H(555),0n,1n),event(3,H(555),-1n,0n),event(3,H(555),1n,1n),
+   {...empty,logIndex:first.logIndex},{...empty,data:'0x'},{...empty,topics:[...empty.topics,H(1)]}])
+  assert.deepEqual(await check([first,bad,last]),[]);
+}
+
 // A two-pool buy pays a fee via the router. The exact wallet quantity and
 // actual cash spent, rather than the gross pool payout, set the execution cost.
 const routed=structuredClone(receipt),router=transaction.to,wallet=transaction.from,fee='0x'+'7'.repeat(40);
