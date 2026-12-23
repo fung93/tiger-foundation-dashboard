@@ -3,6 +3,7 @@
 import {CFG,encodeAgg3,decodeAgg3,pad} from './_core.mjs';
 import {UNI_CHAINS,UNI_MULTICALL} from './_uni-config.mjs';
 import {createUniRpc} from './_uni-reader.mjs';
+import {peerHealth,publicReadFetch,rpcSources} from './_read-context.mjs';
 import {createUniTransferBatch} from './_uni-transfers.mjs';
 import {readUniReturnPrice,confirmUniTrade,tradeFromUniReceipt} from './_uni-trades.mjs';
 import {uniTransfers,TRANSFER,receiptUniTrade,ONEINCH_FILLED,ONEINCH_PROTOCOL} from '../uni-trade-core.mjs';
@@ -10,7 +11,64 @@ import {STRATEGY_ASSETS,strategyTokens,validateUniStrategy} from '../uni-strateg
 const ZERO='0x'+'0'.repeat(40),hex=n=>'0x'+n.toString(16),hash=v=>/^0x[0-9a-f]{64}$/i.test(v||''),
  INC='0x3067048beee31b25b2f1681f88dac838c8bba36af25bfb2b7cf7473a5847e35f',DEC='0x26f6a048ee9138f2c0ce266f322cb99228e8d619ae2bff30c67f8dcf9d2377b4',COL='0x40d0efd1a53d60ecbf40971b9daf7dc90178c3aadc7aab1765632738fa8b8f01';
 const word=(s,i=0)=>{if(!/^0x[0-9a-f]*$/i.test(s||'')||s.length<66+i*64)throw Error('Incomplete strategy contract reading');return BigInt('0x'+s.slice(2+i*64,66+i*64));},addr=(s,i)=>'0x'+word(s,i).toString(16).padStart(64,'0').slice(-40);
-export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatchFactory,maxWindows=4,job=false,windowBlocks=job?50000:5000,now=Date.now}={}){
+// A delayed job can leave hours of empty Base blocks. Ask for the same
+// indexed movements in pairs of bounded intervals, with the chain ID and
+// pinned block in each batch. This shortcut proves absence only. Any activity
+// or incomplete answer goes back through the normal receipt scanner.
+export async function quietStrategyInterval(chain,owners,positions,from,to,tipHash,deadline,fetcher=publicReadFetch){
+ const c=STRATEGY_ASSETS[chain.key],assets=[...strategyTokens(chain.key).map(t=>t.address),c.npm];
+ const ids=Object.values(positions).filter(p=>p.chain===chain.key).map(p=>'0x'+pad(BigInt(p.id).toString(16)));
+ const indexed=owners.map(o=>'0x'+pad(o));
+ // The archive peer accepts only 1,000 blocks per query. It remains
+ // available to the normal scanner, which splits its queries accordingly.
+ const sources=rpcSources(chain.key,chain.rpcs).filter(url=>!url.includes('rpc.thirdweb.com'));
+ const facts=fetcher===publicReadFetch?peerHealth('strategy-quiet:'+chain.id+':'+sources.join(',')):null;
+ const peers=sources.filter(url=>!(facts?.cooldown.get(url)>Date.now()));
+ const preferred=sources[facts?.preferred];
+ if(peers.includes(preferred))peers.unshift(...peers.splice(peers.indexOf(preferred),1));
+ if(from>to||to-from>=120000||!hash(tipHash))return false;
+ let index=0;
+ for(let start=from;start<=to;start+=10000){
+  const batch=[{jsonrpc:'2.0',id:0,method:'eth_chainId',params:[]},
+   {jsonrpc:'2.0',id:1,method:'eth_getBlockByNumber',params:[hex(to),false]}];
+  for(let a=start;a<=Math.min(to,start+9999);a+=5000){
+   const logs=(address,topics)=>batch.push({jsonrpc:'2.0',id:batch.length,method:'eth_getLogs',
+    params:[{fromBlock:hex(a),toBlock:hex(Math.min(to,a+4999)),address,topics}]});
+   logs(assets,[TRANSFER,indexed]);
+   logs(assets,[TRANSFER,null,indexed]);
+   if(ids.length)logs(c.npm,[[INC,DEC,COL],ids]);
+  }
+  let verified=false;
+  for(;index<Math.min(peers.length,4);index++){
+   const url=peers[index],remaining=deadline-Date.now();
+   if(remaining<=0)return false;
+   try{
+    const response=await fetcher(url,{method:'POST',headers:{'content-type':'application/json'},
+     body:JSON.stringify(batch),signal:AbortSignal.timeout(Math.min(remaining,1800))});
+    if(!response.ok){
+     if(facts)facts.cooldown.set(url,Date.now()+(response.status===429?60000:10000));
+     continue;
+    }
+    const rows=await response.json();
+    if(!Array.isArray(rows)||rows.length!==batch.length||rows.some(r=>r?.jsonrpc!=='2.0'))continue;
+    const replies=new Map(rows.map(row=>[row.id,row]));
+    if(replies.size!==batch.length||batch.some(q=>!replies.has(q.id)||replies.get(q.id).error!=null)
+      ||replies.get(0).result!==hex(chain.id))continue;
+    const tip=replies.get(1).result;
+    if(tip?.number!==hex(to)||tip.hash!==tipHash)continue;
+    const results=batch.slice(2).map(q=>replies.get(q.id).result);
+    if(results.some(r=>!Array.isArray(r)))continue;
+    if(facts)facts.preferred=sources.indexOf(url);
+    if(results.some(r=>r.length))return false;
+    verified=true;break;
+   }catch(error){if(error?.budgetExhausted)throw error;}
+  }
+  if(!verified)return false;
+ }
+ return true;
+}
+
+export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatchFactory,quietRead=rpcFactory||readBatchFactory?null:quietStrategyInterval,maxWindows=4,job=false,windowBlocks=job?50000:5000,now=Date.now}={}){
  if(!Number.isSafeInteger(windowBlocks)||windowBlocks<1||windowBlocks>50000)throw Error('Choose a bounded strategy history window');
  validateUniStrategy(input);const book=structuredClone(input),errors={},until=Date.now()+(job?240000:22000),owners=book.wallets;
  if(JSON.stringify(owners)!==JSON.stringify(CFG.wallets.map(w=>w.address.toLowerCase())))throw Error('Strategy wallets differ from the configured owners');
@@ -96,6 +154,16 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
     return e;
    };
    const readBatch=readBatchFactory?readBatchFactory(chain):createUniTransferBatch(chain,{timeoutMs:Math.max(1,until-Date.now()),maxRequests:job?30000:1500,tokenAddresses:tokens.map(t=>t.address),preferHealthy:!job,...(!job?{requestTimeoutMs:1500}:{})});
+   // Only take the whole gap to a pinned head. All token balances, LP
+   // liquidity, receivables and the final head hash are still proved below.
+   // A failed final proof rolls back the entire shortcut in one step.
+   if(!job&&quietRead&&maxWindows>0&&chain.key==='base'&&state.hash&&state.opening&&state.balances
+     &&head-state.cursor>windowBlocks&&head-state.cursor<=120000
+     &&!trades.some(t=>t.block>state.cursor)&&!known.some(p=>p.opened_block>state.cursor)
+     &&await quietRead(chain,owners,book.positions,state.cursor+1,head,tip.hash,Math.min(until,Date.now()+8500))){
+    finalWindow={cursor:state.cursor,hash:state.hash,eventCount:book.events.length};
+    state.cursor=head;state.hash=tip.hash;
+   }
    for(let w=0;state.cursor<head&&w<maxWindows&&Date.now()<until;w++){
     const from=state.cursor+1,to=Math.min(head,from+windowBlocks-1),filters=tokens.flatMap(t=>[1,2].map(side=>{const topics=[TRANSFER,null,null];topics[side]=owners.map(o=>'0x'+pad(o));return {address:t.address,topics,fromBlock:hex(from),toBlock:hex(to)};}));
     const rows=await readBatch(filters);if(!Array.isArray(rows)||rows.length!==filters.length||rows.some(r=>!Array.isArray(r)||r.length>=10000))throw Error('Incomplete strategy token interval.');

@@ -28,6 +28,27 @@ try{
  const before=await Promise.all(['uni-trades.json','lpbook.json'].map(p=>readFile(join(temporary,p),'utf8')));
  const next=await updateUniStrategy(temporary,{advance:async()=>({book:f.book,complete:true,errors:{},at:f.now})});eq(next.complete,true,'Independent checkpoint writer validates successful replay');
  eq(await Promise.all(['uni-trades.json','lpbook.json'].map(p=>readFile(join(temporary,p),'utf8'))),before,'Cash writer never changes trade or LP histories');
+ const complete=await readFile(join(temporary,'uni-strategy.json'),'utf8');
+ const skipped=await updateUniStrategy(temporary,{poolWake:true,now:()=>(f.now+1799)*1000,advance:()=>assert.fail('A recent complete update does not need a pool-triggered refresh')});
+ eq(skipped.complete,true,'An extra pool wake-up reuses a recent complete reading');
+ let attempted=false;
+ await updateUniStrategy(temporary,{poolWake:true,now:()=>(f.now+1800)*1000,advance:async()=>{
+  attempted=true;return {book:f.book,complete:true,errors:{},at:f.now};
+ }});
+ eq(attempted,true,'A missed half-hour wakes the cash reader');
+ const stalled=async book=>{
+  eq('lastVerified' in book,false,'History is never passed back as new evidence');
+  const next=structuredClone(book);next.chains.base.head++;
+  return {book:next,complete:false,errors:{base:'HTTP 403'},at:f.now+1};
+ };
+ for(let i=0;i<2;i++){
+  const partial=await updateUniStrategy(temporary,{advance:stalled,poolWake:i===1,now:()=>f.now*1000});
+  eq(partial.complete,false,'A failed job remains incomplete');
+  eq(partial.book.lastVerified,JSON.parse(complete),'The last complete book and its clock survive consecutive partial jobs');
+  eq(partial.book.chains.base.head,f.head+1+i,'The independent cash cursor still progresses');
+ }
+ const recovered=await updateUniStrategy(temporary,{advance:async()=>({book:f.book,complete:true,errors:{},at:f.now})});
+ eq('lastVerified' in recovered.book,false,'A complete recovery removes the stale copy');
  const verified=await readFile(join(temporary,'uni-strategy.json'),'utf8');
  await assert.rejects(()=>updateUniStrategy(temporary,{advance:async()=>({book:{version:99},complete:true,errors:{}})}),/ledger/);n++;
  eq(await readFile(join(temporary,'uni-strategy.json'),'utf8'),verified,'Invalid new evidence cannot overwrite the last checkpoint');

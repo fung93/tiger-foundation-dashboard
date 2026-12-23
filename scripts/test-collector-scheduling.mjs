@@ -24,6 +24,10 @@ for (const name of ['data', 'uni-trades', 'uni-strategy', 'uni-pools']) {
   }
 }
 
+const strategy = workflow('uni-strategy');
+assert.ok(strategy.includes('workflows: [Update UNI trade history, Update UNI pool readings]'));
+assert.ok(strategy.includes("UNI_POOL_WAKE: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Update UNI pool readings' }}"));
+
 // Exercise only the real due step against temporary checkpoints. Never start a writer.
 const steps = jobSteps(workflow('data'));
 const due = steps.find(step => step.includes('\n        id: due\n'));

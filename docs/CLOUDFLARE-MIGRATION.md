@@ -682,3 +682,28 @@ BNB transfer and Base cash checkpoints also require fresh reads from
 their providers. The deployment checks expose these gaps. The income
 probe reports coverage per source, including missing Vault Bridge and
 Sequencer revenue. No ledger values were edited for this repair.
+
+### V220 — UNI Hub cash verification on 23 December 2026
+
+[The initial live check](https://github.com/fung93/tiger-foundation-dashboard/actions/runs/51305986169/attempts/1)
+found a Base provider access failure with 39,540 blocks still unchecked.
+Quotes, LPs and current trades loaded. On a new tab, capital, value and P&L
+remained empty because the last complete cash reading was over three hours
+old. [The regular cash collector](https://github.com/fung93/tiger-foundation-dashboard/actions/runs/51306578199)
+covered 65,045 blocks with no new movements. [The repeat browser check](https://github.com/fung93/tiger-foundation-dashboard/actions/runs/51305986169/attempts/2)
+verified all three totals on v219. This recovery preceded the code repair.
+
+The v220 reader checks up to 120,000 Base blocks for inactivity in pairs of
+5,000-block ranges. Each batch must identify the chain and the same head hash.
+Any transfer, LP operation or inconclusive result requires the regular receipt
+scan. Final checks still cover balances, LP liquidity, receivables and the
+block hash. An offline replay between the two recorded checkpoints matched
+the collector's result in 14 upstream requests with one simulated denial.
+
+A main-branch pool refresh also wakes the cash collector when the recorded
+reading is at least 30 minutes old or incomplete. A partial run preserves
+one previous complete ledger separately from the resume point. On reload,
+the Hub can use it with fresh prices only after replaying the receipts and
+matching wallet UNI and open LPs. The Hub shows the original verification
+time in Malaysia and stays PARTIAL until fresh checks succeed. If these
+checks fail on first load, the figures remain unavailable.

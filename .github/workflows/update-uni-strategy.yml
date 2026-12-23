@@ -1,8 +1,9 @@
 name: Update UNI strategy cash history
 on:
   workflow_dispatch:
+  # Pool updates also wake the cash book when its last check is overdue.
   workflow_run:
-    workflows: [Update UNI trade history]
+    workflows: [Update UNI trade history, Update UNI pool readings]
     branches: [main]
     types: [completed]
   schedule:
@@ -30,6 +31,8 @@ jobs:
         with:
           node-version: 20
       - name: Record verified UNI strategy receipts and cash
+        env:
+          UNI_POOL_WAKE: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Update UNI pool readings' }}
         run: node scripts/uni-strategy.mjs
       - name: Save independent strategy checkpoint
         run: |

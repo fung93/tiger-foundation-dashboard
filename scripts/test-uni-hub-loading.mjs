@@ -44,8 +44,9 @@ const totals=()=>['uniCapital','uniWorth','uniPnl'].map(text);
 await import('../uni-trade.js');
 assert.equal(storageReads,0);
 assert.equal(text('strategyHealth'),'','A normal initial load must not flash a warning');
-assert.deepEqual(new Set(requests.keys()),new Set([market,strategy,lp,'/uni-pools.json']));
+assert.deepEqual(new Set(requests.keys()),new Set([market,strategy,lp,'/uni-pools.json','/uni-strategy.json']));
 assert.ok(!intervals.has('loadTrades'));
+await respond('/uni-strategy.json',{...fixture.strategy.book,complete:false,errors:{base:'partial'}});
 const at=fixture.history.at-86400;
 await respond('/uni-pools.json',{chains:[{key:'base',quoteComplete:true,at,block:1}],
  pools:[{chain:'base',price:8,at,block:1,tvlUsd:20},{chain:'base',price:11,at,block:1,tvlUsd:10}]});
@@ -108,4 +109,47 @@ await refresh('loadMarket',market,fixture.market);
 live();
 assert.deepEqual(totals(),['$250.00','$240.00','-$10.00']);
 assert.equal(requests.size,0);
+// Reopen with no successful live response in this tab. Only a dated,
+// replayable book matching today's holdings can supply the three totals.
+for(const variant of ['prior','saved','changed','changedLP','missing','badCost','future','outage','late']){
+ requests.clear();nodes.clear();
+ const previous={...structuredClone(fixture.strategy.book),complete:true,errors:{}};
+ previous.chains.base.ts-=4*3600;
+ if(variant==='badCost')previous.events.find(e=>e.trade).trade.usd++;
+ if(variant==='future')previous.chains.base.ts+=86400;
+ const saved=variant==='prior'?{...previous,complete:false,errors:{base:'timeout'},lastVerified:previous}:previous;
+ const current=structuredClone(fixture.market),positions=structuredClone(fixture.lp);
+ if(variant==='changedLP')positions.position_data[0].raw.liquidity='101';
+ if(variant==='changed')current.wallets.find(w=>w.chain==='base').raw='1';
+ const denied={...gap,errors:{base:'UNI transfer source HTTP 403'}};
+ const timers=[];
+ globalThis.setTimeout=(fn,ms,...rest)=>ms===4000?timers.push(fn):timeout(fn,ms,...rest);
+ await import('../uni-trade.js?case='+variant);
+ await respond('/uni-pools.json',{},502);
+ await respond(market,current);
+ await respond(lp,positions);
+ if(variant!=='late')await respond('/uni-strategy.json',saved,variant==='missing'?502:200);
+ await respond(strategy,variant==='late'?fixture.strategy:denied,variant==='outage'?502:200);
+ globalThis.setTimeout=timeout;
+ if(variant==='late'){
+  await respond('/uni-strategy.json',saved);
+  live();assert.equal(text('strategyHealth'),'');
+  continue;
+ }
+ partial();
+ if(['prior','saved','outage'].includes(variant)){
+  assert.deepEqual(totals(),['$250.00','$240.00','-$10.00']);
+  assert.equal(text('uniPrice'),'$10.00');
+  assert.match(text('strategyHealth'),/Last verified reading.*MYT/);
+ }else assert.deepEqual(totals(),['—','—','—'],variant+' cannot produce current values');
+ assert.equal(timers.length,1);
+ const again=timers[0]();
+ await respond(strategy,fixture.strategy);await again;
+ if(variant==='changed')await refresh('loadMarket',market,fixture.market);
+ if(variant==='changedLP')await refresh('loadLP',lp,fixture.lp);
+ live();assert.equal(text('strategyHealth'),'');
+ assert.deepEqual(totals(),['$250.00','$240.00','-$10.00']);
+ assert.equal(requests.size,0);
+}
+assert.equal(storageReads,0);
 console.log('UNI Hub ignores legacy pending rows, verifies receipts, preserves last good values and recovers.');

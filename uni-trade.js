@@ -3,7 +3,7 @@ import {uniTradeOverview} from './uni-accounting.mjs?v=188';
 import {replayUniStrategy,valueUniStrategy,validateUniStrategy} from './uni-strategy-core.mjs?v=189';
 const $=id=>document.getElementById(id),TOKENS={base:'0xc3de830ea07524a0761646a6a4e4be0e114a3c83',bnb:'0xbf5140a22578168fd562dccf235e5d43a02ce9b1'};
 let lp=null,lastLP=null,lpBusy=false,lpFailed=false,
- strategy=null,strategyReplay=null,strategyBusy=false,strategyFailed=false,strategyRetry=null,lastStrategyTotals=null,lastStrategyAt=null,totalsCurrent=false,
+ strategy=null,verifiedBook=null,strategyReplay=null,strategyBusy=false,strategyFailed=false,strategyRetry=null,lastStrategyTotals=null,lastStrategyAt=null,totalsCurrent=false,
  market=null,savedQuotes={},marketBusy=false,marketFailed=false;
 const money=n=>{if(!Number.isFinite(n))return '—';const value=Math.abs(n)<.005?0:n;return (value<0?'-$':'$')+Math.abs(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});};
 const num=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—',
@@ -29,8 +29,8 @@ function validMarket(v){
 // Average price and net capital must use the same verified receipts. A
 // separate table cache can retain provisional rows after the ledger catches up.
 function displayTrade(){
- const wallets=market?.wallets||[],owners=strategy?.book.wallets??[...new Set(wallets.map(w=>w.owner))];
- const trades=strategyReplay?strategy.book.events.filter(e=>e.trade).map(e=>({
+ const wallets=market?.wallets||[],owners=verifiedBook?.wallets??[...new Set(wallets.map(w=>w.owner))];
+ const trades=strategyReplay?verifiedBook.events.filter(e=>e.trade).map(e=>({
   id:e.id,chain:e.chain,side:e.trade.side,verified:e.trade.verified,usd:e.trade.usd,uni:Number(BigInt(e.trade.raw))/1e18
  })):undefined;
  return {book:{wallets:owners},trades,quotes:market?.quotes,wallets};
@@ -66,16 +66,24 @@ function renderTotals(){
  $('uniHeld').textContent=num(overview.heldUni);
  $('uniHeldDetail').textContent='Wallet '+num(overview.walletUni)+' · LP '+num(overview.lpUni);
  let record=null;
- const sourceTimes=[...Object.values(strategy?.book?.chains||{}).map(s=>s.ts),...Object.values(display?.quotes||{}).map(q=>q.ts),Date.parse(view?.generated)/1000],freshSources=sourceTimes.length>=4&&sourceTimes.every(ts=>Number.isFinite(ts)&&ts>0&&Date.now()/1000-ts<=180&&ts<=Date.now()/1000+30);
- if(strategyReplay&&market?.complete&&view&&freshSources&&uniLPState(view).fresh
-    &&!marketFailed&&!lpFailed&&!strategyFailed)try{
-  // A wallet on a newly active network must be covered by the cash ledger.
-  if(display.wallets.some(w=>BigInt(w.raw)>0n&&!strategy.book.chains[w.chain]))throw Error('Missing strategy network');
+ const now=Date.now()/1000,marketTimes=[...Object.values(display.quotes||{}).map(q=>q.ts),Date.parse(view?.generated)/1000];
+ const fresh=ts=>Number.isFinite(ts)&&ts>0&&now-ts<=180&&ts<=now+30;
+ const cashTimes=Object.values(verifiedBook?.chains||{}).map(s=>s.ts);
+ const liveCash=!!strategy?.complete&&strategy.book===verifiedBook&&!strategyFailed&&cashTimes.every(fresh);
+ // A saved cash ledger can support a dated initial reading only when today's
+ // wallet quantities and every open LP still reconcile to that exact ledger.
+ if(strategyReplay&&(liveCash||!lastStrategyTotals)&&market?.complete&&view
+    &&marketTimes.length===3&&marketTimes.every(fresh)&&uniLPState(view).fresh&&!marketFailed&&!lpFailed)try{
+  if(display.wallets.some(w=>BigInt(w.raw)>0n&&!verifiedBook.chains[w.chain]))throw Error('Missing strategy network');
+  if(!liveCash)for(const w of strategyReplay.wallets.filter(w=>w.symbol==='UNI')){
+   const current=display.wallets.find(x=>x.chain===w.chain&&x.owner===w.owner);
+   if(!current||BigInt(current.raw)!==BigInt(w.quantity))throw Error('Wallet quantity changed');
+  }
   record=valueUniStrategy(strategyReplay,{trade:display,lpView:view});
-  lastStrategyTotals=record;lastStrategyAt=Math.min(...sourceTimes);
+  lastStrategyTotals=record;lastStrategyAt=Math.min(...cashTimes,...marketTimes);
  }catch{/* Keep the previous complete calculation while independent readers catch up. */}
- totalsCurrent=!!record&&Number.isFinite(overview.heldUni);
- const retained=!record&&!!lastStrategyTotals;
+ totalsCurrent=liveCash&&!!record&&Number.isFinite(overview.heldUni);
+ const retained=(!liveCash||!record)&&!!lastStrategyTotals;
  record||=lastStrategyTotals;
  const label=(name,n)=>'<span>'+name+'</span> <span>'+esc(money(n))+'</span>';
  $('uniCapital').textContent=money(record?.capitalUsd);
@@ -84,9 +92,9 @@ function renderTotals(){
  $('uniWorthDetail').innerHTML=record?label('Wallet',record.walletValueUsd)+' · '+label('LP',record.lpValueUsd)+' · '+label('Cash',record.cashUsd)+(record.pendingValueUsd>.004?' · '+label('Pending',record.pendingValueUsd):''):'Includes returned LP cash';
  $('uniPnl').textContent=money(record?.pnlUsd);$('uniPnl').className='uni-trade-value '+(record?.pnlUsd>.004?'up':record?.pnlUsd<-.004?'down':'');
  $('uniPnlDetail').innerHTML=record?label('Realized',record.realizedUsd)+' · '+label('Current',record.unrealizedUsd):'Realized + current';
- const hasError=strategyFailed||Object.keys(strategy?.errors||{}).length;
- const incomplete=marketFailed||lpFailed||strategy?.complete&&market&&view&&!record;
- $('strategyHealth').textContent=retained?'Strategy figures could not refresh. Last verified reading: '+when(lastStrategyAt)+' MYT.'
+ const hasError=!verifiedBook&&(strategyFailed||Object.keys(strategy?.errors||{}).length);
+ const incomplete=marketFailed||lpFailed||verifiedBook&&market&&view&&!record;
+ $('strategyHealth').textContent=retained?'Last verified reading · '+when(lastStrategyAt)+' MYT'
   :hasError?'Strategy cash history could not be verified yet. Retrying automatically.'
   :incomplete?'Some live readings could not be refreshed.'
   :strategy&&!strategy.complete?'Strategy cash history is syncing. Prices and LP cards refresh independently.':'';
@@ -141,23 +149,42 @@ async function loadLP(){
  }catch{lpFailed=true;}finally{lpBusy=false;}
  renderLP();renderTotals();
 }
+function acceptCashBook(book){
+ const replay=replayUniStrategy(book);
+ if(Object.values(book.chains).some(s=>s.ts>Date.now()/1000+30))throw Error('Future cash reading');
+ if(verifiedBook&&Object.entries(verifiedBook.chains).some(([k,s])=>!book.chains[k]||book.chains[k].cursor<s.cursor))
+  throw Error('Older cash reading');
+ verifiedBook=book;strategyReplay=replay;
+}
+async function loadSavedStrategy(){
+ try{
+  const snapshot=await json('/uni-strategy.json',8000);
+  const prior=snapshot.complete===true?snapshot:snapshot.lastVerified;
+  if(verifiedBook||prior?.complete!==true||Object.keys(prior.errors||{}).length
+    ||JSON.stringify(prior.wallets)!==JSON.stringify(snapshot.wallets))return;
+  acceptCashBook(prior);
+  renderTotals();
+ }catch{/* A missing or inconsistent checkpoint must never supply a cost. */}
+}
 async function loadStrategy(retries=3){
  if(strategyBusy||document.hidden)return;
  clearTimeout(strategyRetry);
  strategyBusy=true;
+ let resume=false;
  try{
   const next=await json('/api/uni?view=strategy');
   if(next?.schemaVersion!=='uni-strategy-view-v1'||typeof next.complete!=='boolean')throw Error('Invalid strategy reading');
   validateUniStrategy(next.book);
   if(next.complete&&Object.keys(next.errors||{}).length)throw Error('Incomplete strategy reading');
-  const replay=next.complete?replayUniStrategy(next.book):null;
-  // One bounded read may only cover part of the gap since the last job.
-  // Resume while the verified cursor advances. Errors use the normal interval.
-  if(!next.complete&&retries>0&&!Object.keys(next.errors||{}).length
-    &&Object.entries(next.book.chains).some(([k,s])=>s.cursor<s.head&&s.cursor>(strategy?.book.chains[k]?.cursor??s.startBlock-1)))
-   strategyRetry=setTimeout(()=>loadStrategy(retries-1),4000);
-  strategy=next;strategyReplay=replay;strategyFailed=false;
- }catch{strategyFailed=true;}finally{strategyBusy=false;}
+  if(next.complete)acceptCashBook(next.book);
+  // A provider can fail after a verified prefix. Resume that progress even
+  // with a transport error. A stalled reader returns to the normal interval.
+  const progress=Object.entries(next.book.chains).some(([k,s])=>s.cursor<s.head&&s.cursor>(strategy?.book.chains[k]?.cursor??s.startBlock-1));
+  const temporary=Object.values(next.errors||{}).some(e=>/HTTP (403|429|5\d\d)|timed? ?out|reading (budget|limit)|rate.?limit/i.test(e));
+  resume=!next.complete&&(progress||retries===3&&temporary);
+  strategy=next;strategyFailed=false;
+ }catch{strategyFailed=true;resume=retries===3;}finally{strategyBusy=false;}
+ if(resume&&retries>0)strategyRetry=setTimeout(()=>loadStrategy(retries-1),4000);
  renderTotals();
 }
 async function loadMarket(){
@@ -189,5 +216,5 @@ window.addEventListener('tf-language-change',render);
 $('uniPnlRecordBtn').addEventListener('click',()=>{renderPnlRecord(lastStrategyTotals,lastStrategyAt);$('uniPnlRecord').showModal();});
 $('uniPnlRecordClose').addEventListener('click',()=>$('uniPnlRecord').close());
 $('uniPnlRecord').addEventListener('click',event=>{if(event.target!==$('uniPnlRecord'))return;const rect=event.target.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)event.target.close();});
-render();loadMarket();loadSavedQuotes();loadLP();loadStrategy();setInterval(loadMarket,10000);setInterval(loadLP,10000);setInterval(loadStrategy,30000);setInterval(stamp,1000);
+render();loadMarket();loadSavedQuotes();loadLP();loadStrategy();loadSavedStrategy();setInterval(loadMarket,10000);setInterval(loadLP,10000);setInterval(loadStrategy,30000);setInterval(stamp,1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadMarket();loadLP();loadStrategy();}});

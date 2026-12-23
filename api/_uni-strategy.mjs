@@ -11,7 +11,10 @@ export function createUniStrategyLoader({readJSON=fetchJSON,readTrades=readAvail
   const [saved,trade,lpBook]=await Promise.all([readJSON(origin+'/uni-strategy.json',options),readTrades(origin),readJSON(origin+'/lpbook.json',options)]);
   validateUniStrategy(saved);
   if(!savedBookValid(lpBook,9))throw Error('Saved LP history is unavailable.');
-  const identity=JSON.stringify(saved),prior=checkpoints.get(origin),input=prior?.identity===identity?prior.book:saved;
+  // The historical display copy lives only in the static snapshot. Live
+  // scans always continue from the latest contiguous receipt checkpoint.
+  const {lastVerified,...checkpoint}=saved;
+  const identity=JSON.stringify(checkpoint),prior=checkpoints.get(origin),input=prior?.identity===identity?prior.book:checkpoint;
   const next=await advance(input,{trade,lpBook}),errors={...next.errors};validateUniStrategy(next.book);
   let complete=next.complete===true;
   if(complete)try{replayUniStrategy(next.book);}catch{complete=false;errors.accounting='Strategy costs or cash receipts are still being verified.';}

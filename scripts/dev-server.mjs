@@ -71,6 +71,10 @@ export async function createPreviewServer({root=DEFAULT_ROOT,host='127.0.0.1',po
         const html=(await readFile(target,'utf8')).replace('<main class="book-content">','<main class="book-content">'+reviewBanner(scenario));
         send(response,200,request.method==='HEAD'?undefined:html,MIME['.html']);return;
       }
+      if(pathname==='/uni-strategy.json'&&review&&Object.hasOwn(REVIEW_SCENARIOS,review)){
+        const {strategy}=uniStrategyReview(review);
+        send(response,200,request.method==='HEAD'?undefined:JSON.stringify({...strategy.book,complete:true,errors:{}}),MIME['.json']);return;
+      }
       if(pathname==='/uni-trades.json'&&review&&Object.hasOwn(REVIEW_SCENARIOS,review)){
         const {trade}=uniStrategyReview(review),book={...trade.book,trades:trade.trades,flows:trade.flows,quotes:trade.quotes,walletReadings:trade.wallets,historyComplete:true};
         send(response,200,request.method==='HEAD'?undefined:JSON.stringify(book),MIME['.json']);return;
