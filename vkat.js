@@ -1,11 +1,11 @@
 /* Live Katana network totals and personal avKAT at the same pinned block. */
+import {validVkatHoldings,freshVkatHoldings} from './vkat-core.mjs?v=221';
 const $=id=>document.getElementById(id),MYT='Asia/Kuala_Lumpur';
 const fmt=(n,dp=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:dp,maximumFractionDigits:dp}):'—';
 const big=n=>!Number.isFinite(n)?'—':n>=1e9?fmt(n/1e9)+'B':n>=1e6?fmt(n/1e6)+'M':fmt(n,0);
-const share=n=>Number.isFinite(n)?fmt(n*100,1)+'%':'—',when=ts=>new Date(ts*1000).toLocaleString('en-GB',{timeZone:MYT,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-const KEY='tf_vkat_holdings_v1',POLL=60000,FRESH=150;let view=null,readAt=0,lastOk=false,busy=false,failure='';
-const usable=v=>v?.schemaVersion==='katana-holdings-v1'&&v.network&&v.holdings?.avkat
- &&['amount','wallet_amount','collateral_amount'].every(k=>Number.isFinite(v.holdings.avkat[k])&&v.holdings.avkat[k]>=0);
+const share=n=>Number.isFinite(n)?fmt(n*100,1)+'%':'—',when=ts=>new Date(ts*1000).toLocaleString(window.TFI18n?.getLanguage()==='zh-CN'?'zh-CN':'en-GB',{timeZone:MYT,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const KEY='tf_vkat_holdings_v1',POLL=60000,RETRIES=[2500,10000];
+let view=null,lastOk=false,busy=false,failed=false,retryTimer,attempt=0;
 function metric(cells,i,value,sub,unit=''){const box=cells[i].querySelector('.overview-value');box.textContent=value;
  if(unit){const span=document.createElement('span');span.className='unit';span.textContent=' '+unit;box.append(span);}cells[i].querySelector('.metric-sub').textContent=sub;}
 function render(){
@@ -17,15 +17,46 @@ function render(){
   const h=view.holdings.avkat;
   metric($('personalAvkat').children,0,fmt(h.amount),'Wallet '+fmt(h.wallet_amount)+' · Lending collateral '+fmt(h.collateral_amount),'avKAT');
  }
- $('health').textContent=failure;$('health').classList.toggle('on',!!failure);stamp();
+ const health=$('health');
+ health.textContent=!failed?'':view?'Last verified reading · '+when(view.head_ts)+' MYT':'Could not read Katana network data yet.';
+ health.classList.toggle('on',failed);
+ stamp();
 }
-function stamp(){const fresh=lastOk&&Date.now()/1000-readAt<=FRESH,box=$('stamp');box.className='stamp'+(fresh?'':' stale');
+function stamp(){
+ const fresh=lastOk&&freshVkatHoldings(view),readAt=view?.head_ts,box=$('stamp');
+ box.className='stamp'+(fresh?'':' stale');
+ box.dataset.state=fresh?'live':readAt?'stale':failed?'unavailable':'loading';
  box.title=readAt?when(readAt)+' MYT':'';
- box.replaceChildren();const dot=document.createElement('span');dot.className='dot';box.append(dot,document.createTextNode(fresh?'LIVE':readAt?'STALE':'LOADING'),document.createElement('br'),document.createTextNode(readAt?new Date(readAt*1000).toLocaleTimeString('en-GB',{timeZone:MYT,hour12:false}):'—'));}
-async function load(force=false){if(busy||!force&&document.hidden)return;busy=true;
- try{const r=await fetch('/api/vkat?view=holdings',{cache:'no-store',signal:AbortSignal.timeout(25000)}),v=await r.json();if(!r.ok||!usable(v))throw Error(v.error||'Incomplete holdings reading');
-  view=v;readAt=v.head_ts||Date.now()/1000;lastOk=true;failure='';try{localStorage.setItem(KEY,JSON.stringify({t:readAt,v}));}catch{}
- }catch(e){lastOk=false;failure=(view?'Could not refresh. Showing the reading from '+when(readAt)+' MYT. ':'Could not read Katana network data yet. ')+e.message;}
- finally{busy=false;render();}}
-try{const seed=JSON.parse(localStorage.getItem(KEY)||'null');if(usable(seed?.v)){view=seed.v;readAt=seed.t;}}catch{}
-render();load(true);setInterval(()=>load(),POLL);setInterval(stamp,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(true);});
+ box.replaceChildren();const dot=document.createElement('span');dot.className='dot';box.append(dot,document.createTextNode(fresh?'LIVE':readAt?'STALE':failed?'UNAVAILABLE':'LOADING'),document.createElement('br'),document.createTextNode(readAt?new Date(readAt*1000).toLocaleTimeString('en-GB',{timeZone:MYT,hour12:false}):'—'));}
+async function load(){
+ if(busy||document.hidden)return;
+ clearTimeout(retryTimer);
+ busy=true;
+ try{
+  const url='/api/vkat?view=holdings'+(attempt?'&t='+Date.now():'');
+  const r=await fetch(url,{cache:'no-store',redirect:'error',headers:{accept:'application/json'},signal:AbortSignal.timeout(23000)});
+  // A gateway or sign-in document can have HTTP 200. Never display its
+  // text or replace verified figures with an unverified response.
+  if(!r.ok||r.redirected||!/^application\/json(\s*;|$)/i.test(r.headers.get('content-type')||''))throw Error();
+  const next=await r.json();
+  if(!freshVkatHoldings(next)||view&&(next.head<view.head||next.head_ts<view.head_ts))throw Error();
+  view=next;lastOk=true;failed=false;attempt=0;
+  try{localStorage.setItem(KEY,JSON.stringify({t:view.head_ts,v:view}));}catch{}
+ }catch{
+  lastOk=false;failed=true;
+  if(attempt<RETRIES.length)retryTimer=setTimeout(load,RETRIES[attempt++]);
+ }finally{busy=false;render();}
+}
+function resume(){
+ if(document.hidden||busy)return;
+ attempt=0;load();
+}
+try{
+ const seed=JSON.parse(localStorage.getItem(KEY)||'null');
+ if(validVkatHoldings(seed?.v))view=seed.v;
+}catch{}
+render();load();
+setInterval(resume,POLL);setInterval(stamp,1000);
+document.addEventListener('visibilitychange',resume);
+window.addEventListener('online',resume);
+window.addEventListener('tf-language-change',render);

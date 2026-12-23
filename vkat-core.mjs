@@ -17,6 +17,25 @@
    ========================================================================== */
 
 export const CHAIN = 747474;
+
+// Share the contract for the four displayed cards across the API, browser
+// and deployment probe. Stored readings can remain useful after they age.
+export function validVkatHoldings(v, now=Date.now()) {
+  const n=v?.network, a=v?.holdings?.avkat;
+  const amount=x=>Number.isFinite(x)&&x>=0;
+  return v?.schemaVersion==='katana-holdings-v1'&&Number.isSafeInteger(v.head)&&v.head>0
+    &&Number.isSafeInteger(v.head_ts)&&v.head_ts>0&&v.head_ts<=now/1000+30
+    &&amount(v.kat_usd)&&v.kat_usd>0&&!!n&&!!a
+    &&[n.locked,n.kat_supply,n.avkat_rate].every(x=>amount(x)&&x>0)
+    &&Number.isSafeInteger(n.locks)&&n.locks>=0&&amount(n.avkat_supply)&&amount(n.avkat_kat)
+    &&(n.avkat_rate_7d==null||amount(n.avkat_rate_7d))
+    &&[a.amount,a.wallet_amount,a.collateral_amount].every(amount)
+    &&Math.abs(a.wallet_amount+a.collateral_amount-a.amount)<=Number.EPSILON*Math.max(1,a.amount)*2;
+}
+export function freshVkatHoldings(v, now=Date.now()) {
+  return validVkatHoldings(v,now)&&now/1000-v.head_ts<=150;
+}
+
 export const VOTER = '0x5e755a3c5dc81a79de7a7cef192ffa60964c9352';   /* gauge voter: the gauges are the pools */
 export const VKAT_NFT = '0x106f7d67ea25cb9eff5064cf604ebf6259ff296d';
 export const ESCROW = '0x4d6fc15ca6258b168225d283262743c623c13ead';   /* locked(id), votingPower(id) */

@@ -707,3 +707,28 @@ the Hub can use it with fresh prices only after replaying the receipts and
 matching wallet UNI and open LPs. The Hub shows the original verification
 time in Malaysia and stays PARTIAL until fresh checks succeed. If these
 checks fail on first load, the figures remain unavailable.
+
+### V221 — vKAT refresh recovery on 23 December 2026
+
+The v220 browser and the holdings API could both expose a JSON parser error
+when a gateway returned an HTML document. Both cases reproduced locally.
+The [public check](https://github.com/fung93/tiger-foundation-dashboard/actions/runs/51346144904)
+retrieved a fresh holdings response at 21:40 MYT. It could not identify
+which gateway served the earlier document.
+
+The holdings reader now uses the three Katana sources already configured
+for lending. It checks the network ID and block time, reads the amounts
+at a fixed height and confirms the block hash before returning the result.
+An unavailable seven-day comparison leaves the current rate visible.
+Wallet and collateral balances are both required for the personal total.
+
+The page validates the response and its original block time, preserves a
+dated reading during an outage, and retries after 2.5 and 10 seconds before
+returning to its minute poll. The release probe checks the four rendered
+cards and their live status without logging personal amounts.
+
+A local Chromium test with the Worker handler received a simulated HTML
+gateway error, then a second HTML response from the primary chain source.
+A real backup supplied block 51,290,921. All four cards recovered in 5.2
+seconds and the personal amount matched the response. An independent test
+with the first two providers disabled verified the third at block 51,290,829.

@@ -38,6 +38,11 @@ eq(notices.length,2,'Each production result has an accessible Actions annotation
 eq(notices[1].includes('::error title=Cloudflare refresh::'),true,'Failed probes remain visible when log downloads are unavailable');
 let shellFailure;await waitForShell('tiger-v206',{attempts:1,onAttempt:value=>{shellFailure=value;},fetcher:async()=>new Response('access denied',{status:403})});
 eq(shellFailure.status,403,'A blocked production probe records its actual HTTP status');
+const holdings={schemaVersion:'katana-holdings-v1',head:700000,head_ts:Math.floor(Date.now()/1000),kat_usd:1,
+ network:{locked:1000,kat_supply:2000,avkat_supply:10,avkat_kat:12,avkat_rate:1.2,locks:10},
+ holdings:{avkat:{amount:3,wallet_amount:1,collateral_amount:2}}};
+for(const [reading,ok] of [[holdings,true],[{...holdings,head_ts:holdings.head_ts-151},false],[{...holdings,holdings:null},false]])
+ eq((await probe('/api/vkat?view=holdings',{fetcher:response(reading)})).ok,ok,'Probe needs current and complete vKAT cards');
 const revenue={schemaVersion:'katana-revenue-v1',status:'partial',generatedAt:new Date().toISOString(),
   sources:['swap','perps','vault_bridge','sequencer'].map((id,i)=>({id,periods:{30:{coveredDays:i<2?30:0}}}))};
 const report=await probe('/api/vkat?view=revenue',{fetcher:response(revenue)});

@@ -1,5 +1,6 @@
 /* Read-only production probe. Logs status/source metadata, never response bodies,
    balances, credentials or owner conversations. No schedule or collector. */
+import {freshVkatHoldings} from '../vkat-core.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
@@ -36,7 +37,7 @@ export const CHECKS=[
   ['/api/strategy',v=>v.health?.complete===true&&Number.isFinite(v.at)&&Date.now()/1000-v.at<=150&&v.at<=Date.now()/1000+30
     &&Array.isArray(v.fee_pools)&&v.fee_pools.length>0&&new Set(v.fee_pools.map(p=>p.pairKey)).size===v.expected_pair_count
     &&v.fee_pools.every(p=>p.status==='fresh'&&[7,14,21,30].every(d=>p.recent?.[d]?.complete===true))],
-  ['/api/vkat?view=holdings',v=>v.schemaVersion==='katana-holdings-v1'&&!!v.network],
+  ['/api/vkat?view=holdings',freshVkatHoldings],
   ['/api/vkat?view=revenue',v=>v.schemaVersion==='katana-revenue-v1'&&['complete','partial'].includes(v.status)
     &&Array.isArray(v.sources)&&v.sources.length===4&&['swap','perps','vault_bridge','sequencer'].every(id=>
       v.sources.some(s=>s.id===id&&Number.isInteger(s.periods?.[30]?.coveredDays)))

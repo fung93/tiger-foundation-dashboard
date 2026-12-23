@@ -200,8 +200,8 @@ export function decodeAgg3(hex, expected) {
   }
   return out;
 }
-export const multi = async (url, calls, tag = 'latest') =>
-  calls.length ? decodeAgg3(await rpc(url, 'eth_call', [{ to: CFG.multicall, data: encodeAgg3(calls) }, tag],{
+export const multi = async (url, calls, tag = 'latest', readRpc = rpc) =>
+  calls.length ? decodeAgg3(await readRpc(url, 'eth_call', [{ to: CFG.multicall, data: encodeAgg3(calls) }, tag],{
     validate:hex=>{try{decodeAgg3(hex,calls.length);return true;}catch{return false;}}
   }), calls.length) : [];
 

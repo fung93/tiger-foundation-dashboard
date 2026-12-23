@@ -5,8 +5,9 @@ import handler,{readVkatHoldings} from '../api/vkat.mjs';
 import {CFG,keccakHex} from '../api/_core.mjs';
 import {KATANA_ASSETS} from '../api/_katana-config.mjs';
 import {VKAT_NFT,ESCROW,KAT,WALLETS} from '../vkat-core.mjs';
-import {MORPHO} from '../morpho-core.mjs';
-let checks=0,mode='complete';const check=(a,b,n)=>{assert.deepEqual(a,b,n);checks++;},seen=[],head=800000,ts=1794634265;
+import {MORPHO,RPCS} from '../morpho-core.mjs';
+let checks=0,mode='complete';const check=(a,b,n)=>{assert.deepEqual(a,b,n);checks++;},seen=[],head=800000,ts=Math.floor(Date.now()/1000);
+const calls=[],block='0x'+head.toString(16),old='0x'+(head-7*86400).toString(16);
 const word=n=>BigInt.asUintN(256,BigInt(n)).toString(16).padStart(64,'0'),abi=(...ns)=>'0x'+ns.map(word).join(''),
  sel=s=>'0x'+keccakHex(Buffer.from(s).toString('hex')).replace(/^0x/,'').slice(0,8),av=KATANA_ASSETS.avKAT.address;
 function aggregate(results){let tail='',offsets='';for(const r of results){const bytes=r.data.slice(2);offsets+=word(results.length*32+tail.length/2);
@@ -32,9 +33,21 @@ function read(c,tag){const selector=c.data.slice(0,10);seen.push({...c,tag});let
  if(result===undefined)throw Error('Unexpected holdings call '+selector+' to '+c.to);return {ok:true,data:abi(result)};
 }
 const native=globalThis.fetch;
-globalThis.fetch=async(url,options)=>{check(url,CFG.katRpc,'Holdings never require a Merkl/gauge/other-network request');const q=JSON.parse(options.body);let result;
- if(q.method==='eth_blockNumber')result='0x'+head.toString(16);
- else if(q.method==='eth_getBlockByNumber')result={timestamp:'0x'+ts.toString(16)};
+globalThis.fetch=async(url,options)=>{
+ assert.ok(RPCS.includes(url),'Only configured Katana endpoints can be queried');
+ const q=JSON.parse(options.body);let result;
+ calls.push([url,q.method,q.params[0]]);
+ if(mode==='html-all'||mode==='html'&&url===CFG.katRpc||
+   mode==='html-call'&&url===CFG.katRpc&&q.method==='eth_call')
+  return new Response('<!DOCTYPE html><html>private provider diagnostic</html>',{headers:{'content-type':'text/html'}});
+ if(mode==='blocked'&&url===CFG.katRpc)return new Response('',{status:403});
+ if(mode==='archive'&&q.method==='eth_call'&&q.params[1]===old)return new Response('',{status:503});
+ if(q.method==='eth_chainId')result=mode==='wrong-chain'&&url===CFG.katRpc?'0x1':'0x'+(747474).toString(16);
+ else if(q.method==='eth_getBlockByNumber'){
+  const timestamp=ts-(mode==='stale'&&url===CFG.katRpc?600:0);
+  const reorg=mode==='reorg'&&q.params[0]===block;
+  result={number:block,hash:'0x'+(reorg?'b':'a').repeat(64),timestamp:'0x'+timestamp.toString(16)};
+ }
  else if(q.method==='eth_call'){const [c,tag]=q.params;result=c.to===CFG.multicall?aggregate(decode(c.data).map(c=>read(c,tag))):read(c,tag).data;}
  else throw Error('Unexpected holdings RPC '+q.method);return Response.json({jsonrpc:'2.0',id:q.id,result});};
 try{
@@ -54,6 +67,24 @@ try{
  mode='complete';v=await readVkatHoldings();check(v.holdings.avkat.amount,130,'A full reading recovers after source failures');
  const response={headers:{},status(n){this.code=n;return this;},setHeader(k,v){this.headers[k]=v;},end(body){this.body=JSON.parse(body);}};
  await handler({query:{view:'holdings'},headers:{}},response);check(response.code,200,'The simplified route needs no saved vote ledger');
+ for(mode of ['html','html-call','blocked','wrong-chain','stale']){
+  calls.length=0;
+  const recovered=await readVkatHoldings();
+  check(recovered.holdings.avkat.amount,130,'Failover preserves wallet and collateral amounts after '+mode);
+  check(calls.some(([url,method])=>url!==CFG.katRpc&&method==='eth_chainId'),true,'Backup verifies its chain ID');
+  check(calls.some(([url,method])=>url!==CFG.katRpc&&method==='eth_call'),true,'An independent provider supplies the backup reading');
+  if(mode==='wrong-chain'||mode==='stale')check(calls.some(([url,m])=>url===CFG.katRpc&&m==='eth_call'),false,'Invalid peers cannot supply balances');
+ }
+ mode='archive';
+ const current=await readVkatHoldings();
+ check(current.network.avkat_rate_7d,null,'Missing comparison stays unavailable');
+ check(current.holdings.avkat.amount,130,'An unavailable weekly comparison cannot block current holdings');
+ mode='reorg';await assert.rejects(readVkatHoldings());checks++;
+ mode='html-all';await handler({query:{view:'holdings'},headers:{}},response);
+ check(response.code,502,'An HTML gateway page cannot become a successful response');
+ check(response.headers['cache-control'],'no-store','A gateway error must never replace current amounts');
+ check(response.headers['content-type'],'application/json; charset=utf-8','Always return JSON from the API');
+ assert.doesNotMatch(response.body.error,/Unexpected token|DOCTYPE|private provider|JSON/i);checks++;
  mode='collateral';await handler({query:{view:'holdings'},headers:{}},response);
  check(response.code,502,'Incomplete holdings cannot be published as success');check(response.headers['cache-control'],'no-store','A failed holdings reading cannot be cached as fresh');
 }finally{globalThis.fetch=native;}

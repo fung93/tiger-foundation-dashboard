@@ -1,4 +1,4 @@
-import {publicReadFetch} from './_read-context.mjs';
+import {publicReadFetch,peerHealth,safeRpcMessage} from './_read-context.mjs';
 /* ============================================================================
    api/vkat: Alex's vKAT votes and their rewards, for the vKAT page.
 
@@ -10,11 +10,11 @@ import {publicReadFetch} from './_read-context.mjs';
 
    Read-only: no keys, no wallet, nothing signed.
    ========================================================================== */
-import { CFG, multi, rpc, keccakHex } from './_core.mjs';
-import {MARKETS,MORPHO} from '../morpho-core.mjs';
+import { CFG, multi, rpc, keccakHex, currentBlock } from './_core.mjs';
+import {MARKETS,MORPHO,RPCS} from '../morpho-core.mjs';
 import {collectKatanaRevenue} from './_katana-revenue.mjs';
 import {createLiveCache,fetchJSON,requestOrigin} from './_live-cache.mjs';
-import { VOTER, VKAT_NFT, ESCROW, KAT, WALLETS, VOTE_TOPIC, RESET_TOPIC, epochOf, epochStart, voteClose, voteFromLog,
+import { CHAIN, freshVkatHoldings, VOTER, VKAT_NFT, ESCROW, KAT, WALLETS, VOTE_TOPIC, RESET_TOPIC, epochOf, epochStart, voteClose, voteFromLog,
   bribeRows, voteBook, standingVotes, emptyLedger, validateLedger } from '../vkat-core.mjs';
 
 const RPC = CFG.katRpc, MERKL = 'https://api.merkl.xyz/v4';
@@ -40,20 +40,20 @@ const PRICED = {
   '0x0913da6da4b42f538b445599b46bb4622342cf52': { pool: '0x744676b3ced942d78f9b8e9cd22246db5c32395c', usd: (s) => s * s * 100 },       /* vbWBTC/vbUSDC: vbWBTC token0 */
 };
 
-export function vkatReaders() {
+export function vkatReaders(readRpc=rpc) {
   const blocks = new Map();
   const io = {
-    getLogs: (filter) => rpc(RPC, 'eth_getLogs', [filter]),
+    getLogs: (filter) => readRpc(RPC, 'eth_getLogs', [filter]),
     tip: async () => {
-      const n = Number(BigInt(await rpc(RPC, 'eth_blockNumber', [])));
-      const b = await rpc(RPC, 'eth_getBlockByNumber', [hex(n), false]);
+      const n = Number(BigInt(await readRpc(RPC, 'eth_blockNumber', [])));
+      const b = await readRpc(RPC, 'eth_getBlockByNumber', [hex(n), false]);
       return { head: n, headTs: Number(BigInt(b.timestamp)) };
     },
     /* the block at a time: Katana makes one a second, so guess and correct twice */
     blockAt: async (ts, head, headTs) => {
       let n = Math.max(1, Math.min(head, head - (headTs - ts)));
       for (let k = 0; k < 3; k++) {
-        if (!blocks.has(n)) blocks.set(n, Number(BigInt((await rpc(RPC, 'eth_getBlockByNumber', [hex(n), false])).timestamp)));
+        if (!blocks.has(n)) blocks.set(n, Number(BigInt((await readRpc(RPC, 'eth_getBlockByNumber', [hex(n), false])).timestamp)));
         const off = ts - blocks.get(n);
         if (Math.abs(off) <= 2) break;
         n = Math.max(1, Math.min(head, n + off));
@@ -64,7 +64,7 @@ export function vkatReaders() {
       if (STABLE.has(token)) return 1;
       const p = PRICED[token];
       if (!p) return null;
-      const r = await rpc(RPC, 'eth_call', [{ to: p.pool, data: '0x3850c7bd' }, block === 'latest' ? 'latest' : hex(block)]);
+      const r = await readRpc(RPC, 'eth_call', [{ to: p.pool, data: '0x3850c7bd' }, block === 'latest' ? 'latest' : hex(block)]);
       if(typeof r!=='string'||!/^0x[0-9a-f]+$/i.test(r)||r.length<66)return null;
       const sqrt=Number(word(r,0))/2**96,price=sqrt>0?p.usd(sqrt):null;
       return Number.isFinite(price)&&price>0?price:null;
@@ -153,16 +153,16 @@ export async function advanceVkat(file, io, { head, headTs }) {
 export const rewardsByEpoch = (f) => f.rewards.map((r) => ({ ...r, epoch: epochOf(f.campaigns[r.campaign][1] - 1) }));
 
 /* the vKAT locks both wallets hold now */
-async function readLocks(block='latest') {
-  const bal = await multi(RPC, WALLETS.map((w) => ({ to: VKAT_NFT, data: '0x70a08231' + pad(w).slice(2) })),block);
+async function readLocks(block='latest',batch=multi) {
+  const bal = await batch(RPC, WALLETS.map((w) => ({ to: VKAT_NFT, data: '0x70a08231' + pad(w).slice(2) })),block);
   const owned = [];
   WALLETS.forEach((w, i) => {if(!bal[i]?.ok||bal[i].data.length<66)throw Error('Personal vKAT ownership could not be read');
     const n=Number(word(bal[i].data,0));if(!Number.isSafeInteger(n)||n>100)throw Error('Personal vKAT enumeration is incomplete');
     for (let k = 0; k < n; k++) owned.push({ w, k }); });
-  const ids = await multi(RPC, owned.map(({ w, k }) => ({ to: VKAT_NFT, data: '0x2f745c59' + pad(w).slice(2) + pad(k.toString(16)).slice(2) })),block);
+  const ids = await batch(RPC, owned.map(({ w, k }) => ({ to: VKAT_NFT, data: '0x2f745c59' + pad(w).slice(2) + pad(k.toString(16)).slice(2) })),block);
   if(ids.some(r=>!r?.ok||r.data.length<66))throw Error('Personal vKAT lock IDs could not be read');
   const locks = owned.map((o, i) => ({ wallet: o.w, id: ids[i].ok ? Number(word(ids[i].data, 0)) : null })).filter((l) => l.id !== null);
-  const reads = await multi(RPC, locks.flatMap((l) => [{ to: ESCROW, data: sel('locked(uint256)') + pad(l.id.toString(16)).slice(2) }, { to: ESCROW, data: sel('votingPower(uint256)') + pad(l.id.toString(16)).slice(2) }]),block);
+  const reads = await batch(RPC, locks.flatMap((l) => [{ to: ESCROW, data: sel('locked(uint256)') + pad(l.id.toString(16)).slice(2) }, { to: ESCROW, data: sel('votingPower(uint256)') + pad(l.id.toString(16)).slice(2) }]),block);
   if(locks.some((_,i)=>!reads[2*i]?.ok||reads[2*i].data.length<130))throw Error('Personal vKAT amounts could not be read');
   return locks.map((l, i) => ({ ...l, kat: reads[2 * i].ok ? Number(word(reads[2 * i].data, 0)) / 1e18 : null, since: reads[2 * i].ok ? Number(word(reads[2 * i].data, 1)) : null,
     power: reads[2 * i + 1].ok ? Number(word(reads[2 * i + 1].data, 0)) / 1e18 : null }));
@@ -174,11 +174,13 @@ async function readLocks(block='latest') {
    a block a second). avKAT's KAT is itself one vKAT lock, its compound strategy's, so it is
    part of the total locked. */
 const AVKAT = '0x7231dbacdfc968e07656d12389ab20de82fbfceb';
-async function readNetwork(head) {
+async function readNetwork(head,batch=multi) {
   const one = pad((10n ** 18n).toString(16)).slice(2);
   const calls = [{ to: ESCROW, data: sel('totalLocked()') }, { to: VKAT_NFT, data: sel('totalSupply()') }, { to: KAT, data: sel('totalSupply()') },
     { to: AVKAT, data: sel('totalSupply()') }, { to: AVKAT, data: sel('totalAssets()') }, { to: AVKAT, data: sel('convertToAssets(uint256)') + one }];
-  const [now, week] = await Promise.all([multi(RPC, calls, hex(head)), multi(RPC, [calls[5]], hex(head - 7 * 86400))]);
+  // A missing historical rate removes only the seven-day comparison.
+  const [now, week] = await Promise.all([batch(RPC, calls, hex(head)),
+    batch(RPC, [calls[5]], hex(head - 7 * 86400)).catch(()=>[])]);
   const val = (r, d = 18) => { if (!r || !r.ok || r.data.length < 66) throw new Error('a network total did not answer'); return Number(word(r.data, 0)) / 10 ** d; };
   return { locked: val(now[0]), locks: val(now[1], 0), kat_supply: val(now[2]), avkat_supply: val(now[3]), avkat_kat: val(now[4]),
     avkat_rate: val(now[5]), avkat_rate_7d: week[0] && week[0].ok && week[0].data.length >= 66 ? val(week[0]) : null };
@@ -210,20 +212,41 @@ export async function readVkat(saved, now = Math.floor(Date.now() / 1000)) {
 /* The holdings page has no dependency on gauge voting, Merkl rewards or a vote
    ledger. All amounts and the conversion rate share one pinned Katana block. */
 export async function readVkatHoldings(){
-  const io=vkatReaders(),{head,headTs}=await io.tip(),tag=hex(head),markets=MARKETS.filter(m=>m.collateral_token==='avKAT');
+  // Only share completed health facts. Every request owns its own I/O and
+  // has a deadline shorter than the page's timeout, including peer changes.
+  const until=Date.now()+18000;
+  const pool=globalThis.TigerRpc.createPool({urls:RPCS,chainId:CHAIN,fetch:publicReadFetch,
+    timeoutMs:3000,paceMs:60,errorMessage:safeRpcMessage,health:peerHealth('vkat:holdings')});
+  const readRpc=(_url,method,params,{validate}={})=>{
+    const remaining=until-Date.now();
+    if(remaining<=0)throw Error('Holdings read timed out');
+    return pool(method,params,{totalTimeoutMs:remaining,validate(value){
+      if(method==='eth_getBlockByNumber'&&!/^0x[0-9a-f]{64}$/i.test(value?.hash))return false;
+      if(method==='eth_call'&&(typeof value!=='string'||!/^0x[0-9a-f]{64,}$/i.test(value)))return false;
+      return !validate||validate(value);
+    }});
+  };
+  const batch=(url,calls,block)=>multi(url,calls,block,readRpc);
+  const tip=await currentBlock(RPC,{readRpc}),head=Number(tip.number),headTs=Number(tip.timestamp),tag=hex(head);
+  const markets=MARKETS.filter(m=>m.collateral_token==='avKAT');
   const collateral=WALLETS.flatMap(wallet=>markets.map(m=>({to:MORPHO,data:sel('position(bytes32,address)')+m.id.slice(2)+pad(wallet).slice(2)})));
-  const [locks,network,katUsd,personal]=await Promise.all([readLocks(tag),readNetwork(head),io.priceAt(KAT,head),
-    multi(RPC,[...WALLETS.map(wallet=>({to:AVKAT,data:sel('balanceOf(address)')+pad(wallet).slice(2)})),...collateral],tag)]);
+  const [locks,network,katUsd,personal]=await Promise.all([readLocks(tag,batch),readNetwork(head,batch),vkatReaders(readRpc).priceAt(KAT,head),
+    batch(RPC,[...WALLETS.map(wallet=>({to:AVKAT,data:sel('balanceOf(address)')+pad(wallet).slice(2)})),...collateral],tag)]);
+  // Reject results if the pinned block changed during a failover.
+  await readRpc(RPC,'eth_getBlockByNumber',[tag,false],{validate:b=>
+    Number(b.number)===head&&Number(b.timestamp)===headTs&&b.hash===tip.hash});
   const read=(r,words,label)=>{if(!r?.ok||r.data.length<2+words*64)throw Error(label+' could not be read');return r.data;};
   let walletRaw=0n,collateralRaw=0n;
   personal.slice(0,WALLETS.length).forEach(r=>walletRaw+=word(read(r,1,'Wallet avKAT'),0));
   personal.slice(WALLETS.length).forEach(r=>collateralRaw+=word(read(r,3,'avKAT collateral'),2));
   if(!Number.isFinite(katUsd)||!(katUsd>0)||!Number.isFinite(network.avkat_rate)||!(network.avkat_rate>0))throw Error('The current holding prices are unavailable');
   const wallet=Number(walletRaw)/1e18,collateralAmount=Number(collateralRaw)/1e18,total=wallet+collateralAmount,vkat=locks.reduce((n,l)=>n+l.kat,0);
-  return {schemaVersion:'katana-holdings-v1',at:headTs,head,head_ts:headTs,kat_usd:katUsd,network,locks,
+  const view={schemaVersion:'katana-holdings-v1',at:headTs,head,head_ts:headTs,kat_usd:katUsd,network,locks,
     holdings:{vkat:{amount:vkat,value_usd:vkat*katUsd,scope:'vKAT NFTs held by the two tracked wallets'},
       avkat:{amount:total,wallet_amount:wallet,collateral_amount:collateralAmount,raw:(walletRaw+collateralRaw).toString(),
         kat_equivalent:total*network.avkat_rate,value_usd:total*network.avkat_rate*katUsd,scope:'Wallet balances plus Morpho collateral; LP token exposure is separate'}},health:{notes:[]}};
+  if(!freshVkatHoldings(view))throw Error('Incomplete current Katana holdings');
+  return view;
 }
 
 export default async function handler(req, res) {
@@ -239,7 +262,7 @@ export default async function handler(req, res) {
   }
   if(query.view==='holdings'){
     try{return res.status(200).end(JSON.stringify(await readVkatHoldings()));}
-    catch(e){res.setHeader('cache-control','no-store');return res.status(502).end(JSON.stringify({error:String(e.message||e)}));}
+    catch{res.setHeader('cache-control','no-store');return res.status(502).end(JSON.stringify({error:'Katana holdings are temporarily unavailable.'}));}
   }
   let saved = null;
   try {
