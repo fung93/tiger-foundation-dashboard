@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#050505">
-<link rel="modulepreload" href="/uni-trade.js?v=220">
+<link rel="modulepreload" href="/uni-trade.js?v=222">
 <script src="/theme.js"></script>
 <title>UNI HUB · Tiger Foundation</title>
 <link rel="icon" href="/icons/favicon-32.png">
@@ -20,7 +20,7 @@
 <script src="/i18n-zh.js?v=216"></script>
 <script src="/i18n.js?v=194"></script>
 <link rel="stylesheet" href="/i18n.css?v=194">
-<link rel="stylesheet" href="/uni-trade.css?v=218">
+<link rel="stylesheet" href="/uni-trade.css?v=222">
 </head>
 <body class="themed-page">
 <header><div class="hdr-inner">
@@ -41,8 +41,8 @@
   <div class="uni-trade-cards">
     <div class="card uni-average-card"><div class="label">Average buy price</div><div id="uniPrice" class="uni-trade-value">—</div><div class="uni-trade-help"><span>Current price</span>: <span id="uniCurrentPrice">—</span></div></div>
     <div class="card"><div class="label">UNI held</div><div id="uniHeld" class="uni-trade-value">—</div><div id="uniHeldDetail" class="uni-trade-help">Wallet + open LPs</div></div>
-    <div class="card"><div class="label">Capital</div><div id="uniCapital" class="uni-trade-value">—</div><div id="uniCapitalDetail" class="uni-trade-help" title="Fresh money invested minus withdrawals. Reinvested UNI or returned LP cash is not new capital. Native network fees are excluded.">Net strategy funding</div></div>
-    <div class="card"><div class="label">Value now</div><div id="uniWorth" class="uni-trade-value">—</div><div id="uniWorthDetail" class="uni-trade-help" title="Wallet UNI, both tokens in open UNI LPs, returned strategy cash and pending principal or fees. Each amount is counted once.">Includes returned LP cash</div></div>
+    <div class="card uni-total-card"><div class="label">Capital</div><div id="uniCapital" class="uni-trade-value">—</div><div id="uniCapitalDetail" class="uni-trade-help" title="Fresh money invested minus withdrawals. Reinvested UNI or returned LP cash is not new capital. Native network fees are excluded.">Net strategy funding</div></div>
+    <div class="card uni-total-card"><div class="label">Value now</div><div id="uniWorth" class="uni-trade-value">—</div><div id="uniWorthDetail" class="uni-trade-help" title="Wallet UNI, both tokens in open UNI LPs, returned strategy cash and pending principal or fees. Each amount is counted once.">Includes returned LP cash</div></div>
     <div class="card uni-pnl-card"><div class="label">P&amp;L</div><button type="button" id="uniPnlRecordBtn" class="uni-record-button" title="P&amp;L record" aria-label="Open P&amp;L record" aria-haspopup="dialog" aria-controls="uniPnlRecord"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 7h4M3 12h4M3 17h4M10 8h6M10 12h6M10 16h4"/></svg></button><div id="uniPnl" class="uni-trade-value">—</div><div id="uniPnlDetail" class="uni-trade-help">Realized + current</div></div>
   </div>
   <div class="uni-trade-section"><div class="label">Current UNI LPs</div><a class="uni-trade-link" href="/lp.html">LP Book ↗</a></div>
@@ -62,6 +62,6 @@
   <div id="uniPnlRecordBody"></div>
 </dialog>
 <script src="/lpcards.js?v=216"></script>
-<script type="module" src="/uni-trade.js?v=220"></script>
+<script type="module" src="/uni-trade.js?v=222"></script>
 </body>
 </html>

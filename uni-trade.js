@@ -86,10 +86,11 @@ function renderTotals(){
  const retained=(!liveCash||!record)&&!!lastStrategyTotals;
  record||=lastStrategyTotals;
  const label=(name,n)=>'<span>'+name+'</span> <span>'+esc(money(n))+'</span>';
+ const extra=(name,n)=>n>.004?' <span class="uni-extra">· '+label(name,n)+'</span>':'';
  $('uniCapital').textContent=money(record?.capitalUsd);
- $('uniCapitalDetail').innerHTML=record?label('Original',record.originalUsd)+' · '+label('Added',record.addedUsd)+(record.withdrawnUsd>.004?' · '+label('Withdrawn',record.withdrawnUsd):''):'Reading strategy cash history…';
+ $('uniCapitalDetail').innerHTML=record?label('Original',record.originalUsd)+' · '+label('Added',record.addedUsd)+extra('Withdrawn',record.withdrawnUsd):'Reading strategy cash history…';
  $('uniWorth').textContent=money(record?.valueNowUsd);
- $('uniWorthDetail').innerHTML=record?label('Wallet',record.walletValueUsd)+' · '+label('LP',record.lpValueUsd)+' · '+label('Cash',record.cashUsd)+(record.pendingValueUsd>.004?' · '+label('Pending',record.pendingValueUsd):''):'Includes returned LP cash';
+ $('uniWorthDetail').innerHTML=record?label('Wallet',record.walletValueUsd)+' · '+label('LP',record.lpValueUsd)+' · '+label('Cash',record.cashUsd)+extra('Pending',record.pendingValueUsd):'Includes returned LP cash';
  $('uniPnl').textContent=money(record?.pnlUsd);$('uniPnl').className='uni-trade-value '+(record?.pnlUsd>.004?'up':record?.pnlUsd<-.004?'down':'');
  $('uniPnlDetail').innerHTML=record?label('Realized',record.realizedUsd)+' · '+label('Current',record.unrealizedUsd):'Realized + current';
  const hasError=!verifiedBook&&(strategyFailed||Object.keys(strategy?.errors||{}).length);
