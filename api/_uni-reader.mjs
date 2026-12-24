@@ -21,10 +21,11 @@ function validBlock(row, tag) {
 }
 
 const livePeers=new Map();
-export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxRequests=64,nowMs=()=>Date.now(),minIntervalMs=0,rateRetries=0,retryDelayMs=250,requestTimeoutMs=3500,preferHealthy=false}={}){
+export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxRequests=64,nowMs=()=>Date.now(),minIntervalMs=0,rateRetries=0,retryDelayMs=250,requestTimeoutMs=3500,preferHealthy=false,rotate=false}={}){
   const urls=rpcSources(chain.key,chain.rpcs),deadline=nowMs()+timeoutMs,disabled=new Map(),peerKey=chain.id+':'+urls.join(','),prior=preferHealthy&&livePeers.get(peerKey);
   const facts=(fetcher===publicReadFetch&&peerHealth('uni:'+peerKey))||{verified:new Set(),cooldown:new Map(),failures:new Map(),methodCooldown:new Map(),methodFailures:new Map(),preferred:0},verified=facts.verified;
   let used=0,preferred=prior&&urls.includes(prior.url)?urls.indexOf(prior.url):facts.preferred,nextSend=0;
+  if(rotate)preferred=(preferred+1)%urls.length;
   async function sendOnce(url,method,params){
     const slot=Math.max(nowMs(),nextSend);nextSend=slot+minIntervalMs;
     if(slot>nowMs())await new Promise(resolve=>setTimeout(resolve,slot-nowMs()));
@@ -64,6 +65,7 @@ export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxR
           else{facts.methodCooldown.set(methodKey,nowMs()+60000);facts.methodFailures.set(methodKey,e);}
         }
         else if(/429|rate.?limit|too many requests|quota|capacity/i.test(e.message))facts.cooldown.set(url,nowMs()+10000);
+        else if(preferHealthy&&/timed out|timeout|HTTP 5\d\d/i.test(e.message))facts.cooldown.set(url,nowMs()+3000);
         if(method==='eth_getLogs'&&uniLogRangeError(e))rangeError=e;
         if(unavailableMethod(e)){if(!disabled.has(url))disabled.set(url,new Set());disabled.get(url).add(method);}}
     }
@@ -242,7 +244,32 @@ export async function readUniPools({now=Math.floor(Date.now()/1000),readChain=re
   if(!Array.isArray(onlyChains)||!onlyChains.length||onlyChains.some(key=>!Object.hasOwn(UNI_CHAINS,key)))throw Error('Invalid UNI chain scope');
   const chains=await Promise.all(Object.values(UNI_CHAINS).map(async chain=>{
     if(!onlyChains.includes(chain.key))return {key:chain.key,name:chain.name,status:'unavailable',at:null,pools:[],reason:'not_requested',notes:[]};
-    try{return await readChain(chain,{now,savedPools:saved?.pools||[],currentTimeoutMs,historyTimeoutMs,archiveTimeoutMs,maxHistoryRequests,currentOnly});}catch(e){return {key:chain.key,name:chain.name,status:'unavailable',at:null,pools:[],reason:uniFailureReason(e),notes:['The live pool source could not be reached. Previous readings are retained.']};}
+    const options={now,savedPools:saved?.pools||[],currentTimeoutMs,historyTimeoutMs,archiveTimeoutMs,maxHistoryRequests,currentOnly};
+    const unavailable=e=>({key:chain.key,name:chain.name,status:'unavailable',at:null,pools:[],reason:uniFailureReason(e),notes:['The live pool source could not be reached. Previous readings are retained.']});
+    if(!currentOnly){
+      try{return await readChain(chain,options);}catch(e){return unavailable(e);}
+    }
+    // Retry just the missing network from a new pinned head. Never combine
+    // partial contracts from different blocks or retry a slow archive read.
+    const budget=currentTimeoutMs??5800,until=Date.now()+budget;
+    let best;
+    for(let attempt=0;attempt<2;attempt++){
+      const remaining=until-Date.now();
+      if(remaining<=0)break;
+      try{
+        const timeoutMs=attempt?remaining:Math.min(remaining,Math.ceil(budget*2/3));
+        // Two networks x two passes x ten requests leave six Worker calls
+        // for wallet balances and rechecking both block hashes.
+        const rpc=createUniRpc(chain,{timeoutMs,requestTimeoutMs:1000,maxRequests:10,preferHealthy:true,rotate:attempt>0});
+        const row=await readChain(chain,{...options,rpc,currentTimeoutMs:timeoutMs});
+        if(row.quoteComplete&&row.pools.length)return row;
+        if(!best?.pools.length||row.pools.length)best={...row,quoteComplete:false,status:'partial',reason:'contract_read_failed'};
+      }catch(e){
+        if(!best?.pools.length)best=unavailable(e);
+        if(e.budgetExhausted)break;
+      }
+    }
+    return best||unavailable(Error('UNI reading timed out'));
   }));
   return {schemaVersion:1,checkedAt:now,chains,pools:chains.flatMap(c=>c.pools)};
 }

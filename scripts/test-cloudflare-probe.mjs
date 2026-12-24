@@ -50,6 +50,27 @@ eq(report.revenueComplete,false,'Reachable income readings distinguish incomplet
 eq(report.revenueDaysOf30,{swap:30,perps:30,vault_bridge:0,sequencer:0},'The probe reports coverage without publishing amounts');
 eq((await probe('/api/vkat?view=revenue',{fetcher:response({...revenue,status:'unavailable'})})).ok,false,'An unavailable history cannot pass by schema alone');
 eq((await probe('/api/uni?view=history&chain=base',{fetcher:response({scope:['base'],coverage:{base:{current:true}},trades:[{chain:'base',verified:false,usd:null}]})})).ok,false,'A current cursor cannot hide an unpriced Base buy');
+for(const [key,blocks] of [['base',26808],['bnb',65700]]){
+ const path='/api/uni?view=history&chain='+key;
+ const feed=(gap,error)=>({scope:[key],trades:[],coverage:{[key]:{current:gap===0,remainingBlocks:gap}},errors:error?{[key]:error}:{}});
+ const steps=[feed(blocks,'UNI transfer reading limit reached'),feed(blocks-20000),feed(0)];
+ const resumed=await probeWithRecovery(path,{pause:async()=>{},fetcher:async()=>Response.json(steps.shift())});
+ eq(resumed.ok,true,'A verified history prefix can resume after exhausting the live interval');
+ eq(steps.length,0,'The last retry has to prove the whole gap');
+ const limited=feed(blocks,'UNI transfer source HTTP 429');
+ let trials=0;
+ const stalled=await probeWithRecovery(path,{pause:async ms=>eq(ms,10000,'Honor the transfer cooldown'),fetcher:async()=>{trials++;return Response.json(limited);}});
+ eq(stalled.ok,false,'A repeated quota failure is visible');
+ eq(stalled.remainingBlocks,{[key]:blocks},'Report the unread interval without wallet data');
+ eq(trials,3,'A stuck checkpoint cannot retry indefinitely');
+ for(const bad of [feed(blocks,'UNI transfer checkpoint changed'),feed(blocks,'UNI transfer source HTTP 403'),
+   {...feed(0),trades:[{chain:key,verified:false,usd:null}]},{...feed(blocks),coverage:{[key]:{current:true,remainingBlocks:blocks}}}]){
+  trials=0;
+  const denied=await probeWithRecovery(path,{pause:async()=>{},fetcher:async()=>{trials++;return Response.json(bad);}});
+  eq(denied.ok,false,'Neither an unverifiable proof nor a contradictory coverage claim can pass');
+  if(bad.errors[key]||!bad.coverage[key].remainingBlocks)eq(trials,1,'No blind retries for invalid proofs');
+ }
+}
 const feeView={health:{complete:true},at:Date.now()/1000,expected_pair_count:2,fee_pools:['A/B','A/B','C/D'].map(pairKey=>({pairKey,status:'fresh',recent:Object.fromEntries([7,14,21,30].map(d=>[d,{complete:true}]))}))};
 eq((await probe('/api/strategy',{fetcher:response({...feeView,fee_pools:feeView.fee_pools.map(p=>({...p,recent:null}))})})).ok,false,'Missing ranges prevent a successful Strategy probe');
 eq((await probe('/api/strategy',{fetcher:response(feeView)})).ok,true,'Multiple fee tiers do not disguise complete token-pair coverage');

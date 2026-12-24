@@ -13,7 +13,8 @@ export function createUniLiveReader({readSaved=async()=>JSON.parse(await readFil
  const remember=value=>{validateUniSnapshot(value);latest=mergeUniSnapshots(latest||emptyUniSnapshot(),value);};
  const read=()=>cache('current',async()=>{
   let saved;try{saved=validateUniSnapshot(await readSaved());}catch{saved=emptyUniSnapshot();}
-  const baseline=mergeUniSnapshots(latest||emptyUniSnapshot(),saved),next=await readPools({saved:baseline,currentOnly:true,currentTimeoutMs:5000});
+  // Leave room inside the nine-second client deadline for the wallet proof.
+  const baseline=mergeUniSnapshots(latest||emptyUniSnapshot(),saved),next=await readPools({saved:baseline,currentOnly:true,currentTimeoutMs:5800});
   latest=mergeUniSnapshots(latest||baseline,mergeUniSnapshots(baseline,next));return latest;
  });
  const market=()=>marketCache('market',async()=>{

@@ -16,15 +16,23 @@ export function verificationWebsite(value=VERIFICATION_WEBSITES[0]){
 export const WEBSITE=verificationWebsite(process.env.TIGER_WEBSITE_ORIGIN||undefined);
 const pricedTrades=(v,chain)=>Array.isArray(v.trades)&&!v.errors?.[chain+'_cost']
   &&v.trades.filter(t=>t.chain===chain).every(t=>t.verified===true&&Number.isFinite(t.usd)&&Number.isFinite(t.price));
+const liveUni='/api/uni?view=live',historyUni=chain=>'/api/uni?view=history&chain='+chain;
+const currentQuote=(v,key)=>{
+  const c=v.chains?.find(row=>row.key===key);
+  return c?.quoteComplete===true&&Number.isSafeInteger(c.at)&&Math.abs(Date.now()/1000-c.at)<=180
+    &&v.pools?.some(p=>p.chain===key&&!p.retained&&p.at===c.at&&p.block===c.block&&Number.isFinite(p.price)&&p.price>0);
+};
+const currentTrades=(v,key)=>v.scope?.length===1&&v.scope[0]===key&&v.coverage?.[key]?.current===true
+  &&v.coverage[key].remainingBlocks===0&&!v.errors?.[key]&&pricedTrades(v,key);
 export const CHECKS=[
   ['/lpbook.json',v=>Number.isSafeInteger(v.runs?.at(-1)?.ts)&&Date.now()-v.runs.at(-1).ts*1000>=-60000
     &&Date.now()-v.runs.at(-1).ts*1000<=90*60000&&!Object.keys(v.runs.at(-1).errors||{}).length
     &&['katana','robinhood','base'].every(chain=>v.runs.at(-1).behind?.[chain]===0)],
   ['/api/morpho',v=>v.full===true&&Array.isArray(v.markets)&&v.markets.length===4],
-  ['/api/uni?view=live',v=>Array.isArray(v.chains)&&v.chains.length===2&&v.chains.every(c=>c.quoteComplete===true)],
+  [liveUni,v=>Array.isArray(v.chains)&&v.chains.length===2&&['base','bnb'].every(key=>currentQuote(v,key))],
   ['/api/uni?view=market',v=>v.complete===true&&v.schemaVersion==='uni-market-view-v1'],
-  ['/api/uni?view=history&chain=base',v=>v.scope?.[0]==='base'&&v.coverage?.base.current===true&&pricedTrades(v,'base')],
-  ['/api/uni?view=history&chain=bnb',v=>v.scope?.[0]==='bnb'&&v.coverage?.bnb.current===true&&pricedTrades(v,'bnb')],
+  [historyUni('base'),v=>currentTrades(v,'base')],
+  [historyUni('bnb'),v=>currentTrades(v,'bnb')],
   ['/api/uni?view=strategy',v=>v.complete===true&&!!v.book],
   ['/api/lpbook?scope=uni',v=>v.uni?.complete===true],
   ['/api/lpbook?view=base-portfolio',v=>v.complete===true&&v.schemaVersion==='base-portfolio-v1'],
@@ -79,6 +87,12 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
     const sourceFailures=Array.isArray(failures)?Object.fromEntries(failures.map((error,i)=>['reading_'+i,failureCategory(String(error))])):
       failures&&typeof failures==='object'?Object.fromEntries(Object.entries(failures)
         .filter(([key])=>/^[a-z0-9 ():_-]{1,60}$/i.test(key)).map(([key,error])=>[key,failureCategory(String(error))])):{};
+    if(path===liveUni&&!ok&&Array.isArray(value?.chains)){
+      for(const key of ['base','bnb'])if(!currentQuote(value,key)){
+        const reason=value.chains.find(c=>c.key===key)?.reason;
+        sourceFailures[key]=/^(?:budget_exhausted|timeout|rate_limited|contract_read_failed|stale_chain|chain_mismatch|source_http_\d{3})$/.test(reason)?reason:'source_unavailable';
+      }
+    }
     const progress=value?.health?.behind||(value?.schemaVersion==='uni-strategy-view-v1'
       ?Object.fromEntries(Object.entries(value.book?.chains||{}).map(([key,state])=>[key,state.head-state.cursor]))
       :Object.fromEntries(Object.entries(value?.coverage||{}).filter(([key])=>!value.scope||value.scope.includes(key)).map(([key,c])=>[key,c?.remainingBlocks])));
@@ -102,11 +116,24 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
 }
 
 export async function probeWithRecovery(path,{attempts=8,pause=ms=>new Promise(r=>setTimeout(r,ms)),...options}={}){
-  let result;
+  const chain=['base','bnb'].find(key=>path===historyUni(key));
+  let result,previousGap=Infinity,stalled=0;
   for(let attempt=0;attempt<attempts;attempt++){
     result=await probe(path,options);
-    if(result.ok||result.reason!=='history_backlog')return result;
-    if(attempt+1<attempts)await pause(5000);
+    if(result.ok||attempt+1===attempts)return result;
+    const failures=Object.values(result.sourceFailures||{});
+    if(chain){
+      // A timed-out later batch can still leave a verified prefix. Resume
+      // only a real gap, never a changed receipt, missing price or denied RPC.
+      const gap=result.remainingBlocks?.[chain];
+      if(!gap||failures.some(reason=>!['reading_budget','timeout','rate_limited'].includes(reason)))return result;
+      stalled=gap<previousGap?0:stalled+1;
+      if(stalled>=2)return result;
+      previousGap=gap;
+    }else if(path===liveUni){
+      if(attempt>=1||!failures.length||failures.some(reason=>!['budget_exhausted','timeout','rate_limited','stale_chain','source_unavailable','contract_read_failed'].includes(reason)))return result;
+    }else if(result.reason!=='history_backlog')return result;
+    await pause(failures.includes('rate_limited')?10000:5000);
   }
   return result;
 }

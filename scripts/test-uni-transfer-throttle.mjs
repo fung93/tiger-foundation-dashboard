@@ -16,7 +16,7 @@ let clock=realNow(),waits=[];
 try{
  Date.now=()=>clock;
  globalThis.setTimeout=(fn,ms)=>{
-  if(ms<10000)return realTimer(fn,ms);
+  if(ms<10000&&ms!==1000)return realTimer(fn,ms);
   waits.push(ms);clock+=ms;return realTimer(fn,0);
  };
  const options={job:true,timeoutMs:60000,requestTimeoutMs:500};
@@ -62,5 +62,22 @@ try{
  assert.equal(scans,4);assert.deepEqual(waits,[10000,10000]);
  assert.equal(state.recentCursor,25000);assert.equal(state.recentHash,hash);
  assert.deepEqual(book.trades,[]);assert.deepEqual(book.flows,[]);
+
+ // Recent scheduled scans pace full batches and bind every group to the
+ // selected chain head. The archive tests above keep their original shape.
+ waits=[];
+ const recentTip={number:50000,hash},recent=createUniTransferBatch(chain,{...options,recentTip,fetcher:async(url,{body})=>{
+  assert.equal(url,first);
+  const q=JSON.parse(body);
+  if(q.method==='eth_chainId')return Response.json({id:q.id,result:'0x38'});
+  assert.equal(q.at(-1).method,'eth_getBlockByNumber');
+  assert.equal(q.at(-1).params[0],'0xc350');
+  return Response.json(q.map(({id,method})=>({id,result:method==='eth_getLogs'?[]:{number:'0xc350',hash}})));
+ }});
+ for(const [fromBlock,toBlock] of [['0x1','0x4e20'],['0x4e21','0x9c40']]){
+  assert.deepEqual(await recent(filters.map(f=>({...f,fromBlock,toBlock}))),[[],[]]);
+ }
+ assert.deepEqual(waits,[1000]);
+ await assert.rejects(recent(filters.map(f=>({...f,fromBlock:'0xc350',toBlock:'0xc351'}))),/Invalid fixed/);
 }finally{Date.now=realNow;globalThis.setTimeout=realTimer;}
 console.log('Scheduled BNB transfer cooldown, bounded retries, live reads and checkpoint safety passed.');

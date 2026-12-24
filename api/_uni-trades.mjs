@@ -357,7 +357,7 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
         readBatch:readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):undefined};
       // Current fills have their own checkpoint and budget. An archive backfill
       // must not hold live reads behind months of old empty BNB blocks.
-      await scanUniFlows(book,chain,rpc,tip,{...flowOptions,recent:true,maxWindows:maxRecentWindows,...(job&&chain.key==='bnb'?{windowBlocks:25000}:{})});
+      await scanUniFlows(book,chain,rpc,tip,{...flowOptions,recent:true,maxWindows:maxRecentWindows,windowBlocks:20000});
       if(maxTransferWindows>0)try{await scanUniFlows(book,chain,rpc,tip,{...flowOptions,maxWindows:historyCovered(state)?0:maxTransferWindows});}catch(error){historyErrors[chain.key]=String(error.message).slice(0,160);}
       if(historyCovered(state))delete historyErrors[chain.key];
       else if(!historyErrors[chain.key])historyErrors[chain.key]='Earlier transfer history is still syncing';
@@ -373,27 +373,31 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
 }
 /* The lightweight feed only needs new verified UNI fills. It must not wait for
    wallet-wide nonce searches, price discovery or an old inventory backfill. */
-export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,maxRecentWindows=4,budgetMs=6500,windowSizes={},now=Date.now,onlyChains=Object.keys(UNI_CHAINS)}={}){
+export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,onlyChains=Object.keys(UNI_CHAINS),maxRecentWindows=onlyChains.length===1?6:4,budgetMs=onlyChains.length===1?14000:6500,windowSizes={},now=Date.now}={}){
  if(!Array.isArray(onlyChains)||!onlyChains.length||onlyChains.some(key=>!Object.hasOwn(UNI_CHAINS,key))||new Set(onlyChains).size!==onlyChains.length)throw Error('Choose configured UNI networks');
  validUniTradeBook(input);const book=clone(input),errors={},checked={},nextWindowSizes={},at=Math.floor(now()/1000);
  await Promise.all(onlyChains.map(key=>UNI_CHAINS[key]).map(async chain=>{
-  const cap=chain.key==='bnb'?25000:50000;
-  const windowBlocks=Math.min(cap,windowSizes[chain.key]||5000);
+  // A scoped check can cover 120,000 blocks in six checkpoints. Each
+  // 20,000-block checkpoint is two directions x four 5,000-block queries.
+  const scoped=onlyChains.length===1,cap=scoped?20000:chain.key==='bnb'?25000:50000;
+  const windowBlocks=Math.min(cap,windowSizes[chain.key]||(scoped?cap:5000));
   nextWindowSizes[chain.key]=windowBlocks;
   const state=book.chains[chain.key];if(!state){errors[chain.key]='The saved trade checkpoint is not available yet';return;}
   if(state.tradeCheckAt===undefined)state.tradeCheckAt=state.recentCursor===state.head&&!book.errors?.[chain.key]?state.ts:null;
-  const deadline=Date.now()+budgetMs,rpc=rpcFactory?rpcFactory(chain):createUniRpc(chain,{timeoutMs:budgetMs,requestTimeoutMs:800,maxRequests:120,preferHealthy:true});
+  const deadline=Date.now()+budgetMs,rpc=rpcFactory?rpcFactory(chain):createUniRpc(chain,{timeoutMs:budgetMs,requestTimeoutMs:scoped?1400:800,maxRequests:120,preferHealthy:true});
   try{
    const minBlock=Math.max(state.head,state.cursor,state.recentCursor||0,state.transferCursor||0);
    const tip=await readCurrentUniTip(rpc,at,minBlock),head=tip.number;
    state.head=head;state.ts=tip.ts;
-   const read=readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):createUniTransferBatch(chain,{timeoutMs:Math.max(1,deadline-Date.now()),requestTimeoutMs:900,maxRequests:400,preferHealthy:true});
+   const read=readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):createUniTransferBatch(chain,{recentTip:tip,timeoutMs:Math.max(1,deadline-Date.now()),requestTimeoutMs:scoped?1800:900,maxRequests:400,preferHealthy:true});
    // A rejected batch must not force the next poll to attempt the same
    // oversized interval forever. Only resize log reads, never receipt proofs.
    const readBatch=async filters=>{
     try{return await read(filters);}catch(error){
      if(uniLogRangeError(error)||/HTTP (400|413)/.test(error.message))
       nextWindowSizes[chain.key]=Math.max(1,Math.floor(windowBlocks/4));
+     else if(/reading limit|budget|timed out|HTTP 429/i.test(error.message))
+      nextWindowSizes[chain.key]=Math.min(windowBlocks,5000);
      throw error;
     }
    };
