@@ -42,9 +42,9 @@
   "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770"
  ],
  "last_block": {
-  "katana": 51330735,
+  "katana": 51340608,
   "robinhood": 145276100,
-  "base": 74415856
+  "base": 74465250
  },
  "tokens": {
   "vbUSDC@katana": {
@@ -6840,11 +6840,11 @@
    "merkl": {},
    "unpriced": false,
    "range": {
-    "ts": 1798073546,
-    "block": 74415856,
+    "ts": 1798083425,
+    "block": 74465250,
     "in": true,
-    "in_s": 298836,
-    "all_s": 299095
+    "in_s": 308715,
+    "all_s": 308974
    }
   }
  },
@@ -14946,14 +14946,6 @@
  ],
  "runs": [
   {
-   "ts": 1797834196,
-   "behind": {
-    "katana": 0,
-    "robinhood": 0,
-    "base": 0
-   }
-  },
-  {
    "ts": 1797842682,
    "behind": {
     "katana": 0,
@@ -15182,6 +15174,16 @@
    "behind": {
     "katana": 0,
     "robinhood": 0,
+    "base": 0
+   }
+  },
+  {
+   "ts": 1798083419,
+   "errors": {
+    "robinhood": "RPC HTTP 400"
+   },
+   "behind": {
+    "katana": 0,
     "base": 0
    }
   }
@@ -15582,6 +15584,27 @@
    "pp": {
     "robinhood:1458357": -804.63,
     "katana:495640": -76.64
+   },
+   "reward_attribution_version": 2,
+   "reward_rollover_basis": {
+    "katana:492626": 2631.7497890775458,
+    "katana:492808": 0,
+    "katana:493582": 979.2226264163946,
+    "katana:493879": 0,
+    "katana:494956": 0,
+    "katana:495384": 0
+   }
+  },
+  {
+   "ts": 1798083426,
+   "pos": {
+    "base:6998380": {
+     "USDC@base": 4.524917,
+     "UNI@base": 1.11371251
+    }
+   },
+   "pp": {
+    "base:6998380": -2.78
    },
    "reward_attribution_version": 2,
    "reward_rollover_basis": {
