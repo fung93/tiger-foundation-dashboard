@@ -42,9 +42,9 @@
   "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770"
  ],
  "last_block": {
-  "katana": 51401633,
-  "robinhood": 145903696,
-  "base": 74770349
+  "katana": 51405356,
+  "robinhood": 145935021,
+  "base": 74788968
  },
  "tokens": {
   "vbUSDC@katana": {
@@ -6840,11 +6840,11 @@
    "merkl": {},
    "unpriced": false,
    "range": {
-    "ts": 1798144445,
-    "block": 74770349,
+    "ts": 1798148169,
+    "block": 74788968,
     "in": true,
-    "in_s": 369735,
-    "all_s": 369994
+    "in_s": 373459,
+    "all_s": 373718
    }
   }
  },
@@ -15206,17 +15206,42 @@
     "katana:494956": 0,
     "katana:495384": 0
    }
+  },
+  {
+   "ts": 1798148170,
+   "tokens": {
+    "WETH@robinhood": 0.01552805,
+    "USDG@robinhood": 33.814861,
+    "FABLES@robinhood": 25.22319939,
+    "avKAT@katana": 62.23831897,
+    "KAT@katana": 51102.27882188,
+    "vbWBTC@katana": 0.00007684,
+    "vbUSDC@katana": 9.226826,
+    "USDC@base": 33.998197,
+    "UNI@base": 7.16871183
+   },
+   "pnl_usd": -1428.16,
+   "pos": {
+    "base:6998380": {
+     "USDC@base": 6.519684,
+     "UNI@base": 1.55940683
+    }
+   },
+   "pp": {
+    "base:6998380": -2.59
+   },
+   "reward_attribution_version": 2,
+   "reward_rollover_basis": {
+    "katana:492626": 2631.7497890775458,
+    "katana:492808": 0,
+    "katana:493582": 979.2226264163946,
+    "katana:493879": 0,
+    "katana:494956": 0,
+    "katana:495384": 0
+   }
   }
  ],
  "runs": [
-  {
-   "ts": 1797913097,
-   "behind": {
-    "katana": 0,
-    "robinhood": 0,
-    "base": 0
-   }
-  },
   {
    "ts": 1797924550,
    "behind": {
@@ -15445,6 +15470,14 @@
   },
   {
    "ts": 1798144444,
+   "behind": {
+    "katana": 0,
+    "robinhood": 0,
+    "base": 0
+   }
+  },
+  {
+   "ts": 1798148167,
    "behind": {
     "katana": 0,
     "robinhood": 0,
