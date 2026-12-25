@@ -16,19 +16,21 @@
 <link rel="stylesheet" href="/lpbook.css">
 <link rel="stylesheet" href="/lending.css?v=182">
 <link rel="stylesheet" href="/theme.css">
-<link rel="stylesheet" href="/katana.css?v=226">
-<script src="/i18n-zh.js?v=226"></script>
-<script src="/i18n.js?v=194"></script>
-<link rel="stylesheet" href="/i18n.css?v=194">
+<link rel="stylesheet" href="/katana.css?v=227">
+<script src="/i18n-zh.js?v=227"></script>
+<script src="/i18n.js?v=227"></script>
+<link rel="stylesheet" href="/i18n.css?v=227">
 </head>
 <body class="themed-page">
-<header>
+<header class="tf-status-header">
   <div class="hdr-inner">
     <div class="theme-brand">
       <img class="theme-mascot" src="/icons/cute-tiger.svg" alt="" aria-hidden="true">
       <a class="hdr-brand" href="/" title="Tiger Foundation portfolio"><h1><em>Tiger</em> <b>Foundation</b></h1><div class="sub">WEALTH &amp; INVESTMENT DASHBOARD</div></a>
     </div>
-    <div class="theme-actions"></div>
+    <div class="theme-actions">
+      <div class="stamp stale" id="lendingStamp">LOADING<br>&nbsp;</div>
+    </div>
   </div>
 </header>
 <div class="menu-wrap">
@@ -52,7 +54,6 @@
   <section class="katana-section lending-content" id="lending" aria-labelledby="lendingTitle" tabindex="-1">
     <div class="katana-heading">
       <h2 id="lendingTitle">Lending</h2><span class="label">Morpho Blue</span>
-      <div class="stamp stale" id="lendingStamp">LOADING<br>&nbsp;</div>
     </div>
     <div class="health" id="lendingHealth" role="status"></div>
     <div class="lending-overview" id="lendingOverview" aria-live="polite"><div class="card overview-card kat-price-card" data-status="loading"><div class="metric-label">KAT price</div><div class="overview-value">—</div><div class="metric-sub price-status">Waiting for price</div></div><div class="card overview-card avkat-price-card" data-status="loading"><div class="metric-label">avKAT price</div><div class="overview-value">—</div><div class="metric-sub price-status">Waiting for price</div></div><div class="card overview-card"><div class="metric-label">Oracle collateral</div><div class="overview-value">—</div></div><div class="card overview-card"><div class="metric-label">Borrowed</div><div class="overview-value">—</div></div><div class="card overview-card"><div class="metric-label">Average LTV</div><div class="overview-value">—</div></div></div>

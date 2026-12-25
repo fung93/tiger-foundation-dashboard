@@ -25,7 +25,7 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v226';  /* KATANA with separate Strategy and vKAT pages. */
+var CACHE_VERSION = 'tiger-v227';  /* Pin reading status and estimate any UNI range. */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
@@ -41,9 +41,9 @@ var SHELL_ASSETS = [
   '/index.html',
   '/manifest.webmanifest',
   '/theme.js',
-  '/i18n-zh.js?v=226',
-  '/i18n.js?v=194',
-  '/i18n.css?v=194',
+  '/i18n-zh.js?v=227',
+  '/i18n.js?v=227',
+  '/i18n.css?v=227',
   '/rpc-reader.js',
   '/theme.css',
   '/icons/cute-tiger.svg',
@@ -62,7 +62,7 @@ var SHELL_ASSETS = [
   /* Katana lending, section navigation and the original lending bookmark. */
   '/katana.html',
   '/katana.js?v=226',
-  '/katana.css?v=226',
+  '/katana.css?v=227',
   '/lending.html',
   '/lending.css?v=182',
   '/lending.js?v=225',
@@ -72,10 +72,10 @@ var SHELL_ASSETS = [
   '/strategy.js?v=225',
   '/strategy-core.mjs',
   '/uni.html',
-  '/uni.css?v=203',
+  '/uni.css?v=227',
   '/icons/uni-mark.svg',
-  '/uni.js?v=205',
-  '/uni-core.mjs?v=205',
+  '/uni.js?v=227',
+  '/uni-core.mjs?v=227',
   '/uni-fee-model.mjs',
   '/uni-refresh.mjs?v=190',
   '/uni-trade.html',

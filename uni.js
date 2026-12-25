@@ -1,4 +1,4 @@
-import {buildUniFeeHistory,uniDefaultInput,uniEstimate,uniPoolLink,uniReadingStatus,validateUniSnapshot,mergeUniSnapshots,mergeUniPoolReading} from './uni-core.mjs?v=205';
+import {buildUniFeeHistory,uniDefaultInput,uniEstimate,uniPoolLink,uniReadingStatus,validateUniSnapshot,mergeUniSnapshots,mergeUniPoolReading} from './uni-core.mjs?v=227';
 import {fetchUniJSON} from './uni-refresh.mjs?v=190';
 const $=id=>document.getElementById(id),states=new Map(),rows=new Map();
 const REFRESH=10000,HISTORY_REFRESH=300000,CACHE='tf_uni_pools_v1';let feeHistory=null,feeHistoryBusy=false,busy=false,historyBusy=false,chains=[],lastError=false;
@@ -27,10 +27,10 @@ function poolCard(p){
   const id='uni-'+p.chain+'-'+p.pool.slice(2),s=state(p),card=document.createElement('article');card.className='card pool-card uni-pool';card.id=id;
   card.innerHTML=`<button class="pool-head" aria-expanded="false" aria-controls="${id}-body"><div class="pool-name"><h3>UNI / ${esc(p.stable)}</h3><span class="uni-pill">${percent(p.fee/1e6)}</span><span class="uni-chain">${esc(p.chainName)} · Uniswap V3</span></div><div class="pool-figs"><div><div class="metric-label">Pool TVL</div><div class="pool-fig" data-read="tvl"></div></div><div><div class="metric-label">Volume · 24h</div><div class="pool-fig" data-read="volume"></div></div><div><div class="metric-label">LP fees · 24h</div><div class="pool-fig" data-read="fees"></div></div><div><div class="metric-label">Pool fee APR · 24h</div><div class="pool-fig apr" data-read="apr"></div></div></div><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
   <div class="pool-body" id="${id}-body" hidden><div class="pool-context" data-read="reading"></div>
-  <fieldset class="uni-step"><legend>Step 1 · What will you deposit?</legend><div class="mode-options">
-  <label class="mode-option"><input type="radio" name="${id}-mode" value="uni"><strong>Single sided UNI</strong><span>Start with UNI. Sell gradually if its price rises.</span></label>
-  <label class="mode-option"><input type="radio" name="${id}-mode" value="stable"><strong>Single sided stablecoin</strong><span>Start with ${esc(p.stable)}. Buy UNI if its price falls.</span></label>
-  <label class="mode-option"><input type="radio" name="${id}-mode" value="balanced"><strong>Balance</strong><span>Use both tokens and start earning while in range.</span></label>
+  <fieldset class="uni-step"><legend>Step 1 · What are you starting with?</legend><div class="mode-options">
+  <label class="mode-option"><input type="radio" name="${id}-mode" value="uni"><strong>Single sided UNI</strong><span>Enter your starting amount in UNI.</span></label>
+  <label class="mode-option"><input type="radio" name="${id}-mode" value="stable"><strong>Single sided stablecoin</strong><span>Enter your starting amount in ${esc(p.stable)}.</span></label>
+  <label class="mode-option"><input type="radio" name="${id}-mode" value="balanced"><strong>Balance</strong><span>Enter the combined value of both tokens in USD.</span></label>
   </div><p class="mode-hint" data-read="modeHint">Choose an option to set your price range.</p></fieldset>
   <fieldset class="uni-step" data-step="2" hidden><legend>Step 2 · Choose your price range</legend><div class="uni-current" data-read="current"></div><div class="uni-inputs"><label><span data-read="amountLabel"></span><input type="number" min="0" step="any" inputmode="decimal" data-input="amount"></label><label><span>Minimum price · ${esc(p.stable)} per UNI</span><input type="number" min="0" step="any" inputmode="decimal" data-input="lowerPrice"></label><label><span>Maximum price · ${esc(p.stable)} per UNI</span><input type="number" min="0" step="any" inputmode="decimal" data-input="upperPrice"></label></div><div class="uni-result" aria-live="polite"></div></fieldset>
   <div class="uni-actions" hidden><button type="button" class="uni-link">Copy pool link</button><small class="copy-status" role="status">Copy the link, then paste it in your browser.</small><input class="copy-fallback" aria-label="Pool link to copy" readonly hidden></div></div>`;
@@ -49,12 +49,13 @@ function updateResult(card,p,s){
   const r=uniEstimate(p,s.input,{now:Date.now()/1000,history:feeHistory});
   if(r.error){out.innerHTML=`<div class="uni-result-error" role="status">${esc(r.error)}</div>`;return;}
   const source=reading(p),earnings=r.activeFeesPerDay,apr=r.activeApr;
+  const needsSwap=(s.input.mode==='stable'&&r.deposit.uni>0)||(s.input.mode==='uni'&&r.deposit.stable>0);
   const pnl=v=>Number.isFinite(v)?Math.abs(v)<.005?money(0):(v>=0?'+':'−')+money(Math.abs(v)):'—';
   const pnlTone=v=>Number.isFinite(v)&&Math.abs(v)>=.005?(v>0?'up':'down'):'';
   const cell=(label,value,tone='',hint='')=>`<div><div class="metric-label">${label}</div><div class="uni-result-value ${tone}">${value}</div>${hint?`<div class="uni-result-basis">${hint}</div>`:''}</div>`;
   out.innerHTML=`<div class="uni-result-grid">${cell('Upper edge P&amp;L',pnl(r.edges?.upper.pnlUsd),pnlTone(r.edges?.upper.pnlUsd))}${cell('Lower edge P&amp;L',pnl(r.edges?.lower.pnlUsd),pnlTone(r.edges?.lower.pnlUsd))}${cell('Estimated fees / day',feeMoney(earnings),'','While in range')}${cell('Estimated fee APR',percent(apr),'','While in range')}</div>
     ${r.inRange?'':`<p class="uni-result-note uni-current-earnings"><strong>At this price: ${feeMoney(r.feesPerDay)}/day · ${percent(r.apr)} APR.</strong> Waiting for price to enter your range.</p>`}
-    <p class="uni-result-note"><strong>Deposit:</strong> ${number(r.deposit.uni)} UNI + ${number(r.deposit.stable)} ${esc(p.stable)} · about ${money(r.capitalUsd)}.</p>
+    <p class="uni-result-note"><strong>Required deposit</strong> · ${number(r.deposit.uni)} UNI + ${number(r.deposit.stable)} ${esc(p.stable)} · about ${money(r.capitalUsd)}.${needsSwap?' <span class="uni-swap-note">The estimate assumes a swap at the displayed price and excludes swap costs and slippage.</span>':''}</p>
     <p class="uni-result-note">Uniswap’s usable range: <strong>${price(r.range.lowerPrice)}–${price(r.range.upperPrice)} ${esc(p.stable)} per UNI</strong>. ${r.inRange?'Your position starts in range.':''}</p>
     <p class="uni-result-note">${source.recorded?'Using the recorded price from '+time(p.at)+'. ':''}${r.feeBasis?.history?'Adjusted using verified LP history. ':''}${r.feeBasis&&earnings!==null?`${r.feeBasis.method==='swap_fee_lower_bound'?'Conservative estimate from verified recent swaps':'Based on recorded fee growth'} from ${time(r.feeBasis.fromTs)} to ${time(r.feeBasis.toTs)}. ${r.inRange?'Assumes similar trading and active pool liquidity while price stays in range.':'Uses today’s active pool liquidity and recorded trading pace; both may differ when your range becomes active.'}`:'A recent fee reading and active pool liquidity are needed to estimate income while in range.'}</p>
     <p class="uni-result-note">Edge P&amp;L excludes fees and transaction costs. Below the lower edge you hold UNI, so losses can grow if its price keeps falling.</p>`;
@@ -67,8 +68,8 @@ function updateCard(card,p){
   put('current',`${reading(p).live?'Current price':'Recorded price'}: ${price(p.price)} ${p.stable} per UNI`);
   card.querySelector('[data-step="2"]').hidden=!s.input;
   card.querySelector('.uni-actions').hidden=!s.input;
-  if(s.input){put('amountLabel',s.input.mode==='uni'?'Amount to deposit · UNI':s.input.mode==='stable'?`Amount to deposit · ${p.stable}`:'Total deposit value · USD');
-    put('modeHint',s.input.mode==='uni'?'The minimum starts at the current price and rounds outward to a usable tick. You can adjust it; UNI earns when price enters the range.':s.input.mode==='stable'?'The maximum starts at the current price and rounds outward to a usable tick. You can adjust it; the deposit earns when price enters the range.':'Your range must include today’s price. The calculator shows the exact mix required; it is not necessarily 50/50.');}
+  if(s.input){put('amountLabel',s.input.mode==='uni'?'Starting amount · UNI':s.input.mode==='stable'?`Starting amount · ${p.stable}`:'Total budget · USD');
+    put('modeHint','Set any price range. The calculator shows which tokens you need at the displayed price.');}
   updateResult(card,p,s);
 }
 function render(){

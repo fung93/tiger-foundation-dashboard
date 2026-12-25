@@ -64,8 +64,9 @@
 .uni-result{margin-top:20px}
 .uni-result[hidden],.uni-step[hidden]{display:none}
 .uni-result-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:17px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.uni-result-grid>div{min-width:0}
-.uni-result-value{font-size:25px;font-weight:300;margin-top:7px;letter-spacing:-.02em;overflow-wrap:anywhere;line-height:1.3}
+.uni-result-grid>div{min-width:0;container-type:inline-size}
+@container (max-width:135px){.uni-result-grid .metric-label{min-height:2lh}}
+.uni-result-value{font-size:clamp(13px,16cqi,25px);font-weight:300;margin-top:7px;letter-spacing:-.02em;overflow-wrap:anywhere;line-height:1.3}
 .uni-result-value.up{color:var(--up)}.uni-result-value.down{color:var(--down)}
 .uni-result-basis{font-size:10px;color:var(--dim);margin-top:5px;line-height:1.5}
 .uni-result-note{font-size:11px;color:var(--dim);line-height:1.7;margin-top:12px}
@@ -81,4 +82,4 @@
 .uni-method summary{cursor:pointer}.uni-method p{margin-top:12px}
 @media(prefers-reduced-motion:reduce){.stamp .dot{animation:none}}
 @media(max-width:1000px){.uni-pool .pool-head{grid-template-columns:minmax(0,1fr) 22px;gap:16px}.uni-pool .pool-name{grid-column:1}.uni-pool .pool-figs{grid-column:1/-1;grid-row:2}.uni-pool .chev{grid-column:2;grid-row:1}}
-@media(max-width:540px){.uni-pool .pool-fig{font-size:clamp(17px,5.2vw,21px)}.uni-intro h2{font-size:34px}.mode-options{grid-template-columns:1fr}.mode-option{padding:11px 12px}.uni-inputs{grid-template-columns:1fr 1fr;gap:12px}.uni-inputs label:first-child{grid-column:1/-1}.uni-result-grid{grid-template-columns:1fr 1fr;gap:18px 12px}.uni-result-value{font-size:23px}.uni-pool .pool-figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.uni-pool .pool-head,.uni-pool .pool-body{padding:20px 17px}.uni-intro{margin-top:22px}.chain-filter{font-size:10px}.chain-filter select{padding:6px 8px}}
+@media(max-width:540px){.uni-pool .pool-fig{font-size:clamp(17px,5.2vw,21px)}.uni-intro h2{font-size:34px}.mode-options{grid-template-columns:1fr}.mode-option{padding:11px 12px}.uni-inputs{grid-template-columns:1fr 1fr;gap:12px}.uni-inputs label:first-child{grid-column:1/-1}.uni-result-grid{grid-template-columns:1fr 1fr;gap:18px 12px}.uni-result-value{font-size:clamp(13px,16cqi,23px)}.uni-pool .pool-figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.uni-pool .pool-head,.uni-pool .pool-body{padding:20px 17px}.uni-intro{margin-top:22px}.chain-filter{font-size:10px}.chain-filter select{padding:6px 8px}}

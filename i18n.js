@@ -25,7 +25,7 @@
     [/incl\. (\$[\d,.]+) added/gi,'含 $1 追加资金'],
     [/for (\$[\d,.]+) at (\$[\d,.]+)/gi,'以 $2 的价格投入 $1'],
     [/(\d+) sales/gi,'$1 笔卖出'],
-    [/^Start with ([A-Za-z0-9]+)\. Buy UNI if its price falls\.$/i,function(_,token){return '投入 '+token+'，价格下跌进入区间后逐步买入 UNI。';}],
+    [/^Enter your starting amount in ([A-Za-z0-9]+)\.$/i,function(_,token){return '输入你持有的 '+token+' 数量。';}],
     [/\b(\d+) open · (\d+) chains/gi,'$1 个当前仓位 · $2 个网络'],
     [/\b(\d+) closed · over ([\d.]+) days/gi,'$1 个已关闭仓位 · 共 $2 天'],
     [/\b(\d+) closed · (\d+) rebalances/gi,'$1 个已关闭仓位 · $2 次调仓'],
@@ -142,7 +142,7 @@
       if(stamp){stamp.parentElement.insertBefore(actions,stamp);actions.appendChild(stamp);}
       else frame.appendChild(actions);
     }
-    if(actions){actions.classList.add('tf-header-actions');actions.appendChild(bar);}
+    if(actions){actions.classList.add('tf-header-actions');actions.prepend(bar);}
     else document.body.insertBefore(bar,document.body.firstChild);
     controls();
   }

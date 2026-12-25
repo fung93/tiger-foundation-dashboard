@@ -24,12 +24,15 @@ export function uniReadingStatus(pool,{now=pool?.at,liveFailed=false}={}){
   return {quote,fees,totals,ready:quote&&fees&&totals&&pool.activeLiquidity>0,live,recorded:quote&&!live};
 }
 function uniDepositRange(pool,input){
-  const range=snapRange(input.lowerPrice,input.upperPrice,pool);if(range.error||input.mode==='balanced')return range;
+  const range=snapRange(input.lowerPrice,input.upperPrice,pool);if(range.error)return range;
+  // The budget sets the units of capital, never the price bounds. For a
+  // one-sided range, round its entry away from spot so it stays one-sided.
   const tolerance=pool.price*1e-8;
-  if(input.mode==='uni'&&input.lowerPrice<pool.price-tolerance)return {error:'For UNI only, set the minimum at or above the current price.'};
-  if(input.mode==='stable'&&input.upperPrice>pool.price+tolerance)return {error:'For stablecoin only, set the maximum at or below the current price.'};
-  const s=pool.tickSpacing,limit=Math.floor(887272/s)*s,edge=input.mode==='uni'?input.lowerPrice:input.upperPrice,
-    entry=Math.abs(edge-pool.price)<=tolerance?pool.price:edge,tick=tickAtPrice(entry,pool),token0Only=(input.mode==='uni')===(pool.baseIndex===0);
+  const above=input.lowerPrice>=pool.price-tolerance&&input.upperPrice>pool.price;
+  const below=input.upperPrice<=pool.price+tolerance;
+  if(!above&&!below)return range;
+  const s=pool.tickSpacing,limit=Math.floor(887272/s)*s,edge=above?input.lowerPrice:input.upperPrice,
+    entry=Math.abs(edge-pool.price)<=tolerance?pool.price:edge,tick=tickAtPrice(entry,pool),token0Only=above===(pool.baseIndex===0);
   let lo=range.tickLower,hi=range.tickUpper;
   if(token0Only){lo=Math.max(Math.ceil(tick/s)*s,(Math.floor(pool.tick/s)+1)*s);hi=Math.max(hi,lo+s);}
   else{hi=Math.min(Math.floor(tick/s)*s,Math.floor(pool.tick/s)*s);lo=Math.min(lo,hi-s);}
@@ -46,7 +49,6 @@ export function uniEstimate(pool,input,{now=pool.at,history=null}={}){
   if(!reading.quote)return {error:'This price reading is too old for an estimate. Waiting for a newer pool reading.'};
   const range=uniDepositRange(pool,input);if(range.error)return range;
   const inRange=pool.tick>=range.tickLower&&pool.tick<range.tickUpper;
-  if(input.mode==='balanced'&&(!inRange||!(range.lowerPrice<pool.price&&range.upperPrice>pool.price)))return {error:'For both tokens, put the current price between your minimum and maximum.',range};
   const capital=input.amount*(input.mode==='uni'?pool.price:1),pos=liquidityForCapital(capital,range.tickLower,range.tickUpper,pool);
   if(!pos||!Number.isFinite(pos.liquidity))return {error:'This range cannot be valued. Try prices closer to the current price.',range};
   const base=pool.baseIndex,uni=pos['amount'+base],stable=pos['amount'+(1-base)];

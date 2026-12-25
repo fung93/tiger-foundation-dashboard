@@ -1,5 +1,16 @@
-/* Keep the language switch beside the actual LIVE/status stamp in the header. */
+/* Keep the reading in the top right, with room below for KATANA navigation. */
+:root{--tf-header-height:calc(84px + env(safe-area-inset-top,0px))}
+@media screen{
+  html:has(.tf-status-header){scroll-padding-top:var(--tf-header-height)}
+  body>.tf-status-header{
+    position:sticky;top:0;z-index:30;display:flex;align-items:center;
+    min-height:var(--tf-header-height);padding-block:env(safe-area-inset-top,0px) 0
+  }
+  html.tiger body>.tf-status-header{background-color:var(--bg)}
+  .tf-status-header>.hdr-inner{width:100%}
+}
 .tf-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex:0 0 auto;min-width:0}
+.tf-header-actions>:is(.stamp,.ts){text-align:right;font-variant-numeric:tabular-nums}
 .tf-header-actions>.stamp{min-width:max-content;overflow:visible}
 .tf-header-actions>.ts{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .tf-language-bar{position:relative;z-index:1;margin:0;padding:0;display:inline-flex;flex:0 0 auto;justify-content:flex-end;gap:0;color:var(--dim,#8f8b82)}
@@ -13,6 +24,7 @@ html[lang=zh-CN] .label,html[lang=zh-CN] .metric-label,html[lang=zh-CN] .menu a,
 html[lang=zh-CN] .metric-label,html[lang=zh-CN] .note,html[lang=zh-CN] .agent-help{overflow-wrap:anywhere}
 html[lang=zh-CN] .mode-option,html[lang=zh-CN] .uni-step,html[lang=zh-CN] .agent-settings-grid>label{line-height:1.7}
 @media(max-width:768px){
+  :root{--tf-header-height:calc(64px + env(safe-area-inset-top,0px))}
   header,.hdr{padding-left:16px;padding-right:16px}
   header .hdr-inner,.hdr .hdr-inner{flex-wrap:nowrap;gap:8px}
   .hdr-inner>.theme-brand,.hdr-inner>.hdr-brand{min-width:0;flex:0 0 auto;gap:6px}
@@ -34,6 +46,9 @@ html[lang=zh-CN] .mode-option,html[lang=zh-CN] .uni-step,html[lang=zh-CN] .agent
   html.tiger .theme-mascot,html.tiger .brand-mark svg{width:20px;height:20px}
 }
 @media(max-width:359px){
+  body>.tf-status-header{padding-inline:12px}
+  html.tiger body>.tf-status-header h1{font-size:clamp(13px,4vw,14px)}
+  html.tiger .hdr .ts{font-size:9px}
   .tf-header-actions .st{font-size:8px}
 }
 @media(min-width:421px) and (max-width:768px){

@@ -37,12 +37,29 @@ for(const key of ['base','bnb']){
         near(mode==='uni'?r.deposit.stable:r.deposit.uni,0,'The unselected asset is not silently required');}
     }
     const d=uniDefaultInput(q,'balanced');
-    ok(uniEstimate(q,{...d,mode:'uni'}).error,'An in-range band cannot claim to accept UNI only');
-    ok(uniEstimate(q,{...d,mode:'stable'}).error,'An in-range band cannot claim to accept stablecoin only');
-    ok(uniEstimate(q,{...d,lowerPrice:10,upperPrice:12}).error,'Balance cannot be outside the current range');
+    for(const [lowerPrice,upperPrice,kind] of [[5,7,'stable'],[7,9,'mixed'],[10,12,'uni']]){
+      const bounds={lowerPrice,upperPrice};
+      const reference=uniEstimate(q,{...d,...bounds});
+      for(const mode of ['stable','uni','balanced']){
+        const input={...uniDefaultInput(q,mode),...bounds},r=uniEstimate(q,input);
+        ok(!r.error,mode+' funding supports a '+kind+' range');
+        eq(r.range,reference.range,'Changing funding cannot move a price boundary');
+        ok(Math.abs(r.range.lowerPrice/lowerPrice-1)<.002&&Math.abs(r.range.upperPrice/upperPrice-1)<.002,'Both prices follow the chosen range within a tick spacing');
+        eq(r.inRange,kind==='mixed','Only a range around spot earns now');
+        eq(r.deposit.uni>0,kind!=='stable','UNI required follows the usable range');
+        eq(r.deposit.stable>0,kind!=='uni','Stablecoin required follows the usable range');
+        near(r.deposit.uni*q.price+r.deposit.stable,1000,'The required mix spends the starting budget exactly once');
+        near(r.activeFeesPerDay,reference.activeFeesPerDay,'Equivalent budgets earn the same fee estimate');
+        ok(r.activeFeesPerDay>0&&r.activeApr>0,'Waiting and active plans both show conditional earnings');
+        near(r.activeApr,r.activeFeesPerDay*365/1000,'APR uses the entered capital');
+        eq(r.feesPerDay,r.inRange?r.activeFeesPerDay:0,'No current fees outside the range');
+        eq(uniEstimate({...q,feeWindow:null},input).activeFeesPerDay,null,'A custom range still requires fee evidence');
+      }
+    }
     for(const amount of [0,-1,NaN,Infinity])ok(uniEstimate(q,{...d,amount}).error,'Invalid capital is rejected');
     for(const edge of ['lowerPrice','upperPrice'])for(const value of [0,-1,NaN,Infinity])ok(uniEstimate(q,{...d,[edge]:value}).error,'Invalid range prices are rejected');
     ok(uniEstimate(q,{...d,lowerPrice:9,upperPrice:7}).error,'Reversed prices are rejected');
+    ok(uniEstimate(q,{...d,mode:'stable',lowerPrice:9,upperPrice:9}).error,'Equal prices are rejected');
   }
 }
 const f=uniFixture(),p=readings[0].pools[0];
@@ -73,7 +90,7 @@ await assert.rejects(rpc('eth_blockNumber',[]),/limit/);checks++;eq(sent,1,'The 
 eq(uniPoolLink('bnb','0x'+'A'.repeat(40)),'https://app.uniswap.org/explore/pools/bnb/0x'+'a'.repeat(40),'Links are normalized and fixed to Uniswap');
 for(const chain of ['ethereum','https://evil.example']){assert.throws(()=>uniPoolLink(chain,p.pool));checks++;}
 for(const chain of Object.values(UNI_CHAINS))for(const token of [chain.uni,...chain.stables])ok(/^0x[0-9a-f]{40}$/.test(token.address),'Every configured token address is well formed');
-const html=readFileSync(new URL('../uni.html',import.meta.url),'utf8');ok(html.includes('src="/uni.js?v=205"'),'The UNI page loads its versioned module');
+const html=readFileSync(new URL('../uni.html',import.meta.url),'utf8');ok(html.includes('src="/uni.js?v=227"'),'The UNI page loads its versioned module');
 // Exercise the actual public handler, its JSON-safe results and its cache through
 // closed RPC transports. Concurrent visitors must not duplicate a full chain scan.
 const originalFetch=globalThis.fetch,originalNow=Date.now,apiFixtures=Object.fromEntries(['base','bnb'].map(key=>[key,uniFixture(key,{now:Math.floor(Date.now()/1000)})]));

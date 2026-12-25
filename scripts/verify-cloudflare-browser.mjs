@@ -9,7 +9,7 @@ if(!executablePath)throw Error('The verification browser is unavailable');
 const browser=await chromium.launch({executablePath,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 const checks=[];
 try{
- for(const path of ['/lp.html','/','/uni-trade.html','/katana.html','/strategy.html','/vkat.html']){
+ for(const path of ['/lp.html','/','/uni-trade.html','/uni.html','/katana.html','/strategy.html','/vkat.html']){
   const context=await browser.newContext({viewport:{width:1366,height:900},acceptDownloads:false}),page=await context.newPage(),failures=new Map();let runtimeErrors=0;
   await context.route('**/api/agent**',route=>route.fulfill({status:401,contentType:'application/json',body:'{"authenticated":false}'}));
   page.on('pageerror',()=>{runtimeErrors++;});
@@ -30,6 +30,7 @@ try{
    await page.waitForFunction(path=>{
     if(path==='/')return window.LIVE_ON===true;
     if(path==='/lp.html')return document.getElementById('stamp')?.dataset.state==='live'&&!document.getElementById('health')?.textContent.trim();
+    if(path==='/uni.html')return document.querySelector('#stamp .st')?.textContent==='LIVE'&&!!document.querySelector('.uni-pool');
     if(path==='/katana.html')return document.querySelector('#lendingStamp .st')?.textContent==='LIVE'
       &&!document.querySelector('#lendingHealth.on');
     if(path==='/strategy.html')return document.querySelector('#strategyStamp .st')?.textContent==='LIVE'
@@ -47,6 +48,26 @@ try{
     }
     if(path==='/lp.html')return {live:document.getElementById('stamp')?.dataset.state==='live',rendered:!!document.getElementById('c6')?.children.length,
      healthWarning:!!document.getElementById('health')?.textContent.trim(),positionCount:document.querySelectorAll('#c6 .lpw').length};
+    if(path==='/uni.html'){
+     // Exercise only the local calculator. Report coverage, never the entered values.
+     const rangesVerified=[...document.querySelectorAll('.uni-pool')].some(card=>{
+       card.querySelector('.pool-head').click();
+       card.querySelector('input[value="stable"]').click();
+       const lower=card.querySelector('[data-input="lowerPrice"]'),upper=card.querySelector('[data-input="upperPrice"]');
+       const spot=upper.valueAsNumber;
+       return [[.7,.9],[.9,1.1],[1.1,1.3]].every(([lo,hi])=>{
+         for(const [field,factor] of [[lower,lo],[upper,hi]]){
+           field.valueAsNumber=spot*factor;
+           field.dispatchEvent(new Event('input',{bubbles:true}));
+         }
+         const values=card.querySelectorAll('.uni-result-value');
+         return values.length===4&&values[2].textContent.includes('$')&&values[3].textContent.includes('%')
+           &&!!card.querySelector('.uni-current-earnings')===(lo>1||hi<1)
+           &&!!card.querySelector('.uni-swap-note')===(hi>1);
+       });
+     });
+     return {live:document.querySelector('#stamp .st')?.textContent==='LIVE',rendered:rangesVerified,rangesVerified};
+    }
     if(path==='/katana.html')return {live:document.querySelector('#lendingStamp .st')?.textContent==='LIVE',
       rendered:document.querySelectorAll('#lendingOverview .overview-value').length===5
         &&document.querySelectorAll('.katana-bar nav a').length===2&&!document.querySelector('#strategy,#vkat'),
@@ -74,12 +95,19 @@ try{
       lpWarning:!!document.getElementById('lpHealth')?.textContent.trim(),
       historyVisible:!!document.querySelector('#tradeNetwork,#tradeHealth,#tradeHistory,.uni-trade-table')};
    },path);
+   state.clockAtTopRight=await page.evaluate(()=>{
+    const header=document.querySelector('.tf-status-header'),clock=header?.querySelector('.stamp,.ts');
+    if(!clock||getComputedStyle(header).position!=='sticky')return false;
+    window.scrollTo(0,400);
+    const box=clock.getBoundingClientRect(),row=header.querySelector('.hdr-inner').getBoundingClientRect();
+    return header.getBoundingClientRect().top===0&&box.top>=0&&box.bottom<=row.bottom+1&&Math.abs(box.right-row.right)<1;
+   });
    if(detail){
     await page.locator('.katana-back').click();
     await page.locator('#lendingTitle').waitFor({timeout:15000});
     state.backToKatana=true;
    }
-   checks.push({path,status:response.status(),ok:response.ok()&&state.live&&state.rendered&&runtimeErrors===0
+   checks.push({path,status:response.status(),ok:response.ok()&&state.live&&state.rendered&&state.clockAtTopRight&&runtimeErrors===0
     &&(path==='/'||(path!=='/uni-trade.html'?!state.healthWarning:state.hasCapital&&state.hasValue&&state.hasPnl&&!state.historyVisible&&!state.strategyWarning&&!state.lpWarning)),...state,runtimeErrors,
     ...(failures.size?{failedSources:Object.fromEntries(failures)}:{})});
   }catch(error){checks.push({path,status:0,ok:false,reason:failureCategory(String(error)),runtimeErrors});}

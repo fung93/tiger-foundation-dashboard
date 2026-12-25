@@ -106,14 +106,17 @@ range inputs, then the results and Copy pool link button. The button copies the
 URL for the user to paste into their browser. It never navigates or opens a tab;
 if clipboard permission is denied, a selectable readonly URL is revealed.
 
-- **UNI only:** the minimum input starts at the current price. Its usable tick
-  rounds outward so the position holds UNI only. It gradually sells UNI
-  as price enters/rises through the range; it earns no fees while waiting.
-- **Stablecoin only:** the maximum input starts at the current price. Its usable
-  tick rounds outward to keep the deposit in stablecoin. It gradually buys UNI as
-  price enters/falls through the range; it earns no fees while waiting.
-- **Balance:** the band must include spot. The calculator gives the required mix,
-  which need not be 50/50 by value. The editable starting illustration is $1,000.
+All three options accept any valid price range. They set the starting budget
+and default prices. UNI starts with the minimum at the current price, stablecoin
+starts with the maximum there, and Balance starts with a range around it.
+The default budget is worth $1,000.
+
+For a range below the current price, the deposit requires stablecoin. For a
+range above it, the deposit requires UNI. Inside the range it takes both.
+The calculator shows the required amounts and flags any assumed swap from a
+single starting asset at the displayed price. It excludes swap costs and
+slippage. The daily fees and APR assume time in range. A waiting position
+earns zero until the price enters its range.
 
 The automatic entry follows refreshed prices until the user edits it; a manual
 entry and deposit amount remain unchanged during polling. The displayed usable

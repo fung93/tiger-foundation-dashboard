@@ -16,19 +16,21 @@
 <link rel="stylesheet" href="/lpbook.css">
 <link rel="stylesheet" href="/strategy.css?v=216">
 <link rel="stylesheet" href="/theme.css">
-<link rel="stylesheet" href="/katana.css?v=226">
-<script src="/i18n-zh.js?v=226"></script>
-<script src="/i18n.js?v=194"></script>
-<link rel="stylesheet" href="/i18n.css?v=194">
+<link rel="stylesheet" href="/katana.css?v=227">
+<script src="/i18n-zh.js?v=227"></script>
+<script src="/i18n.js?v=227"></script>
+<link rel="stylesheet" href="/i18n.css?v=227">
 </head>
 <body class="themed-page">
-<header>
+<header class="tf-status-header">
   <div class="hdr-inner">
     <div class="theme-brand">
       <img class="theme-mascot" src="/icons/cute-tiger.svg" alt="" aria-hidden="true">
       <a class="hdr-brand" href="/" title="Tiger Foundation portfolio"><h1><em>Tiger</em> <b>Foundation</b></h1><div class="sub">WEALTH &amp; INVESTMENT DASHBOARD</div></a>
     </div>
-    <div class="theme-actions"></div>
+    <div class="theme-actions">
+      <div class="stamp stale" id="strategyStamp">LOADING<br>&nbsp;</div>
+    </div>
   </div>
 </header>
 <div class="menu-wrap">
@@ -49,7 +51,6 @@
   <section class="katana-section strategy-content" id="strategy" aria-labelledby="strategyTitle" tabindex="-1">
     <div class="katana-heading">
       <h2 id="strategyTitle">Strategy</h2><span class="label">Trading fees</span>
-      <div class="stamp stale" id="strategyStamp">LOADING<br>&nbsp;</div>
     </div>
     <div class="health" id="strategyHealth" role="status"></div>
     <div class="strategy-overview" id="strategyOverview" aria-live="polite">

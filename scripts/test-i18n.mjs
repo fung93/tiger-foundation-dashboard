@@ -28,7 +28,7 @@ eq(ui.translate('Fees claimed'),'已领取手续费','Claimed fees are distinct 
 eq(ui.translate('Estimated fees / day'),'预计每日手续费','The conditional estimate remains labeled as an estimate');
 eq(ui.translate('While in range'),'价格在区间内时','Time-in-range qualification survives');
 eq(ui.translate('{"status":"ready","market":"KAT / USDC","amount":123.45}'),'{"status":"ready","market":"KAT / USDC","amount":123.45}','Machine-readable diagnostics remain valid original JSON');
-eq(ui.translate('Start with USDC. Buy UNI if its price falls.'),'投入 USDC，价格下跌进入区间后逐步买入 UNI。','Dynamic single-sided copy preserves asset identity');
+eq(ui.translate('Enter your starting amount in USDC.'),'输入你持有的 USDC 数量。','Dynamic single-sided copy preserves asset identity');
 for(const value of ['$1,234.56','−$42.01','0.000001 vbWBTC','77%','1.1035','KAT / vbUSDC','avKAT','BNB','USD','0xb378207ab46aa2105eb1cb94ae8a5bab57316de1','https://app.uniswap.org/explore/pools/base/0x1261d6c23a2d719e2543d2d51aec87656050b70d','calc:1234567890abcdef'])
   eq(ui.translate(value),value,'An amount, ticker, identifier or URL remains unchanged');
 for(const value of ['At this price: $0.00/day · 0% APR.','cost $56.08 · value $56.04','3 open · 2 chains · excl. fees','Upper edge · $70,041','The protocol keeps 50% of each swap\'s 0.30% fee; LPs share the rest']){
@@ -47,9 +47,15 @@ blocked=true;ui.setLanguage('zh-CN');eq(root.lang,'zh-CN','The control works for
 ok(events.some(event=>event.type==='tf-language-change'&&event.detail.locale==='zh-CN'),'Canvas/UI listeners receive a locale change without a page reload');
 for(const file of ['index.html','vercel/index.html','lp.html','lp-all.html','katana.html','strategy.html','vkat.html','uni.html','uni-trade.html','kat.html','widget.html','agent.html','dashboard.html','local.html']){
  const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
- ok(html.includes('/i18n-zh.js?v=226')&&html.includes('/i18n.js?v=194')&&html.includes('/i18n.css?v=194'),'Every page includes the same local translation assets: '+file);
- ok(html.indexOf('/i18n-zh.js?v=226')<html.indexOf('/i18n.js?v=194'),'Copy is available before the translator: '+file);
+ if(!['agent.html','local.html'].includes(file)){
+  const status=/class="(?:stamp(?: stale)?|ts)"/g;
+  const header=html.split(/<\/header>|<nav\b|<div class="wrap">/,1)[0];
+  eq((html.match(status)||[]).length,1,'A single reading status on '+file);
+  ok(header.includes('tf-status-header')&&header.match(status),'The reading belongs in the sticky header on '+file);
+ }
+ ok(html.includes('/i18n-zh.js?v=227')&&html.includes('/i18n.js?v=227')&&html.includes('/i18n.css?v=227'),'Every page includes the same local translation assets: '+file);
+ ok(html.indexOf('/i18n-zh.js?v=227')<html.indexOf('/i18n.js?v=227'),'Copy is available before the translator: '+file);
 }
 const worker=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
-for(const [asset,version] of [['i18n.js',194],['i18n-zh.js',226],['i18n.css',194]])ok(worker.includes("'/"+asset+"?v="+version+"'"),'The bilingual interface remains available in the offline shell');
+for(const [asset,version] of [['i18n.js',227],['i18n-zh.js',227],['i18n.css',227]])ok(worker.includes("'/"+asset+"?v="+version+"'"),'The bilingual interface remains available in the offline shell');
 console.log(`Shared English/Chinese language preference and financial copy: ${checks} assertions passed.`);
