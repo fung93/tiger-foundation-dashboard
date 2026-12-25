@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#050505">
 <script src="/theme.js"></script>
+<script src="/katana.js?v=226"></script>
 <title>KATANA · Tiger Foundation</title>
 <link rel="icon" href="/icons/favicon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14,11 +15,9 @@
 <link rel="stylesheet" href="/lpcards.css?v=196">
 <link rel="stylesheet" href="/lpbook.css">
 <link rel="stylesheet" href="/lending.css?v=182">
-<link rel="stylesheet" href="/strategy.css?v=216">
-<link rel="stylesheet" href="/vkat.css?v=198">
 <link rel="stylesheet" href="/theme.css">
-<link rel="stylesheet" href="/katana.css?v=225">
-<script src="/i18n-zh.js?v=225"></script>
+<link rel="stylesheet" href="/katana.css?v=226">
+<script src="/i18n-zh.js?v=226"></script>
 <script src="/i18n.js?v=194"></script>
 <link rel="stylesheet" href="/i18n.css?v=194">
 </head>
@@ -45,9 +44,8 @@
   <div class="katana-bar">
     <h2>KATANA</h2>
     <nav aria-label="Katana sections">
-      <a href="#lending" aria-current="location">Lending</a>
-      <a href="#strategy">Strategy</a>
-      <a href="#vkat">vKAT</a>
+      <a href="/strategy.html"><span>Strategy</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a>
+      <a href="/vkat.html"><span>vKAT</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a>
     </nav>
   </div>
 
@@ -66,71 +64,8 @@
       <span id="history-note">Loading recorded history…</span>
     </div>
   </section>
-
-  <section class="katana-section strategy-content" id="strategy" aria-labelledby="strategyTitle" tabindex="-1">
-    <div class="katana-heading">
-      <h2 id="strategyTitle">Strategy</h2><span class="label">Trading fees</span>
-      <div class="stamp stale" id="strategyStamp">LOADING<br>&nbsp;</div>
-    </div>
-    <div class="health" id="strategyHealth" role="status"></div>
-    <div class="strategy-overview" id="strategyOverview" aria-live="polite">
-      <div class="card overview-card"><div class="metric-label">Pool TVL</div><div class="overview-value">—</div><div class="metric-sub">&nbsp;</div></div>
-      <div class="card overview-card"><div class="metric-label">Volume · 24h</div><div class="overview-value">—</div><div class="metric-sub">&nbsp;</div></div>
-      <div class="card overview-card"><div class="metric-label">LP fees · 24h</div><div class="overview-value">—</div><div class="metric-sub">&nbsp;</div></div>
-      <div class="card overview-card"><div class="metric-label">Fee pools</div><div class="overview-value">—</div><div class="metric-sub">&nbsp;</div></div>
-    </div>
-    <div class="pools-head"><div class="label">Compare pools</div><div class="pool-sorting">
-      <label for="poolSortMetric">Sort by</label><select id="poolSortMetric"><option value="apr">Fee APR</option><option value="volume">24h volume</option><option value="fees">24h LP fees</option></select>
-      <select id="poolSortDirection" aria-label="Sort direction"><option value="desc">High to low</option><option value="asc">Low to high</option></select>
-    </div></div>
-    <div class="pools" id="pools"></div>
-    <noscript><div class="card">Turn on JavaScript to read the pools.</div></noscript>
-    <div class="strategy-method"><details><summary>How these numbers are made</summary>
-      <p><b>Trading fees.</b> The six pairs are KAT/USDC, USDT/USDC, avKAT/KAT, avKAT/USDC, vbETH/USDC and vbWBTC/USDC. Funded Sushi V3 fee tiers appear separately. KAT LP emissions are excluded.</p>
-      <p>Pools with a zero fee APR are excluded from the list and totals. A dash means the APR is unavailable.</p>
-      <p><b>Volume and APR.</b> Volume counts each swap's input once over the last 24 hours, valued at this reading's token prices. LP fees apply the observed protocol fee split. Fee APR annualises those fees over the pool's current TVL; it is not a forecast.</p>
-      <p><b>Your daily estimate.</b> Your capital and range determine liquidity. The estimate uses the last seven days of fee growth and your conditional share of current active liquidity. The price must stay in range; future volume and competition can change. Totals and hedges use a seven-day comparison period.</p>
-      <p><b>Hedge.</b> BTC and ETH exposure use their corresponding Katana Perps markets. avKAT exposure can use KAT at its observed conversion ratio, which leaves avKAT/KAT ratio risk. Live venue prices, funding and costs are required; an unavailable hedge quote does not become a free hedge.</p>
-      <p><b>Sources.</b> Verified Sushi pools and archive state on Katana, complete swap logs, and Katana Perps. This page reads only and never connects a wallet.</p>
-    </details></div>
-  </section>
-
-  <section class="katana-section kat-content" id="vkat" aria-labelledby="vkatTitle" tabindex="-1">
-    <div class="katana-heading">
-      <h2 id="vkatTitle">vKAT</h2>
-      <div class="stamp stale" id="vkatStamp">LOADING<br>&nbsp;</div>
-    </div>
-    <div class="health" id="vkatHealth" role="status"></div>
-    <div class="bar kat-intro">
-      <span class="what">Katana network<span class="what-more"> &middot; all vKAT and avKAT, read live</span></span>
-      <a href="/kat.html" title="KAT trades"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>KAT trades</a>
-    </div>
-    <div class="kat-overview net-overview" id="network" aria-live="polite">
-      <div class="card overview-card"><div class="metric-label">vKAT locked</div><div class="overview-value">—</div><div class="metric-sub">&nbsp;</div></div>
-      <div class="card overview-card"><div class="metric-label">avKAT minted</div><div class="overview-value">—</div><div class="metric-sub">&nbsp;</div></div>
-      <div class="card overview-card"><div class="metric-label">avKAT / KAT</div><div class="overview-value">—</div><div class="metric-sub">&nbsp;</div></div>
-    </div>
-    <div class="kat-overview avkat-overview" id="personalAvkat" aria-live="polite">
-      <div class="card overview-card"><div class="metric-label">Your avKAT</div><div class="overview-value">—</div><div class="metric-sub">Wallet + lending collateral</div></div>
-    </div>
-    <noscript><div class="card">Turn on JavaScript to read Katana network data.</div></noscript>
-    <section class="revenue-section" aria-labelledby="revenueTitle">
-      <div class="revenue-heading"><h2 id="revenueTitle">Katana income sources</h2><span class="revenue-status" id="revenueStatus" role="status">Loading</span></div>
-      <div class="card revenue-table-card">
-        <p class="revenue-period-note" id="revenuePeriod">USD totals over completed reporting days.</p>
-        <p class="revenue-scroll-hint">Scroll to see all periods →</p>
-        <div class="revenue-table-wrap" role="region" aria-label="Katana income by reporting period" tabindex="0"><table class="revenue-table"><thead><tr><th scope="col">Income source</th><th scope="col">1D</th><th scope="col">7D</th><th scope="col">21D</th><th scope="col">30D</th></tr></thead><tbody id="revenueRows"><tr><td colspan="5" class="revenue-empty">Checking the four revenue sources…</td></tr></tbody><tfoot id="revenueTotals"></tfoot></table></div>
-        <details class="revenue-details"><summary>Data sources</summary><div id="revenueEvidence"></div></details>
-      </div>
-      <p class="revenue-health" id="revenueHealth" role="status"></p>
-    </section>
-  </section>
 </main>
-<script type="module" src="/katana.js?v=225"></script>
 <script type="module" src="/lending.js?v=225"></script>
-<script type="module" src="/strategy.js?v=225"></script>
-<script type="module" src="/vkat.js?v=225"></script>
-<script type="module" src="/katana-revenue.js?v=197"></script>
 <script src="/agent-launcher.js" defer></script>
 </body>
 </html>

@@ -1,31 +1,27 @@
-/* Keep native anchors, keyboard navigation and browser history. Slow readings
-   above a bookmarked section can change its position during the initial load. */
-const bar=document.querySelector('.katana-bar');
-const links=[...bar.querySelectorAll('a')];
-const sections=links.map(a=>document.getElementById(a.hash.slice(1)));
-let target=null,current=0;
-function highlight(){
-  const top=bar.getBoundingClientRect().bottom+40;
-  let next=0;
-  sections.forEach((section,i)=>{if(section.getBoundingClientRect().top<=top)next=i;});
-  if(window.scrollY>0&&window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-2)next=sections.length-1;
-  if(next===current)return;
-  links[current].removeAttribute('aria-current');
-  links[next].setAttribute('aria-current','location');
-  current=next;
-}
-function followLink(){
-  target=sections.find(section=>location.hash==='#'+section.id);
-  target?.scrollIntoView({block:'start'});
-  highlight();
-}
-function release(){target=null;}
-for(const event of ['pointerdown','touchstart','wheel','keydown'])window.addEventListener(event,release,{passive:true});
-window.addEventListener('hashchange',followLink);
-window.addEventListener('scroll',highlight,{passive:true});
-const observer=new ResizeObserver(()=>{
-  target?.scrollIntoView({block:'start'});
-  highlight();
-});
-for(const section of sections)observer.observe(section);
-followLink();
+/* Resolve links from the former combined page before loading its readers.
+   Use a fixed list so a fragment can never supply a navigation URL. */
+(function(){
+  const home=/^\/katana(?:\.html)?\/?$/.test(location.pathname);
+  if(home){
+    function openBookmark(){
+      if(location.hash==='#strategy')location.replace('/strategy.html');
+      if(location.hash==='#vkat')location.replace('/vkat.html');
+    }
+    openBookmark();
+    window.addEventListener('hashchange',openBookmark);
+    return;
+  }
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+
+  // Direct visits and new tabs use the link's KATANA destination. In the
+  // same tab, Back restores the previous dashboard page and scroll position.
+  if(!document.referrer||history.length<2)return;
+  const previous=new URL(document.referrer);
+  if(previous.origin!==location.origin||previous.pathname===location.pathname)return;
+  document.addEventListener('click',event=>{
+    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    if(!event.target.closest('.katana-back'))return;
+    event.preventDefault();
+    history.back();
+  });
+})();

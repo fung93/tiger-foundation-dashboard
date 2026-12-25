@@ -1,15 +1,15 @@
 /* Same content width and colours as the Portfolio and LP Book. */
 .katana-bar{position:sticky;top:0;z-index:12;display:flex;align-items:center;justify-content:space-between;
-  gap:14px;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
+  gap:14px;background:var(--bg);border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top,0px)) 0 10px}
 .katana-bar h2{font:500 13px var(--sans);letter-spacing:.16em;color:var(--gold)}
-.katana-bar nav{display:flex;align-items:stretch;gap:clamp(14px,4vw,36px)}
-.katana-bar a{display:inline-flex;align-items:center;min-height:48px;padding:0 2px;text-decoration:none;
-  font-size:13px;font-weight:500;color:var(--dim);border-bottom:2px solid transparent}
-.katana-bar a[aria-current]{color:var(--text);border-color:var(--gold)}
-.katana-bar a:hover{color:var(--gold)}
-.katana-bar a:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
-.katana-section{scroll-margin-top:calc(49px + env(safe-area-inset-top,0px));padding-top:28px;padding-bottom:32px}
-.katana-section+.katana-section{border-top:1px solid var(--line)}
+.katana-bar nav{display:flex;gap:10px}
+.katana-bar a{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:40px;
+  padding:0 16px;border-radius:99px;border:1px solid var(--line);background:var(--card);
+  color:var(--text);font-size:13px;font-weight:500;text-decoration:none}
+.katana-bar svg{width:14px;height:14px;fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.katana-bar a:is(:hover,:focus-visible){color:var(--gold);border-color:var(--gold)}
+.katana-bar a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.katana-section{scroll-margin-top:calc(61px + env(safe-area-inset-top,0px));padding-top:24px;padding-bottom:32px}
 .katana-heading{display:flex;align-items:center;gap:16px;margin-bottom:20px}
 .katana-heading h2{font:400 36px/1.15 var(--serif)}
 .katana-heading .stamp{margin-left:auto;flex-shrink:0}
@@ -19,7 +19,7 @@
 .kat-overview{display:grid;gap:16px;margin-bottom:16px}
 .katana-content{--muted:var(--dim)}
 .katana-section .revenue-heading h2{font-family:var(--serif)}
-.katana-section :is(input,button,select,summary,[role="button"]){scroll-margin-top:calc(62px + env(safe-area-inset-top,0px))}
+.katana-section :is(input,button,select,summary,[role="button"]){scroll-margin-top:calc(72px + env(safe-area-inset-top,0px))}
 .katana-section .pool-empty{color:var(--dim);font-size:13px}
 @media(max-width:768px){
  .katana-content{padding-inline:16px}
@@ -27,8 +27,8 @@
 }
 @media(max-width:600px){
  .katana-bar h2{font-size:11px;letter-spacing:.09em}
- .katana-bar nav{gap:12px}
- .katana-bar a{font-size:12px}
+ .katana-bar nav{gap:8px}
+ .katana-bar a{min-height:42px;font-size:12px;padding:0 12px;gap:6px}
  .katana-section{padding-top:20px;padding-bottom:24px}
  .katana-heading{gap:10px;margin-bottom:15px}
  .katana-heading h2{font-size:28px}
@@ -46,7 +46,7 @@
  .katana-section .revenue-heading h2{font-size:23px}
 }
 @media(max-width:365px){
- .katana-bar nav{gap:9px}
- .katana-bar a{font-size:11px}
+ .katana-bar nav{gap:6px}
+ .katana-bar a{font-size:12px;padding:0 10px;gap:4px}
  .katana-heading .label{display:none}
 }

@@ -1,25 +1,36 @@
-/* The combined page, deep links, and the real Strategy refresh loop. */
+/* Katana pages, deep links, and the real Strategy refresh loop. */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {setImmediate as settle} from 'node:timers/promises';
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
-const page=read('katana.html'),worker=read('sw.js');
-const ids=[...page.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
-assert.equal(ids.length,new Set(ids).size,'Every control and status has its own target');
-for(const key of ['lending','strategy','vkat']){
-  for(const id of [key,key+'Stamp',key+'Health'])assert(ids.includes(id));
-  assert(page.includes('href="#'+key+'"'));
-  assert(read(key+'.html').includes('content="0;url=/katana.html#'+key+'"'));
-  assert(worker.includes("'/"+key+".html'"));
+const home=read('katana.html'),worker=read('sw.js');
+const idsFor=page=>[...page.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+const ids=idsFor(read('strategy.html'));
+const routes={lending:'katana.html',strategy:'strategy.html',vkat:'vkat.html'};
+for(const [key,route] of Object.entries(routes)){
+  const page=read(route),targets=idsFor(page);
+  assert.equal(targets.length,new Set(targets).size,'Every control and status has its own target');
+  for(const id of [key,key+'Stamp',key+'Health'])assert(targets.includes(id));
+  for(const other of Object.keys(routes)){
+    assert.equal(targets.includes(other),key===other);
+    assert.equal(page.includes('src="/'+other+'.js?'),key===other,'Only the open page polls its reader');
+  }
+  assert.equal(page.includes('src="/katana-revenue.js?'),key==='vkat');
+  if(key!=='lending'){
+    assert(home.includes('href="/'+route+'"'));
+    assert(page.includes('class="katana-back" href="/katana.html"'));
+    assert(!page.includes('http-equiv="refresh"'));
+  }
+  assert(worker.includes("'/"+route+"'"));
+  for(const [,url] of page.matchAll(/(?:href|src)="(\/[^"]+\?v=\d+)"/g))assert(worker.includes("'"+url+"'"),url);
 }
-for(const file of ['index','vercel/index','lp','lp-all','kat','katana','uni','uni-trade','agent']){
+assert(read('lending.html').includes('content="0;url=/katana.html#lending"'));
+assert(read('kat.html').includes('href="/vkat.html"'));
+for(const file of ['index','vercel/index','lp','lp-all','kat','katana','strategy','vkat','uni','uni-trade','agent']){
   const menu=read(file+'.html').match(/<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/)[1];
   assert.equal((menu.match(/href="\/katana.html"/g)||[]).length,1,file);
   assert.doesNotMatch(menu,/href="\/(?:lending|strategy|vkat)\.html"/);
 }
-assert(worker.includes("'/katana.html'"));
-for(const [,url] of page.matchAll(/(?:href|src)="(\/[^"]+\?v=\d+)"/g))assert(worker.includes("'"+url+"'"),url);
-
 class Element{
   children=[];parts={};classList={toggle(){}};
   addEventListener(key,fn){this[key]=fn;}

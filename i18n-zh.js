@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   window.TF_ZH = Object.freeze({
+    "Back":"返回",
     "Katana sections":"Katana 各版块",
     "Trading fees":"交易手续费",
     "Refreshing pools.":"正在刷新资金池。",

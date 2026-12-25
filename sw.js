@@ -25,7 +25,7 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v225';  /* KATANA sections and faster UNI Hub recovery. */
+var CACHE_VERSION = 'tiger-v226';  /* KATANA with separate Strategy and vKAT pages. */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
@@ -41,7 +41,7 @@ var SHELL_ASSETS = [
   '/index.html',
   '/manifest.webmanifest',
   '/theme.js',
-  '/i18n-zh.js?v=225',
+  '/i18n-zh.js?v=226',
   '/i18n.js?v=194',
   '/i18n.css?v=194',
   '/rpc-reader.js',
@@ -59,10 +59,10 @@ var SHELL_ASSETS = [
   '/lp-all.html',
   '/lpbook.css',
   '/lpbook.js',
-  /* One Katana page, plus redirects for saved section bookmarks. */
+  /* Katana lending, section navigation and the original lending bookmark. */
   '/katana.html',
-  '/katana.js?v=225',
-  '/katana.css?v=225',
+  '/katana.js?v=226',
+  '/katana.css?v=226',
   '/lending.html',
   '/lending.css?v=182',
   '/lending.js?v=225',
