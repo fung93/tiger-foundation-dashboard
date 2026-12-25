@@ -43,7 +43,7 @@ export function strategyRpcFixture(scenario='reuse',options={}){
  const rpc=async(method,params)=>{
   calls.push({method,params});if(options.offline)throw Error('Controlled offline reading');
   if(method==='eth_blockNumber')return hex(head);
-  if(method==='eth_getBlockByNumber'){const n=Number(BigInt(params[0]));return {number:hex(n),hash:options.reorg?H(n+2000):H(n+1000),timestamp:hex(now-(head-n))};}
+  if(method==='eth_getBlockByNumber'){const n=params[0]==='latest'?head:Number(BigInt(params[0]));return {number:hex(n),hash:options.reorg?H(n+2000):H(n+1000),timestamp:hex(now-(head-n))};}
   if(method==='eth_getTransactionReceipt'){const r=structuredClone(receipts.get(params[0]));if(options.badReceipt&&r)r.logs.pop();return r;}
   if(method==='eth_getTransactionByHash')return structuredClone(transactions.get(params[0]));
   if(method==='eth_getLogs')return allLogs.filter(l=>match(l,params[0])).map(l=>({...l}));

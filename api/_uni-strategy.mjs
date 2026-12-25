@@ -18,7 +18,13 @@ export function createUniStrategyLoader({readJSON=fetchJSON,readTrades=readAvail
   const next=await advance(input,{trade,lpBook}),errors={...next.errors};validateUniStrategy(next.book);
   let complete=next.complete===true;
   if(complete)try{replayUniStrategy(next.book);}catch{complete=false;errors.accounting='Strategy costs or cash receipts are still being verified.';}
-  checkpoints.set(origin,{identity,book:next.book});
+  // Different Worker invocations can finish out of order. A late scan
+  // cannot replace a newer snapshot or rewind an already proved interval.
+  const current=checkpoints.get(origin);
+  if(!current||current===prior||current.identity===identity&&Object.entries(current.book.chains)
+    .every(([key,s])=>next.book.chains[key]?.cursor>=s.cursor)){
+   checkpoints.set(origin,{identity,book:next.book});
+  }
   if(checkpoints.size>8)checkpoints.delete(checkpoints.keys().next().value);
   return {schemaVersion:'uni-strategy-view-v1',...next,complete,errors,
    coverage:Object.fromEntries(['base','bnb'].map(chain=>[chain,next.book.chains[chain]?'tracked':trade?.historyComplete?'no_recorded_activity':'earlier_history_unverified']))};

@@ -3,6 +3,7 @@ import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createUniStrategyLoader} from '../api/_uni-strategy.mjs';
+import {withPublicReadContext} from '../api/_read-context.mjs';
 import {updateUniStrategy} from './uni-strategy.mjs';
 import {strategyRpcFixture} from './fixtures/uni-strategy-rpc.mjs';
 import {emptyUniStrategy} from '../uni-strategy-core.mjs';
@@ -22,6 +23,19 @@ offline=false;const retry=await read('https://recovery.invalid');eq(retry.comple
 const unpriced=structuredClone(f.book);unpriced.events[0].trade.usd=251;
 const guard=createUniStrategyLoader({readJSON:async u=>u.endsWith('/lpbook.json')?lpBook:saved,readTrades:async()=>f.trade,advance:async()=>({book:unpriced,complete:true,errors:{},at:f.now})});
 eq((await guard('https://unpriced.invalid')).complete,false,'A complete chain cursor cannot turn unknown cost into a financial result');
+const scans=[];
+const overlap=createUniStrategyLoader({readJSON:async u=>u.endsWith('/lpbook.json')?lpBook:saved,readTrades:async()=>f.trade,
+ advance:async input=>new Promise(resolve=>scans.push({input,resolve}))});
+const launch=()=>withPublicReadContext({},()=>overlap('https://race.invalid'));
+const early=launch(),late=launch();
+await new Promise(resolve=>setImmediate(resolve));
+const prefix={book:f.book,complete:false,errors:{base:'timeout'},at:f.now};
+scans[1].resolve(prefix);await late;
+scans[0].resolve({...prefix,book:saved});await early;
+const resumed=launch();
+await new Promise(resolve=>setImmediate(resolve));
+eq(scans[2].input,f.book,'A late response cannot erase another invocation’s verified progress');
+scans[2].resolve({...prefix,complete:true,errors:{}});await resumed;
 const temporary=await mkdtemp(join(tmpdir(),'tiger-uni-strategy-'));
 try{
  const original={...saved};for(const [name,v]of Object.entries({'uni-strategy.json':original,'uni-trades.json':{trades:[]},'lpbook.json':lpBook}))await writeFile(join(temporary,name),JSON.stringify(v));

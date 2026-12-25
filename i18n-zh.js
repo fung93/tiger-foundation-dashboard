@@ -2,6 +2,12 @@
 (function () {
   'use strict';
   window.TF_ZH = Object.freeze({
+    "Katana sections":"Katana 各版块",
+    "Trading fees":"交易手续费",
+    "Refreshing pools.":"正在刷新资金池。",
+    "The requested trading-fee pools could not be read. Retrying.":"暂时无法读取交易手续费资金池，正在重试。",
+    "Pools with a zero fee APR are excluded from the list and totals. A dash means the APR is unavailable.":"手续费年化收益率为零的资金池不列入列表和合计。破折号表示暂无年化收益率数据。",
+    "All reported fee pools have a zero fee APR.":"本次读取的所有资金池手续费年化收益率均为零。",
     "Waiting for a complete LP reading.":"正在等待完整的 LP 数据。",
     "This position is not open.":"此仓位未开仓或已关闭。",
     "Reading Katana Perps…":"正在读取 Katana Perps…",

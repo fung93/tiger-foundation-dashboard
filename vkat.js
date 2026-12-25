@@ -17,13 +17,13 @@ function render(){
   const h=view.holdings.avkat;
   metric($('personalAvkat').children,0,fmt(h.amount),'Wallet '+fmt(h.wallet_amount)+' · Lending collateral '+fmt(h.collateral_amount),'avKAT');
  }
- const health=$('health');
+ const health=$('vkatHealth');
  health.textContent=!failed?'':view?'Last verified reading · '+when(view.head_ts)+' MYT':'Could not read Katana network data yet.';
  health.classList.toggle('on',failed);
  stamp();
 }
 function stamp(){
- const fresh=lastOk&&freshVkatHoldings(view),readAt=view?.head_ts,box=$('stamp');
+ const fresh=lastOk&&freshVkatHoldings(view),readAt=view?.head_ts,box=$('vkatStamp');
  box.className='stamp'+(fresh?'':' stale');
  box.dataset.state=fresh?'live':readAt?'stale':failed?'unavailable':'loading';
  box.title=readAt?when(readAt)+' MYT':'';

@@ -52,6 +52,22 @@ const reader=createUniLiveReader({readSaved:async()=>({...emptyUniSnapshot(),poo
 const [a,b]=await Promise.all([reader.read(),reader.read()]);eq(a,b,'Concurrent current requests share one source pass');eq(poolReads,1,'No duplicate current scan');eq(historyTouched,false,'The API reader explicitly requests current-only work');
 const market=await reader.market();eq(market.complete,true,'Both verified quotes and wallet balances are available without history');eq(market.wallets.length,4,'Both owned wallets on both networks are read');eq(poolReads,1,'Guide and Trade reuse the same current pool proof');
 ok(market.wallets.every(w=>w.ts===market.quotes[w.chain].ts&&w.block===market.quotes[w.chain].block),'Wallet quantities and their quote use the same block');
+const walletReads=[];
+const resilient=createUniLiveReader({readSaved:async()=>emptyUniSnapshot(),readPools:async()=>a,
+ rpcFactory:chain=>createUniRpc({...chain,rpcs:['https://truncated.test','https://complete.test']},{
+  fetcher:async(url,{body})=>{
+   const {method,params}=JSON.parse(body);
+   if(method==='eth_call')walletReads.push([chain.key,url,params[1]]);
+   const result=method==='eth_call'&&url.includes('truncated')?'0x':await fixtures[chain.key].rpc(method,params);
+   return Response.json({result});
+  }
+ })});
+const recoveredMarket=await resilient.market();
+eq(recoveredMarket.complete,true,'A truncated wallet response can recover without fetching new prices');
+for(const key of ['base','bnb']){
+ const block='0x'+market.quotes[key].block.toString(16);
+ eq(walletReads.filter(([chain])=>chain===key),[[key,'https://truncated.test',block],[key,'https://complete.test',block]],'Both balance attempts are pinned to the quote block');
+}
 const bad={...emptyUniSnapshot(),checkedAt:f.now,chains:[fast,{key:'bnb',name:'BNB Chain',status:'unavailable',at:null,pools:[]}],pools:[p]};
 const one=createUniLiveReader({readSaved:async()=>emptyUniSnapshot(),readPools:async()=>bad,rpcFactory:()=>f.rpc});const partial=await one.market();eq(partial.complete,false,'One failed network cannot claim fully live holdings');ok(partial.quotes.base&&!partial.quotes.bnb,'Healthy Base quote survives the other network failure');eq(partial.wallets.length,2,'A failed network is not filled with invented zero balances');
 const failing=createUniLiveReader({readSaved:async()=>emptyUniSnapshot(),readPools:async()=>{throw Error('Source down');}});await assert.rejects(failing.read());n++;

@@ -53,6 +53,25 @@ for(let a=from;a<=head;a+=5000){
  assert.deepEqual(part[2].topics[1],Object.values(prior.positions).map(p=>'0x'+pad(BigInt(p.id).toString(16))));
 }
 const logCount=urls.length,callCount=current.calls.length;
+// A normal ten-second poll can verify five new Base blocks with one batch.
+const warm=strategyRpcFixture('reuse',{head:first.head+5}),batches=[];
+const short=await advanceUniStrategy(prior,{...options(warm),readBatchFactory:failIfCalled,
+ quietRead:(...args)=>quietStrategyInterval(...args,async(_url,{body})=>{
+  const requests=JSON.parse(body);batches.push(requests);
+  const result=rows(requests);
+  result.find(r=>r.id===1).result=await warm.rpc('eth_getBlockByNumber',requests[1].params);
+  return Response.json(result);
+ })});
+assert.equal(short.complete,true,JSON.stringify(short.errors));
+assert.equal(batches.length,1);
+assert.equal(batches[0].length,5);
+assert.equal(warm.calls[0].params[0],'latest');
+assert.equal(warm.calls.filter(q=>q.method==='eth_call').length,1);
+assert.equal(warm.calls.at(-1).params[0],batches[0][1].params[0]);
+assert.deepEqual(replayUniStrategy(short.book),replayUniStrategy(prior));
+const active=await advanceUniStrategy(prior,{...options(warm),quietRead:async()=>false});
+assert.equal(active.complete,true);
+assert.deepEqual(active.book,short.book);
 for(const mutate of [
  r=>r.pop(),r=>r[0].id=r[1].id,r=>r.at(-1).result='0x38',r=>r[1].error={code:-32005},
  r=>r.at(-2).result=null,r=>r.at(-2).result.hash=prior.chains.base.hash,r=>r.at(-2).result.number='0x1',
@@ -113,7 +132,7 @@ const during=strategyRpcFixture('reuse',{head});
 let tipReads=0;
 const reorg=await advanceUniStrategy(prior,{...options(during),quietRead:async()=>true,rpcFactory:()=>async(method,params)=>{
  const result=await during.rpc(method,params);
- if(method==='eth_getBlockByNumber'&&Number(params[0])===head&&++tipReads>1)result.hash='0x'+'f'.repeat(64);
+ if(method==='eth_getBlockByNumber'&&Number(result.number)===head&&++tipReads>1)result.hash='0x'+'f'.repeat(64);
  return result;
 }});
 assert.equal(reorg.complete,false);

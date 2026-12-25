@@ -2,14 +2,33 @@ import {fetchUniJSON} from './uni-refresh.mjs?v=190';
 import {uniTradeOverview} from './uni-accounting.mjs?v=188';
 import {replayUniStrategy,valueUniStrategy,validateUniStrategy} from './uni-strategy-core.mjs?v=189';
 const $=id=>document.getElementById(id),TOKENS={base:'0xc3de830ea07524a0761646a6a4e4be0e114a3c83',bnb:'0xbf5140a22578168fd562dccf235e5d43a02ce9b1'};
-let lp=null,lastLP=null,lpBusy=false,lpFailed=false,
- strategy=null,verifiedBook=null,strategyReplay=null,strategyBusy=false,strategyFailed=false,strategyRetry=null,lastStrategyTotals=null,lastStrategyAt=null,totalsCurrent=false,
- market=null,savedQuotes={},marketBusy=false,marketFailed=false;
+let lp=null,lastLP=null,lpBusy=false,
+ strategy=null,verifiedBook=null,strategyReplay=null,strategyBusy=false,strategyRetry=null,lastStrategyTotals=null,lastStrategyAt=null,totalsCurrent=false,
+ market=null,savedQuotes={},marketBusy=false;
+const failures=new Map();
+let retrySince=null,previousHealth='',previousLPWarning=false;
+const offline=()=>window.navigator?.onLine===false;
+const paused=source=>document.hidden||offline()||failures.get(source)?.until>Date.now();
+function interrupted(errors){
+ const messages=Object.values(errors||{});
+ return messages.length>0&&messages.every(e=>/HTTP (403|429|5\d\d)|timed? ?out|reading (budget|limit)|rate.?limit|too many requests/i.test(e));
+}
+function missed(source,startedAt,temporary=false){
+ // Avoid flooding an unavailable provider. Healthy sources keep their own cadence.
+ // Space request starts, so a slow response doesn't cost another polling cycle.
+ const attempts=temporary?(failures.get(source)?.attempts||0)+1:0;
+ const delay=attempts<3?0:attempts===3?10000:20000;
+ failures.set(source,{attempts,until:startedAt+delay});
+ // A brief retry is only for interrupted reads after a live calculation.
+ // Missing evidence, changed holdings and saved snapshots get no grace period.
+ if(!temporary)retrySince=null;
+ else if(totalsCurrent&&retrySince===null)retrySince=Date.now();
+}
 const money=n=>{if(!Number.isFinite(n))return '—';const value=Math.abs(n)<.005?0:n;return (value<0?'-$':'$')+Math.abs(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});};
 const num=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—',
  esc=LPCards.esc,chainName=c=>c==='bnb'?'BNB Chain':'Base';
 const when=ts=>new Date(ts*1000).toLocaleString(window.TFI18n?.getLanguage()==='zh-CN'?'zh-CN':'en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-const json=(url,timeoutMs=55000)=>fetchUniJSON(url,{timeoutMs});
+const json=(url,timeoutMs)=>fetchUniJSON(url,{timeoutMs});
 function validQuote(chain,quote){
  return Object.hasOwn(TOKENS,chain)&&Number.isFinite(quote?.priceUsd)&&quote.priceUsd>0
   &&Number.isSafeInteger(quote.ts)&&quote.ts>0&&Number.isSafeInteger(quote.block)&&quote.block>=0;
@@ -45,18 +64,75 @@ function uniLPState(view){
  const baseGap=Number(view?.health?.behind?.base)>0||Object.keys(view?.health?.errors||{}).some(k=>/^base(?: |$)/i.test(k));
  return {...status,partial:!complete||baseGap};
 }
+function interruptedLP(view){
+ // An HTTP 200 can still contain an upstream 429. A known change in
+ // ownership, liquidity or position coverage must surface immediately.
+ const errors=view.health?.errors,records=view.uni?.positions;
+ if(!lastLP||!interrupted(errors)||!Object.keys(errors).some(k=>/^base(?: |$)/i.test(k))
+    ||Number(view.health.behind?.base)>0||!Array.isArray(records)||records.length!==lastLP.uni.positions.length)return false;
+ return records.every(p=>{
+  const old=lastLP.uni.positions.find(row=>row.key===p.key);
+  if(!old||old.owner!==p.owner||old.status!==p.status)return false;
+  const liquidity=source=>source.position_data?.find(d=>d.chain===p.chain&&String(d.id)===String(p.id))?.raw?.liquidity;
+  const current=liquidity(view);
+  return current==null||current===liquidity(lastLP);
+ });
+}
+const fresh=ts=>Number.isFinite(ts)&&ts>0&&Date.now()/1000-ts<=180&&ts<=Date.now()/1000+30;
+function healthMessage({prices,positions,cash,zh}){
+ const reasons=[];
+ if(offline())reasons.push('Offline');
+ else{
+  if(failures.has('market')||market&&!prices)reasons.push(zh?'正在核实价格和钱包余额':'Checking prices and wallets');
+  if(failures.has('lp')||lp&&!positions)reasons.push(zh?'正在核实 LP 仓位':'Checking LP positions');
+  if(failures.has('cash')||strategy&&!cash)reasons.push(zh?'正在核实资金历史':'Checking cash history');
+ }
+ if(!reasons.length)reasons.push(zh?'正在核对持仓和资金历史':'Matching holdings to cash history');
+ if(lastStrategyTotals)return reasons.join(' · ')+' · Last verified reading · '+when(lastStrategyAt)+' MYT';
+ if(!offline()&&failures.has('cash')){
+  if(strategy?.complete===false&&!Object.keys(strategy.errors||{}).length)
+   return 'Strategy cash history is syncing. Prices and LP cards refresh independently.';
+  return 'Strategy cash history could not be verified yet. Retrying automatically.';
+ }
+ return reasons.join(' · ');
+}
 function stamp(){
- const dates=Object.values(market?.quotes??savedQuotes).map(q=>q.ts),ts=dates.length?Math.min(...dates):0,
-  fresh=market?.complete&&!marketFailed&&dates.length===2&&ts>0&&Date.now()/1000-ts<=180&&dates.every(t=>t<=Date.now()/1000+30);
- const complete=fresh&&totalsCurrent&&!strategyFailed&&!lpFailed
-  &&Date.now()/1000-lastStrategyAt<=180&&uniLPState(lp||lastLP).fresh;
- const box=$('stamp');box.className='stamp'+(complete?'':' stale');box.innerHTML='<span class="dot"></span><span class="st">'+(complete?'LIVE':fresh?'PARTIAL':ts?'STALE':'LOADING')+'</span><br>'+(ts?new Date(ts*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false}):'—');
+ const dates=Object.values(market?.quotes??savedQuotes).map(q=>q.ts),priceAt=dates.length?Math.min(...dates):0;
+ const prices=market?.complete&&!failures.has('market')&&dates.length===2&&dates.every(fresh);
+ const positions=lp&&!failures.has('lp')&&LPCards.readingState(lp).fresh;
+ const cash=strategy?.complete&&!failures.has('cash')&&Object.values(verifiedBook.chains).every(s=>fresh(s.ts));
+ const complete=prices&&positions&&cash&&totalsCurrent&&fresh(lastStrategyAt)&&!offline();
+ const loading=!failures.size&&(!market||!lp||!strategy);
+ const retrying=!offline()&&retrySince!==null&&Date.now()-retrySince<12000
+   &&Date.now()/1000-lastStrategyAt<=90&&failures.size>0;
+ const zh=window.TFI18n?.getLanguage()==='zh-CN';
+ let status='LOADING';
+ if(offline())status='Offline';
+ else if(complete)status='LIVE';
+ else if(retrying)status=zh?'更新中':'UPDATING';
+ else if(loading&&!market&&priceAt)status='STALE';
+ else if(!loading)status=prices?'PARTIAL':priceAt?'STALE':'UNAVAILABLE';
+ // A newer price cannot advance the displayed time of retained totals.
+ const ts=lastStrategyAt||priceAt;
+ const box=$('stamp');
+ box.className=complete?'stamp':retrying||status==='LOADING'?'stamp updating':'stamp stale';
+ box.innerHTML='<span class="dot"></span><span class="st">'+status+'</span><br>'+(ts?new Date(ts*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false}):'—');
  box.title=ts?when(ts)+' MYT':'';
+ const message=complete||retrying||loading&&!offline()?'':healthMessage({prices,positions,cash,zh});
+ if(message!==previousHealth){
+  $('strategyHealth').textContent=message;
+  $('strategyHealth').classList.toggle('on',!!message);
+  previousHealth=message;
+ }
+ const warning=!!lp&&!retrying&&!positions;
+ if(warning!==previousLPWarning){
+  $('lpHealth').textContent=warning?'Could not refresh every LP reading. Previous figures keep their original reading time.':'';
+  previousLPWarning=warning;
+ }
 }
 function renderPrice(){
  const quotes=market?.quotes??savedQuotes;
  $('uniCurrentPrice').textContent=money((quotes.base||quotes.bnb)?.priceUsd);
- stamp();
 }
 function render(){renderPrice();renderLP();renderTotals();}
 function renderTotals(){
@@ -66,14 +142,13 @@ function renderTotals(){
  $('uniHeld').textContent=num(overview.heldUni);
  $('uniHeldDetail').textContent='Wallet '+num(overview.walletUni)+' · LP '+num(overview.lpUni);
  let record=null;
- const now=Date.now()/1000,marketTimes=[...Object.values(display.quotes||{}).map(q=>q.ts),Date.parse(view?.generated)/1000];
- const fresh=ts=>Number.isFinite(ts)&&ts>0&&now-ts<=180&&ts<=now+30;
+ const marketTimes=[...Object.values(display.quotes||{}).map(q=>q.ts),Date.parse(view?.generated)/1000];
  const cashTimes=Object.values(verifiedBook?.chains||{}).map(s=>s.ts);
- const liveCash=!!strategy?.complete&&strategy.book===verifiedBook&&!strategyFailed&&cashTimes.every(fresh);
+ const liveCash=!!strategy?.complete&&strategy.book===verifiedBook&&!failures.has('cash')&&cashTimes.every(fresh);
  // A saved cash ledger can support a dated initial reading only when today's
  // wallet quantities and every open LP still reconcile to that exact ledger.
- if(strategyReplay&&(liveCash||!lastStrategyTotals)&&market?.complete&&view
-    &&marketTimes.length===3&&marketTimes.every(fresh)&&uniLPState(view).fresh&&!marketFailed&&!lpFailed)try{
+ if(strategyReplay&&(liveCash||!lastStrategyTotals&&failures.has('cash'))&&market?.complete&&view
+    &&marketTimes.length===3&&marketTimes.every(fresh)&&uniLPState(view).fresh&&!failures.has('market')&&!failures.has('lp'))try{
   if(display.wallets.some(w=>BigInt(w.raw)>0n&&!verifiedBook.chains[w.chain]))throw Error('Missing strategy network');
   if(!liveCash)for(const w of strategyReplay.wallets.filter(w=>w.symbol==='UNI')){
    const current=display.wallets.find(x=>x.chain===w.chain&&x.owner===w.owner);
@@ -83,7 +158,7 @@ function renderTotals(){
   lastStrategyTotals=record;lastStrategyAt=Math.min(...cashTimes,...marketTimes);
  }catch{/* Keep the previous complete calculation while independent readers catch up. */}
  totalsCurrent=liveCash&&!!record&&Number.isFinite(overview.heldUni);
- const retained=(!liveCash||!record)&&!!lastStrategyTotals;
+ if(!failures.size)retrySince=null;
  record||=lastStrategyTotals;
  const label=(name,n)=>'<span>'+name+'</span> <span>'+esc(money(n))+'</span>';
  const extra=(name,n)=>n>.004?' <span class="uni-extra">· '+label(name,n)+'</span>':'';
@@ -93,13 +168,6 @@ function renderTotals(){
  $('uniWorthDetail').innerHTML=record?label('Wallet',record.walletValueUsd)+' · '+label('LP',record.lpValueUsd)+' · '+label('Cash',record.cashUsd)+extra('Pending',record.pendingValueUsd):'Includes returned LP cash';
  $('uniPnl').textContent=money(record?.pnlUsd);$('uniPnl').className='uni-trade-value '+(record?.pnlUsd>.004?'up':record?.pnlUsd<-.004?'down':'');
  $('uniPnlDetail').innerHTML=record?label('Realized',record.realizedUsd)+' · '+label('Current',record.unrealizedUsd):'Realized + current';
- const hasError=!verifiedBook&&(strategyFailed||Object.keys(strategy?.errors||{}).length);
- const incomplete=marketFailed||lpFailed||verifiedBook&&market&&view&&!record;
- $('strategyHealth').textContent=retained?'Last verified reading · '+when(lastStrategyAt)+' MYT'
-  :hasError?'Strategy cash history could not be verified yet. Retrying automatically.'
-  :incomplete?'Some live readings could not be refreshed.'
-  :strategy&&!strategy.complete?'Strategy cash history is syncing. Prices and LP cards refresh independently.':'';
- $('strategyHealth').classList.toggle('on',!!$('strategyHealth').textContent);
  stamp();
  if($('uniPnlRecord').open)renderPnlRecord(record,lastStrategyAt);
 }
@@ -124,30 +192,29 @@ function renderPnlRecord(record,observedAt){
 }
 function renderLP(){
  const view=lp||lastLP;
- if(!view){$('uniLps').innerHTML='<div class="card uni-trade-empty">'+(lpFailed?'Your current UNI LPs could not be verified.':'Reading your current UNI LPs…')+'</div>';return;}
+ if(!view){$('uniLps').innerHTML='<div class="card uni-trade-empty">'+(failures.has('lp')?'Your current UNI LPs could not be verified.':'Reading your current UNI LPs…')+'</div>';return;}
  if(!Array.isArray(view.position_data)){$('uniLps').innerHTML='<div class="card uni-trade-empty">Your current UNI LPs could not be verified.</div>';return;}
  const canonical=view.position_data,ids=new Set(canonical.filter(p=>TOKENS[p.chain]&&[p.raw?.token0?.address?.toLowerCase(),p.raw?.token1?.address?.toLowerCase()].includes(TOKENS[p.chain])).map(p=>p.chain+':'+String(p.id).replace(/^#/,'')));
  const rows=(view.live||[]).filter(p=>ids.has(p.chain+':'+String(p.id).replace(/^#/,'')));
  $('uniLps').innerHTML=rows.length?LPCards.list(rows):'<div class="card uni-trade-empty">'+(uniLPState(view).partial?'Your current UNI LPs could not be verified.':'No current UNI LPs in the LP Book.')+'</div>';
- const status=uniLPState(view);
- $('lpHealth').textContent=lpFailed||status.partial||!status.fresh?'Could not refresh every LP reading. Previous figures keep their original reading time.':'';
  requestAnimationFrame(()=>LPCards.align($('uniLps')));
 }
 async function loadLP(){
- if(lpBusy||document.hidden)return;
+ if(lpBusy||paused('lp'))return;
  lpBusy=true;
+ const startedAt=Date.now();
+ let received=false;
  try{
   const next=await json('/api/lpbook?scope=uni',15000);
+  received=true;
   if(!next?.cards||!Array.isArray(next.live))throw Error('LP reading unavailable');
   const state=uniLPState(next);
   if(lastLP&&Date.parse(next.generated)<Date.parse(lastLP.generated))throw Error('Older LP reading');
-  lpFailed=state.partial||!state.fresh;
-  if(lpFailed&&lastLP&&Date.now()-Date.parse(lastLP.generated)<300000)lp=lastLP;
-  else{
-   lp=next;
-   if(state.fresh&&!state.partial)lastLP=next;
-  }
- }catch{lpFailed=true;}finally{lpBusy=false;}
+  if(state.partial||!state.fresh){
+   missed('lp',startedAt,state.fresh&&interruptedLP(next));
+   lp=lastLP&&Date.now()-Date.parse(lastLP.generated)<300000?lastLP:next;
+  }else{lp=lastLP=next;failures.delete('lp');}
+ }catch{missed('lp',startedAt,!received);}finally{lpBusy=false;}
  renderLP();renderTotals();
 }
 function acceptCashBook(book){
@@ -168,35 +235,45 @@ async function loadSavedStrategy(){
  }catch{/* A missing or inconsistent checkpoint must never supply a cost. */}
 }
 async function loadStrategy(retries=3){
- if(strategyBusy||document.hidden)return;
+ if(strategyBusy||paused('cash'))return;
  clearTimeout(strategyRetry);
  strategyBusy=true;
- let resume=false;
+ const startedAt=Date.now();
+ let resume=false,received=false;
  try{
-  const next=await json('/api/uni?view=strategy');
+  const next=await json('/api/uni?view=strategy',30000);
+  received=true;
   if(next?.schemaVersion!=='uni-strategy-view-v1'||typeof next.complete!=='boolean')throw Error('Invalid strategy reading');
   validateUniStrategy(next.book);
   if(next.complete&&Object.keys(next.errors||{}).length)throw Error('Incomplete strategy reading');
-  if(next.complete)acceptCashBook(next.book);
+  if(next.complete){acceptCashBook(next.book);failures.delete('cash');}
   // A provider can fail after a verified prefix. Resume that progress even
   // with a transport error. A stalled reader returns to the normal interval.
   const progress=Object.entries(next.book.chains).some(([k,s])=>s.cursor<s.head&&s.cursor>(strategy?.book.chains[k]?.cursor??s.startBlock-1));
-  const temporary=Object.values(next.errors||{}).some(e=>/HTTP (403|429|5\d\d)|timed? ?out|reading (budget|limit)|rate.?limit/i.test(e));
+  const temporary=interrupted(next.errors);
+  if(!next.complete)missed('cash',startedAt,temporary&&!progress);
   resume=!next.complete&&(progress||retries===3&&temporary);
-  strategy=next;strategyFailed=false;
- }catch{strategyFailed=true;resume=retries===3;}finally{strategyBusy=false;}
- if(resume&&retries>0)strategyRetry=setTimeout(()=>loadStrategy(retries-1),4000);
+  strategy=next;
+ }catch{missed('cash',startedAt,!received);resume=retries===3;}finally{strategyBusy=false;}
+ if(resume&&retries>0&&failures.get('cash')?.attempts<3)strategyRetry=setTimeout(()=>loadStrategy(retries-1),4000);
  renderTotals();
 }
 async function loadMarket(){
- if(marketBusy||document.hidden)return;
+ if(marketBusy||paused('market'))return;
  marketBusy=true;
+ const startedAt=Date.now();
+ let received=false;
  try{
   const next=await json('/api/uni?view=market',9000);
+  received=true;
   if(!validMarket(next))throw Error('Invalid current reading');
   if(Object.entries(next.quotes).some(([k,q])=>q.ts<market?.quotes?.[k]?.ts))throw Error('Older UNI quote');
-  market=next;marketFailed=false;
- }catch{marketFailed=true;}finally{marketBusy=false;}
+  if(next.complete){market=next;failures.delete('market');}
+  else{
+   missed('market',startedAt);
+   if(!market?.complete)market=next;
+  }
+ }catch{missed('market',startedAt,!received);}finally{marketBusy=false;}
  renderPrice();renderTotals();
 }
 async function loadSavedQuotes(){
@@ -210,12 +287,25 @@ async function loadSavedQuotes(){
    const quote={priceUsd:pool?.price,block:pool?.block,ts:pool?.at};
    if(validQuote(chain,quote))savedQuotes[chain]=quote;
   }
-  renderPrice();
+  renderPrice();stamp();
  }catch{/* Live quotes are independent of the last saved pool reading. */}
 }
 window.addEventListener('tf-language-change',render);
 $('uniPnlRecordBtn').addEventListener('click',()=>{renderPnlRecord(lastStrategyTotals,lastStrategyAt);$('uniPnlRecord').showModal();});
 $('uniPnlRecordClose').addEventListener('click',()=>$('uniPnlRecord').close());
 $('uniPnlRecord').addEventListener('click',event=>{if(event.target!==$('uniPnlRecord'))return;const rect=event.target.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)event.target.close();});
-render();loadMarket();loadSavedQuotes();loadLP();loadStrategy();loadSavedStrategy();setInterval(loadMarket,10000);setInterval(loadLP,10000);setInterval(loadStrategy,30000);setInterval(stamp,1000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadMarket();loadLP();loadStrategy();}});
+function refresh(){
+ if(paused())return;
+ stamp();loadMarket();loadLP();loadStrategy();
+}
+render();refresh();loadSavedQuotes();loadSavedStrategy();
+// Complete market and LP responses cache for 3s, cash for 8–10s.
+// The per-reader guards skip a tick whenever the previous request is still in flight.
+setInterval(loadMarket,5000);setInterval(loadLP,5000);setInterval(loadStrategy,10000);setInterval(stamp,1000);
+document.addEventListener('visibilitychange',refresh);
+window.addEventListener('online',()=>{
+ for(const failure of failures.values())failure.until=0;
+ refresh();
+});
+window.addEventListener('offline',stamp);
+window.addEventListener('pageshow',event=>{if(event.persisted)refresh();});

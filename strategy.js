@@ -31,6 +31,13 @@ const KEY = 'tf_strategy_fees_v2', POLL = 60000, FRESH = 150;
 let view = null, readAt = 0, lastOk = false, busy = false, failure = '', sortMetric='apr', sortDirection='desc';
 const state = new Map();   /* pool → the inputs and whether it is open */
 const cards = new Map();   /* pool → its card */
+// Keep all six pairs for coverage checks and the cache. A missing APR is
+// different from a measured zero, and may recover on the next reading.
+let shownPools=[];
+function setReading(reading){
+  view=reading;
+  shownPools=reading.fee_pools.filter(p=>p.apr!==0);
+}
 
 /* Fee-pool estimates share the established range and hedge calculators. */
 const isFees = (p) => p.kind === 'fees';
@@ -90,6 +97,11 @@ function build(p) {
   hedgeOn.checked = !!s.hedge;
   hedgeOn.addEventListener('change', () => { s.hedge = hedgeOn.checked; if (s.hedge) loadHedge(); estimate(p.pool); renderStamp(); });
   const head = el.querySelector('.pool-head');
+  if(s.open){
+    el.classList.add('open');
+    head.setAttribute('aria-expanded','true');
+    el.querySelector('.pool-body').hidden=false;
+  }
   const toggle = () => {
     s.open = !s.open;
     el.classList.toggle('open', s.open);
@@ -173,13 +185,13 @@ function estimate(pool) {
 let hedgeReading=null, hedgeBusy=false;
 const hedgeSymbols=p=>[p.token0.symbol,p.token1.symbol].map(name=>PERP_OF[name]).filter(Boolean);
 function hedgeWanted() {
-  return view?.fee_pools.some(p=>state.get(p.pool)?.hedge&&hedgeSymbols(p).length);
+  return shownPools.some(p=>state.get(p.pool)?.hedge&&hedgeSymbols(p).length);
 }
 function hedgeReady(p) {
   return hedgeSymbols(p).every(symbol=>hedgeFresh()&&hedgeReading.available?.includes(symbol));
 }
 function hedgeMissing() {
-  return view?.fee_pools.some(p=>state.get(p.pool)?.hedge&&!hedgeReady(p));
+  return shownPools.some(p=>state.get(p.pool)?.hedge&&!hedgeReady(p));
 }
 function hedgeFresh() {
   const age=nowS()-hedgeReading?.perps?.at;
@@ -196,7 +208,7 @@ async function loadHedge(force=false) {
   } catch { hedgeReading=null; }
   finally {
     hedgeBusy=false;
-    for (const p of view.fee_pools) if (state.get(p.pool)?.hedge) estimate(p.pool);
+    for (const p of shownPools) if (state.get(p.pool)?.hedge) estimate(p.pool);
     renderStamp();
   }
 }
@@ -301,16 +313,17 @@ for (const event of ['focusin','pointerover']) document.addEventListener(event, 
 });
 
 /* Sort existing cards in place so expanded inputs survive refresh and reordering. */
-const EMPTY = { pools: 'The requested trading-fee pools could not be read. Retrying.', feePools: 'The pools without KAT could not be read this time.' };
 function renderPools() {
-  const groups = [[$('pools'), view.fee_pools || []]];
-  const live = new Set(groups.flatMap(([, list]) => list.map((p) => p.pool)));
+  const box=$('pools'),live=new Set(shownPools.map(p=>p.pool));
   for (const [pool, el] of cards) if (!live.has(pool)) { el.remove(); cards.delete(pool); }
-  for (const [box, list] of groups) {
-    box.querySelectorAll(':scope > :not(.pool-card)').forEach((n) => n.remove());
-    if (!list.length) box.insertAdjacentHTML('beforeend', `<div class="card overview-card">${EMPTY[box.id]}</div>`);
-    for (const p of sortFeePools(list,sortMetric,sortDirection)) renderPool(box, p);
+  box.querySelector('.pool-empty')?.remove();
+  if(!shownPools.length){
+    const empty=document.createElement('div');
+    empty.className='card overview-card pool-empty';
+    empty.textContent=view.fee_pools.length?'All reported fee pools have a zero fee APR.':'The requested trading-fee pools could not be read. Retrying.';
+    box.append(empty);
   }
+  for(const p of sortFeePools(shownPools,sortMetric,sortDirection))renderPool(box,p);
 }
 
 function renderPool(box, p) {
@@ -323,7 +336,7 @@ function renderPool(box, p) {
   const tvl = p.staked_usd || {}, liveTvl = Number.isFinite(tvl.in_range);
   el.querySelector('.tvl').textContent = dollars(fees ? p.tvl_usd : liveTvl ? tvl.in_range : p.tvl);
   el.querySelector('.tvl').title = fees ? 'Everything the pool holds, at verified reference token prices' : liveTvl ? 'Staked LPs in range now, on chain' : 'Staked value from Merkl';
-  el.querySelector('.apr').textContent = pct(p.apr);
+  el.querySelector('.apr').textContent = p.apr>0&&p.apr<0.00005?'<0.01%':pct(p.apr);
   el.querySelector('.kat').textContent = fees ? dollars(p.fees && p.fees.volume_usd_24h) : fmt(p.katPerDay, 0);
   el.querySelector('.usd').textContent = fees ? money(p.fees && p.fees.usd_24h) : money(p.katPerDay * view.kat_usd);
   el.querySelector('.lo-label').textContent = `Lower · ${p.quote} per ${p.base}`;
@@ -379,7 +392,7 @@ function feeFacts(p) {
 $('poolSortMetric').addEventListener('change',event=>{sortMetric=event.target.value;if(view)renderPools();});
 $('poolSortDirection').addEventListener('change',event=>{sortDirection=event.target.value;if(view)renderPools();});
 function renderOverview(){
-  const pools=view.fee_pools||[],cells=$('overview').children,
+  const pools=shownPools,cells=$('strategyOverview').children,
     set=(i,value,sub)=>{cells[i].querySelector('.overview-value').textContent=value;cells[i].querySelector('.metric-sub').textContent=sub;},
     sum=pick=>{const rows=pools.map(pick).filter(Number.isFinite);return rows.length?rows.reduce((a,b)=>a+b,0):null;};
   set(0,dollars(sum(p=>p.tvl_usd)),'Across the displayed fee pools');
@@ -396,43 +409,49 @@ function completeReading(v) {
 function renderStamp() {
   const age = nowS() - readAt, fresh = lastOk && age >= -30 && age <= FRESH,
     partial=!!view&&(!completeReading(view)||hedgeMissing());
-  $('stamp').className = 'stamp' + (fresh && !partial ? '' : ' stale');
-  $('stamp').innerHTML = `<span class="dot"></span><span class="st">${fresh ? partial?'PARTIAL':'LIVE' : readAt ? 'STALE' : 'LOADING'}</span><br>${readAt ? clockTime(readAt) : '—'}`;
+  $('strategyStamp').className = 'stamp' + (fresh && !partial ? '' : ' stale');
+  $('strategyStamp').innerHTML = `<span class="dot"></span><span class="st">${fresh ? partial?'PARTIAL':'LIVE' : readAt ? 'STALE' : 'LOADING'}</span><br>${readAt ? clockTime(readAt) : '—'}`;
 }
 
 function render() {
   if (view) { renderOverview(); renderPools(); }
   const msgs = [failure, ...((view && view.health && view.health.notes) || [])].filter(Boolean);
-  $('health').textContent = msgs.join(' ');
-  $('health').classList.toggle('on', msgs.length > 0);
+  $('strategyHealth').textContent = msgs.join(' ');
+  $('strategyHealth').classList.toggle('on', msgs.length > 0);
   renderStamp();
 }
 
-async function load(force) {
+let retryTimer;
+async function load(force,retry=true) {
   if (busy || (!force && document.hidden)) return;
+  clearTimeout(retryTimer);
   busy = true;
   if (hedgeWanted()) loadHedge(true);
   try {
-    const r = await fetch('/api/strategy', { cache: 'no-store', signal: AbortSignal.timeout(25000) });
+    const r = await fetch('/api/strategy', { cache: 'no-store', redirect:'error', headers:{accept:'application/json'}, signal: AbortSignal.timeout(25000) });
+    if (!r.ok || !/^application\/json(\s*;|$)/i.test(r.headers.get('content-type')||'')) throw Error('Invalid pool response');
     const v = await r.json();
-    if (!r.ok || v.error || v.mode!=='trading-fees' || !Array.isArray(v.fee_pools)) throw new Error(v.error || 'The trading-fee reading is unavailable');
+    if (v.error || v.mode!=='trading-fees' || !Array.isArray(v.fee_pools)) throw Error('Invalid pool reading');
     if (!v.fee_pools.length||!Number.isFinite(v.at)||v.at>nowS()+30||v.at<readAt||nowS()-v.at>FRESH)
       throw Error('The pool reading is out of date.');
-    view = v; readAt = v.at; lastOk = true; failure = '';
+    setReading(v); readAt = v.at; lastOk = true; failure = '';
     if (completeReading(v)) try { localStorage.setItem(KEY, JSON.stringify({ t: readAt, v })); } catch (e) { /* storage is a convenience */ }
-  } catch (e) {
+  } catch {
     lastOk = false;
-    failure = view ? `Could not refresh (${e.message}). Showing the reading from ${when(readAt)} MYT.` : `Could not read the pools yet (${e.message}). Retrying.`;
+    failure = view ? 'Refreshing pools. Last verified reading · '+when(readAt)+' MYT'
+      : 'The requested trading-fee pools could not be read. Retrying.';
+    if(retry)retryTimer=setTimeout(()=>load(false,false),4000);
   } finally { busy = false; render(); }
 }
 
 /* the last reading paints at once, marked STALE until a fresh one arrives */
 try {
   const seed = JSON.parse(localStorage.getItem(KEY) || 'null');
-  if (seed && seed.v && Number.isFinite(seed.t) && seed.t<=nowS()+30 && Array.isArray(seed.v.fee_pools) && seed.v.mode==='trading-fees') { view = seed.v; readAt = seed.t; }
+  if (seed && seed.v && Number.isFinite(seed.t) && seed.t<=nowS()+30 && Array.isArray(seed.v.fee_pools) && seed.v.mode==='trading-fees') { setReading(seed.v); readAt = seed.t; }
 } catch (e) { /* no saved reading */ }
 render();
 load(true);
 setInterval(load, POLL);
 setInterval(renderStamp, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(true); });
+window.addEventListener('online',()=>load(false));

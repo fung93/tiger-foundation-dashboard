@@ -1,4 +1,6 @@
 .uni-trade-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:30px 0 22px}.uni-trade-heading h2{font:400 40px/1 var(--serif);margin:10px 0}.uni-trade-link{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:999px;min-height:44px;padding:8px 15px;white-space:nowrap;font-size:11px;color:var(--gold);text-decoration:none}.uni-trade-link:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.stamp.updating .st{color:var(--dim)}
+.stamp.updating .dot{background:var(--dim);animation:none;box-shadow:none}
 /* Fit each card to its full breakdown before moving whole cards to the next row. */
 .uni-trade-cards{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0}
 .uni-trade-cards .card{flex:1 1 max-content;min-width:0;max-width:100%;padding:22px 16px}

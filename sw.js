@@ -25,7 +25,7 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v223';  /* Verify the new UNI quote and trade readers before live checks. */
+var CACHE_VERSION = 'tiger-v225';  /* KATANA sections and faster UNI Hub recovery. */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
@@ -41,7 +41,7 @@ var SHELL_ASSETS = [
   '/index.html',
   '/manifest.webmanifest',
   '/theme.js',
-  '/i18n-zh.js?v=216',
+  '/i18n-zh.js?v=225',
   '/i18n.js?v=194',
   '/i18n.css?v=194',
   '/rpc-reader.js',
@@ -59,14 +59,17 @@ var SHELL_ASSETS = [
   '/lp-all.html',
   '/lpbook.css',
   '/lpbook.js',
-  /* Katana Morpho positions, personal limits and historical charts */
+  /* One Katana page, plus redirects for saved section bookmarks. */
+  '/katana.html',
+  '/katana.js?v=225',
+  '/katana.css?v=225',
   '/lending.html',
   '/lending.css?v=182',
-  '/lending.js?v=182',
-  /* the Strategy page: KAT emissions and the per-pool estimate */
+  '/lending.js?v=225',
+  /* Trading fees, range estimates and optional hedges */
   '/strategy.html',
   '/strategy.css?v=216',
-  '/strategy.js?v=216',
+  '/strategy.js?v=225',
   '/strategy-core.mjs',
   '/uni.html',
   '/uni.css?v=203',
@@ -76,8 +79,8 @@ var SHELL_ASSETS = [
   '/uni-fee-model.mjs',
   '/uni-refresh.mjs?v=190',
   '/uni-trade.html',
-  '/uni-trade.css?v=222',
-  '/uni-trade.js?v=222',
+  '/uni-trade.css?v=224',
+  '/uni-trade.js?v=224',
   '/uni-trade-core.mjs?v=218',
   '/uni-accounting.mjs?v=188',
   '/uni-strategy-core.mjs?v=189',
@@ -87,12 +90,12 @@ var SHELL_ASSETS = [
   '/kat.js',
   '/kat-core.mjs',
   '/kat-tracking-config.mjs',
-  /* its second tab: vKAT votes and their rewards */
+  /* Network totals, avKAT holdings and Katana revenue */
   '/vkat.html',
   '/vkat.css?v=198',
   '/katana-revenue.js?v=197',
   '/katana-revenue-core.mjs?v=197',
-  '/vkat.js?v=221',
+  '/vkat.js?v=225',
   '/vkat-core.mjs?v=221',
   '/morpho-core.mjs',
   '/morpho-core.mjs?v=182',

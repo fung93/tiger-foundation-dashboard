@@ -252,13 +252,13 @@ function render() {
   }
   $('emptyMarkets').hidden=!MARKETS.every(m=>marketIsInactive(records.get(m.id)));
   const overview=lendingOverview(MARKETS.map(m=>records.get(m.id)));
-  $('overview').innerHTML=priceCard('KAT price',katQuote,'kat')+priceCard('avKAT price',avkatQuote,'avkat')+`<div class="card overview-card"><div class="metric-label">Oracle collateral</div><div class="overview-value">${money(overview.oracle_collateral_usd)}</div></div><div class="card overview-card"><div class="metric-label">Borrowed</div><div class="overview-value">${money(overview.debt_usd)}</div></div><div class="card overview-card"><div class="metric-label">Average LTV</div><div class="overview-value" title="Total debt divided by total oracle collateral">${Number.isFinite(overview.average_ltv)?pct(overview.average_ltv):'—'}</div></div>`;
+  $('lendingOverview').innerHTML=priceCard('KAT price',katQuote,'kat')+priceCard('avKAT price',avkatQuote,'avkat')+`<div class="card overview-card"><div class="metric-label">Oracle collateral</div><div class="overview-value">${money(overview.oracle_collateral_usd)}</div></div><div class="card overview-card"><div class="metric-label">Borrowed</div><div class="overview-value">${money(overview.debt_usd)}</div></div><div class="card overview-card"><div class="metric-label">Average LTV</div><div class="overview-value" title="Total debt divided by total oracle collateral">${Number.isFinite(overview.average_ltv)?pct(overview.average_ltv):'—'}</div></div>`;
   const age=Date.now()/1000-lastRead, fresh=lastFull&&age<=90;
-  $('stamp').className='stamp'+(fresh?'':' stale');
-  $('stamp').innerHTML=`<span class="dot"></span><span class="st">${fresh?'LIVE':lastRead?'STALE':'LOADING'}</span><br>${lastRead?time(lastRead):'—'}`;
+  $('lendingStamp').className='stamp'+(fresh?'':' stale');
+  $('lendingStamp').innerHTML=`<span class="dot"></span><span class="st">${fresh?'LIVE':lastRead?'STALE':'LOADING'}</span><br>${lastRead?time(lastRead):'—'}`;
   const msgs=[...warnings];
   if (!fresh&&lastRead&&!msgs.length) msgs.push('Showing the last reading from '+date(lastRead)+' MYT. Waiting for a fresh Katana read.');
-  $('health').textContent=msgs.join(' '); $('health').classList.toggle('on',msgs.length>0);
+  $('lendingHealth').textContent=msgs.join(' '); $('lendingHealth').classList.toggle('on',msgs.length>0);
 }
 
 /* Join a point to the one before unless the readings stopped for three intervals running:

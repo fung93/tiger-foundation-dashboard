@@ -2,7 +2,7 @@
    checkpoint is independent of trade and LP ledgers; no old values are changed. */
 import {CFG,encodeAgg3,decodeAgg3,pad} from './_core.mjs';
 import {UNI_CHAINS,UNI_MULTICALL} from './_uni-config.mjs';
-import {createUniRpc} from './_uni-reader.mjs';
+import {createUniRpc,readCurrentUniTip} from './_uni-reader.mjs';
 import {peerHealth,publicReadFetch,rpcSources} from './_read-context.mjs';
 import {createUniTransferBatch} from './_uni-transfers.mjs';
 import {readUniReturnPrice,confirmUniTrade,tradeFromUniReceipt} from './_uni-trades.mjs';
@@ -84,7 +84,10 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
   let state=book.chains[chain.key];
   let finalWindow=null;
   try{
-   const head=Number(BigInt(await rpc('eth_blockNumber',[]))),tip=await rpc('eth_getBlockByNumber',[hex(head),false]),ts=Number(BigInt(tip.timestamp));
+   // Reject a lagging live peer inside RPC failover, before scanning any logs.
+   const tip=job?await rpc('eth_getBlockByNumber',[await rpc('eth_blockNumber',[]),false])
+    :await readCurrentUniTip(rpc,now()/1000,state?.cursor);
+   const head=Number(tip.number),ts=job?Number(BigInt(tip.timestamp)):tip.ts;
    if(!hash(tip.hash)||Math.abs(now()/1000-ts)>180)throw Error('Strategy chain head is stale.');
    const start=Math.min(trade?.book?.chains?.[chain.key]?.transferStart??Infinity,...known.map(p=>p.opened_block),...trades.map(t=>t.block));
    if(!Number.isSafeInteger(start)||start<1)throw Error('Strategy history has no verified starting block.');
@@ -154,11 +157,12 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
     return e;
    };
    const readBatch=readBatchFactory?readBatchFactory(chain):createUniTransferBatch(chain,{timeoutMs:Math.max(1,until-Date.now()),maxRequests:job?30000:1500,tokenAddresses:tokens.map(t=>t.address),preferHealthy:!job,...(!job?{requestTimeoutMs:1500}:{})});
-   // Only take the whole gap to a pinned head. All token balances, LP
+   // Include short polling gaps. A single empty batch covers the same token,
+   // NFT and LP filters used by the longer scan. All token balances, LP
    // liquidity, receivables and the final head hash are still proved below.
    // A failed final proof rolls back the entire shortcut in one step.
    if(!job&&quietRead&&maxWindows>0&&chain.key==='base'&&state.hash&&state.opening&&state.balances
-     &&head-state.cursor>windowBlocks&&head-state.cursor<=120000
+     &&head>state.cursor&&head-state.cursor<=120000
      &&!trades.some(t=>t.block>state.cursor)&&!known.some(p=>p.opened_block>state.cursor)
      &&await quietRead(chain,owners,book.positions,state.cursor+1,head,tip.hash,Math.min(until,Date.now()+8500))){
     finalWindow={cursor:state.cursor,hash:state.hash,eventCount:book.events.length};
