@@ -31,6 +31,31 @@ export async function completeUniLogs(rpc,addresses,from,to){
 }
 
 const archive='https://56.rpc.thirdweb.com';
+export const poolHistoryChain=chain=>chain.key==='bnb'
+  ?{...chain,rpcs:[...new Set([...chain.rpcs.slice(0,2),archive,...chain.rpcs.slice(2)])]}:chain;
+// A warm Worker may have scanned only part of a day before reaching its
+// allowance. Keep immutable public log data only, never a request or promise.
+// A prefix is never a total and has to pass the old head check before reuse.
+const recentLogs=new Map();
+export const discardUniPoolLogs=address=>recentLogs.delete(address);
+async function resumePool(cache,address,from,tip,rpc){
+  const prior=cache?.get(address);
+  if(!prior||prior.from>from||prior.end<from||prior.tip.number>tip.number
+    ||tip.ts-prior.tip.ts>8*3600||prior.tip.ts>tip.ts)return;
+  const header=tip.number===prior.tip.number?tip:await rpc('eth_getBlockByNumber',[hex(prior.tip.number),false]);
+  if(header?.hash!==prior.tip.hash){
+    cache.delete(address);
+    return;
+  }
+  return {end:prior.end,logs:prior.logs.filter(log=>Number(log.blockNumber)>=from)};
+}
+function retainPrefix(cache,address,from,end,tip,logs){
+  if(!cache||end<from||logs.length>10000)return;
+  const prior=cache.get(address);
+  if(prior&&prior.end>end&&prior.tip.ts>=tip.ts)return;
+  cache.set(address,{from,end,tip:{...tip},logs:logs.slice()});
+  if(cache.size>8)cache.delete(cache.keys().next().value);
+}
 const topics=[UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC];
 const read=(id,method,params)=>({jsonrpc:'2.0',id,method,params});
 
@@ -67,60 +92,83 @@ function checkedLogs(logs,filter){
 }
 
 export async function batchedUniPoolLogs(chain,rpc,addresses,from,tip,{deadline,send,
-  now=Date.now,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
+  individualTopics=false,resume=false,cache=resume&&chain.key==='bnb'?recentLogs:null,now=Date.now,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
   if(![56,8453].includes(chain.id)||!/^0x[0-9a-f]{64}$/i.test(tip.hash)||!Number.isSafeInteger(from)||!Number.isSafeInteger(tip.number)
     ||from<1||addresses.some(a=>!/^0x[0-9a-f]{40}$/.test(a)))throw Error('Invalid UNI pool interval');
-  const sources=rpcSources(chain.key,chain.key==='bnb'?[...chain.rpcs.slice(0,2),archive,...chain.rpcs.slice(2)]:chain.rpcs);
+  const sources=rpcSources(chain.key,poolHistoryChain(chain).rpcs);
   let peer=0,step=5000,separate=false,nextSend=0;
   const single=async(method,params)=>checkedLogs(await rpc(method,params),params[0]);
   const rows=[];
   for(const address of addresses){
-    let cursor=from;
-    while(cursor<=tip.number){
-      // Single-request providers still work for the remaining suffix. Only
-      // complete, verified groups ever advance the cursor.
-      if(peer>=sources.length){
-        const suffix=await completeUniLogs(single,[address],cursor,tip.number);
-        const head=await rpc('eth_getBlockByNumber',[hex(tip.number),false]);
-        if(head?.hash!==tip.hash)throw Error('Pool block changed during the reading');
-        for(const log of suffix)rows.push(log);
-        break;
-      }
-      const url=sources[peer],filters=[];
-      let end=cursor;
-      while(end<=tip.number&&filters.length<8){
-        const last=Math.min(end+step-1,tip.number);
-        for(const topic of separate?topics:[topics]){
-          filters.push({address,topics:[topic],fromBlock:hex(end),toBlock:hex(last)});
+    const prior=await resumePool(cache,address,from,tip,rpc);
+    const logs=prior?.logs||[];
+    let cursor=prior?prior.end+1:from;
+    try{
+      while(cursor<=tip.number){
+        if(peer>=sources.length){
+          // BNB peers can reject groups and 5,000-block requests while
+          // still accepting individual 1,000-block queries. Keep progress
+          // at whole intervals, including both event types.
+          const last=Math.min(cursor+(chain.key==='bnb'?999:4999),tip.number);
+          const group=individualTopics
+            ?(await Promise.all(topics.map(topic=>single('eth_getLogs',[{
+              address,topics:[topic],fromBlock:hex(cursor),toBlock:hex(last)
+            }])))).flat()
+            :await completeUniLogs(single,[address],cursor,last);
+          for(const log of group)logs.push(log);
+          cursor=last+1;
+          continue;
         }
-        end=last+1;
-      }
-      if(nextSend>=deadline)throw Error('Pool reading limit reached');
-      if(nextSend>now())await sleep(nextSend-now());
-      const at=now();
-      if(at>=deadline)throw Error('Pool reading limit reached');
-      nextSend=at+(url===archive?1100:1000);
-      try{
-        const group=await readBatch(send,url,filters,tip,chain.id);
-        for(const log of group)rows.push(log);
-        cursor=end;
-      }catch(error){
-        if(error.budgetExhausted||/Pool reading limit reached/.test(error.message))throw error;
-        // Some peers reject the OR filter, others allow only 1,000 blocks.
-        // Prefer another full-size peer if a smaller scan cannot finish in time.
-        const remaining=tip.number-cursor+1,slots=Math.floor((deadline-now())/1000);
-        if(!separate&&/HTTP 400|invalid (?:topics|params)/i.test(error.message)&&remaining<=slots*4*step){
-          separate=true;continue;
+        const url=sources[peer],filters=[];
+        let end=cursor;
+        while(end<=tip.number&&filters.length<8){
+          const last=Math.min(end+step-1,tip.number);
+          for(const topic of separate?topics:[topics]){
+            filters.push({address,topics:[topic],fromBlock:hex(end),toBlock:hex(last)});
+          }
+          end=last+1;
         }
-        if(step>1000&&(uniLogRangeError(error)||/HTTP 400/.test(error.message))&&remaining<=slots*(separate?4:8)*1000){
-          step=1000;continue;
+        if(nextSend>=deadline)throw Error('Pool reading limit reached');
+        if(nextSend>now())await sleep(nextSend-now());
+        const at=now();
+        if(at>=deadline)throw Error('Pool reading limit reached');
+        nextSend=at+(url===archive?1100:1000);
+        try{
+          const group=await readBatch(send,url,filters,tip,chain.id);
+          for(const log of group)logs.push(log);
+          cursor=end;
+        }catch(error){
+          if(error.budgetExhausted||/Pool reading limit reached/.test(error.message))throw error;
+          // Some peers reject the OR filter, others allow only 1,000 blocks.
+          // Prefer another full-size peer if a smaller scan cannot finish in time.
+          const remaining=tip.number-cursor+1,slots=Math.floor((deadline-now())/1000);
+          if(!separate&&/HTTP 400|invalid (?:topics|params)/i.test(error.message)&&remaining<=slots*4*step){
+            separate=true;continue;
+          }
+          if(step>1000&&(uniLogRangeError(error)||/HTTP 400/.test(error.message))&&remaining<=slots*(separate?4:8)*1000){
+            step=1000;continue;
+          }
+          peer++;
+          step=sources[peer]===archive?1000:5000;
+          separate=false;
+          nextSend=0;
         }
-        peer++;
-        step=sources[peer]===archive?1000:5000;
-        separate=false;
-        nextSend=0;
       }
+    }catch(error){
+      if(error.budgetExhausted||/Pool reading limit reached|timed out|HTTP (403|429|5\d\d)/.test(error.message)){
+        retainPrefix(cache,address,from,cursor-1,tip,logs);
+        if(chain.key==='bnb'&&cursor>from)error.remainingPoolBlocks=tip.number-cursor+1;
+      }
+      throw error;
     }
+    if(peer>=sources.length){
+      const head=await rpc('eth_getBlockByNumber',[hex(tip.number),false]);
+      if(head?.hash!==tip.hash)throw Error('Pool block changed during the reading');
+    }
+    // Do not extend any published observation until the complete stream
+    // passes the normal protocol, identity, swap and duplicate checks.
+    retainPrefix(cache,address,from,cursor-1,tip,logs);
+    for(const log of logs)rows.push(log);
   }
   return rows;
 }

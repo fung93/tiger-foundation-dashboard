@@ -103,14 +103,20 @@ async function refreshFeeHistory(){if(feeHistoryBusy||document.hidden)return;fee
   catch{/* Keep verified history; its observations expire by their own dates. */}finally{feeHistoryBusy=false;}}
 // Healthy networks keep their five-minute schedule. A missing day retries
 // independently without blocking prices or duplicating a slow in-flight read.
-const historyPolls=['base','bnb'].map(chain=>({chain,busy:false,timer:null,failures:0}));
+const historyPolls=['base','bnb'].map(chain=>({chain,busy:false,timer:null,failures:0,remaining:Infinity}));
 async function refreshHistory(poll){
   if(poll.busy||document.hidden)return;
   clearTimeout(poll.timer);poll.busy=true;
   const {chain}=poll;
+  let progress=false;
   try{
     const value=await fetchUniJSON('/api/uni?chain='+chain,{timeoutMs:50000});
     validateUniSnapshot(value);
+    const source=value.chains.find(c=>c.key===chain),remaining=source?.remainingPoolBlocks;
+    if(source?.historyReason==='budget_exhausted'&&Number.isSafeInteger(remaining)&&remaining>0&&remaining<poll.remaining){
+      poll.remaining=remaining;
+      progress=true;
+    }
     accept(mergeUniSnapshots({schemaVersion:1,checkedAt:Date.now()/1000,chains,pools:[...rows.values()]},value));
     render();
   }catch{/* Keep verified observations with their original dates. */}
@@ -119,7 +125,8 @@ async function refreshHistory(poll){
     const pools=[...rows.values()].filter(p=>p.chain===chain);
     const missing=pools.length?pools.some(p=>!reading(p).fees||!reading(p).totals)
       :!chains.some(c=>c.key===chain&&c.status==='fresh');
-    poll.failures=missing?Math.min(4,poll.failures+1):0;
+    if(!missing)poll.remaining=Infinity;
+    poll.failures=!missing?0:progress?1:Math.min(4,poll.failures+1);
     const delay=missing?Math.min(60000,REFRESH*2**(poll.failures-1)):HISTORY_REFRESH;
     poll.timer=setTimeout(()=>refreshHistory(poll),delay);
   }

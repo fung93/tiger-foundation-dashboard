@@ -99,7 +99,7 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=path===
         sourceFailures[key]=/^(?:budget_exhausted|timeout|rate_limited|contract_read_failed|stale_chain|chain_mismatch|log_range_limit|method_unavailable|source_http_\d{3})$/.test(reason)?reason:'source_unavailable';
       }
     }
-    const progress=value?.health?.behind||(value?.schemaVersion==='uni-strategy-view-v1'
+    const progress=path===bnbGuide?{bnb:value?.chains?.find(c=>c.key==='bnb')?.remainingPoolBlocks}:value?.health?.behind||(value?.schemaVersion==='uni-strategy-view-v1'
       ?Object.fromEntries(Object.entries(value.book?.chains||{}).map(([key,state])=>[key,state.head-state.cursor]))
       :Object.fromEntries(Object.entries(value?.coverage||{}).filter(([key])=>!value.scope||value.scope.includes(key)).map(([key,c])=>[key,c?.remainingBlocks])));
     const remainingBlocks=Object.fromEntries(Object.entries(progress||{}).filter(([key,count])=>
@@ -128,7 +128,11 @@ export async function probeWithRecovery(path,{attempts=8,pause=ms=>new Promise(r
     result=await probe(path,options);
     if(result.ok||attempt+1===attempts)return result;
     const failures=Object.values(result.sourceFailures||{});
-    if(chain){
+    if(path===bnbGuide&&result.remainingBlocks?.bnb){
+      // Allow another short pass only while the verified prefix grows.
+      if(result.remainingBlocks.bnb>=previousGap||failures.some(reason=>!['budget_exhausted','timeout','rate_limited'].includes(reason)))return result;
+      previousGap=result.remainingBlocks.bnb;
+    }else if(chain){
       // A timed-out later batch can still leave a verified prefix. Resume
       // only a real gap, never a changed receipt, missing price or denied RPC.
       const gap=result.remainingBlocks?.[chain];

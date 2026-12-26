@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import {uniFixture} from './fixtures/uni.mjs';
 import {readUniChain,uniReadingClock,UNI_PROTOCOL_TOPIC,UNI_SWAP_TOPIC} from '../api/_uni-reader.mjs';
-import {batchedUniPoolLogs} from '../api/_uni-pool-logs.mjs';
+import {batchedUniPoolLogs,discardUniPoolLogs} from '../api/_uni-pool-logs.mjs';
 import {withPublicReadContext,publicReadStats} from '../api/_read-context.mjs';
 import {emptyUniSnapshot,uniReadingStatus} from '../uni-core.mjs';
-import {probe} from './verify-cloudflare.mjs';
+import {probe,probeWithRecovery} from './verify-cloudflare.mjs';
 
 const hex=n=>'0x'+n.toString(16),head=1000000,now=Math.floor(Date.now()/1000);
 const bnb=uniFixture('bnb',{now,swapCount:2}),base=uniFixture('base',{now});
@@ -65,6 +65,7 @@ try{
     }
     console.log('BNB day with a denied group:',head-p.feeWindow.fromBlock,'blocks,',filters.length,'filters,',n,'of 46 HTTP requests.');
   });
+  discardUniPoolLogs(bnb.pool);
   globalThis.fetch=async(_url,{body})=>{
     const q=JSON.parse(body);
     if(Array.isArray(q)||q.method==='eth_getLogs')return new Response('',{status:403});
@@ -80,7 +81,40 @@ try{
     assert.equal(p.apr,null);
     assert.equal(uniReadingStatus(p).ready,false);
   });
-}finally{globalThis.fetch=originalFetch;}
+  // A Worker can lose every group provider yet still verify the entire
+  // day over multiple bounded requests, including empty intervals.
+  let next=head-191998+1,invocations=0,recovered;
+  const passes=[];
+  const starts=[];
+  globalThis.fetch=async(_url,{body})=>{
+    const q=JSON.parse(body);
+    if(Array.isArray(q))return new Response('',{status:403});
+    if(q.method==='eth_getLogs')starts.push(Number(q.params[0].fromBlock));
+    return Response.json(await reply(q));
+  };
+  for(;invocations<14;){
+    invocations++;
+    recovered=await withPublicReadContext({BNB_RPC_URL:'https://fresh.test'},async()=>{
+      const chain=await readUniChain(bnb.chain,{now});
+      assert.ok(publicReadStats().used<=46);
+      return chain;
+    });
+    const sample=emptyUniSnapshot();
+    sample.chains[1]=recovered;sample.pools=recovered.pools;passes.push(sample);
+    if(recovered.status==='fresh')break;
+    assert.ok(recovered.remainingPoolBlocks>0&&recovered.remainingPoolBlocks<191998);
+    assert.equal(recovered.pools[0].volume24hUsd,null,'Partial intervals are never totals');
+    assert.equal(uniReadingStatus(recovered.pools[0]).ready,false);
+  }
+  assert.equal(recovered.status,'fresh');
+  const probeResult=await probeWithRecovery('/api/uni?chain=bnb',{pause:async()=>{},fetcher:async()=>Response.json(passes.shift())});
+  assert.equal(probeResult.ok,true);assert.equal(passes.length,0);
+  assert.equal(recovered.pools[0].fees24hUsd,1);
+  assert.ok(invocations>1);
+  assert.equal(starts.length,192);
+  for(const start of starts){assert.equal(start,next);next+=1000;}
+  console.log('Complete BNB history over',invocations,'bounded reads with all groups refused.');
+}finally{globalThis.fetch=originalFetch;discardUniPoolLogs(bnb.pool);}
 
 const noSingles=async()=>{throw Error('Unexpected single request');};
 const batched=(f,send,{from=head-4999,addresses=[f.pool],rpc=noSingles,deadline=34000}={})=>{
@@ -138,4 +172,45 @@ await batched(base,async(_,calls)=>{
   return rows;
 },{from:head-431999,addresses});
 assert.equal(baseReads,22);
+const denied=async()=>{throw Error('HTTP 403');};
+const logCalls=[];
+const narrow=async(method,params)=>{
+  const result=await bnb.rpc(method,params);
+  if(method!=='eth_getLogs')return result;
+  const [f]=params;
+  logCalls.push(f);
+  return result.filter(log=>log.topics[0]===f.topics[0]);
+};
+const narrowLogs=await batchedUniPoolLogs(bnb.chain,narrow,[bnb.pool],head-191999,tip,
+  {send:denied,individualTopics:true,deadline:Date.now()+210000});
+assert.equal(narrowLogs.length,2);
+assert.equal(logCalls.length,384);
+for(const topic of [UNI_PROTOCOL_TOPIC,UNI_SWAP_TOPIC]){
+  const filters=logCalls.filter(f=>f.topics[0]===topic);
+  assert.equal(filters.length,192);
+  assert.ok(filters.every((f,i)=>f.address===bnb.pool&&Number(f.fromBlock)===head-191999+1000*i&&Number(f.toBlock)===head-191000+1000*i));
+}
+
+// A new pinned tip must prove the former tip, trim events which aged out
+// and scan the new suffix. A changed former hash forces a cold scan.
+const warm=new Map(),scanned=[];
+let changed=false;
+const headers=async(method,[tag])=>{
+  assert.equal(method,'eth_getBlockByNumber');
+  return {number:tag,hash:changed?hex(0):tip.hash};
+};
+async function warmLogs(begin,end){
+  const at={...tip,number:end,ts:now+end-head};
+  return batchedUniPoolLogs(bnb.chain,headers,[bnb.pool],begin,at,{cache:warm,deadline:Date.now()+2000,send:async(_,calls)=>{
+    const result=await Promise.all(calls.map(reply));
+    result[1].result.hash=tip.hash;
+    scanned.push(Number(calls[2].params[0].fromBlock));
+    return result;
+  }});
+}
+assert.equal((await warmLogs(head-100,head)).length,2);
+assert.equal((await warmLogs(head-9,head+30)).length,1);
+changed=true;
+assert.equal((await warmLogs(head-5,head+35)).length,0);
+assert.deepEqual(scanned,[head-100,head+1,head-5]);
 console.log('LP Guide pool log coverage, retry, independent clocks, verified batches and outage checks passed.');

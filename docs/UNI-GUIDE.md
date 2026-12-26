@@ -192,14 +192,20 @@ can span about 192,000 blocks. The reader groups up to eight log queries in
 one HTTP request and checks the chain ID, pinned block hash and each response
 ID and interval before advancing. A failed group retries from its first block.
 Providers with smaller ranges can use 1,000-block filters. Both networks keep
-the same 46-request Worker limit per invocation.
+the same 46-request Worker limit per invocation. If groups are unavailable,
+BNB falls back to individual 1,000-block requests. The scheduled job can also
+read each event type separately. A warm Worker can resume completed intervals
+after rechecking the former head hash and dropping events outside the new day.
+An incomplete day never supplies trading totals. A cold Worker starts over.
 
 The page checks prices every 10 seconds and refreshes each network's pool
-history separately every five minutes. Missing history retries after 10, 20,
-then 40 seconds and once a minute thereafter. Polling pauses in a hidden tab.
+history separately every five minutes. While a partial day is making progress,
+the guide retries after 10 seconds. Stalled reads back off to 20, then 40
+seconds and once a minute thereafter. Polling pauses in a hidden tab.
 The history API caches complete responses for 30 seconds. LIVE requires
 a freshly fetched quote no more than three minutes old, active liquidity,
-verified fee evidence and complete trading totals for all displayed pools. A validated recorded quote and fee window
+verified fee evidence and complete trading totals for all displayed pools.
+A validated recorded quote and fee window
 remain usable for eight hours, with the original reading time and RECORDED label.
 They produce dated conditional estimates rather than disappearing after a failed
 live refresh. Missing and expired evidence still cannot generate a return. A
