@@ -4,6 +4,10 @@
   position:relative;
   z-index:1;
 }
+/* Back translucent gradients with the page colour so the fixed logo
+   stays visible in the gaps without showing through a card. */
+html.tiger .themed-page main .card,
+#uniLps .lpw{background-color:var(--bg)}
 .uni-watermark{
   position:fixed;
   right:max(18px,env(safe-area-inset-right));

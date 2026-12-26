@@ -89,7 +89,10 @@ try{
          &&incomeRows===4&&!['Loading','STALE'].includes(incomeStatus),healthWarning:!!document.querySelector('#vkatHealth.on')};
     }
     const money=id=>/^[-+]?\$[\d,]/.test(document.getElementById(id)?.textContent||'');
-    return {live:document.querySelector('#stamp .st')?.textContent==='LIVE',rendered:!!document.getElementById('uniLps'),
+    const logo=document.querySelector('.uni-watermark'),cards=[...document.querySelectorAll('main .card,main .lpw')];
+    const logoBehindCards=!!logo&&Number(getComputedStyle(logo).zIndex)<Number(getComputedStyle(document.querySelector('main')).zIndex)
+      &&cards.length>0&&cards.every(card=>getComputedStyle(card).backgroundColor.startsWith('rgb('));
+    return {live:document.querySelector('#stamp .st')?.textContent==='LIVE',rendered:!!document.getElementById('uniLps')&&logoBehindCards,logoBehindCards,
       hasCapital:money('uniCapital'),hasValue:money('uniWorth'),hasPnl:money('uniPnl'),
       strategyWarning:!!document.getElementById('strategyHealth')?.textContent.trim(),
       lpWarning:!!document.getElementById('lpHealth')?.textContent.trim(),
