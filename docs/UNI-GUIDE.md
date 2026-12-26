@@ -21,10 +21,13 @@ jobs could discard verified progress. The guide now rolls each pool's
   cache key is separate from public API responses. The history route allows
   44 external requests, leaving room for both caches and the asset read.
   Only a complete verified day can replace published totals.
-- A single pool query covers up to 48,000 blocks when allowed. Smaller
-  windows, batched queries and separate event filters handle provider limits.
-  An HTTP 429 cools down all log formats for that provider. Scheduled retries
-  reuse the verified prefix and target only BNB.
+- The Worker can cover up to 48,000 blocks in a single pool query. The
+  scheduled job starts with at most 5,000. Both try paced single queries
+  on independent providers before batches. Requests shrink below 1,000
+  blocks when necessary. Each interval advances only after both event
+  streams have been checked. HTTP 429 cools down all log formats for that
+  provider. Range and quota failures keep completed intervals for the
+  next attempt. Scheduled retries target only BNB.
 - Price polling stays at ten seconds. Complete history refreshes every five
   minutes. When a provider limits history, the guide retries automatically
   even with a prior reading on screen. A fee or volume period older than ten
@@ -215,20 +218,14 @@ a profit or loss when its actual P&L differs from that label.
    Dollar values assume the paired stablecoin is worth $1. No gas/swap estimate is
    silently deducted or invented. Tiny positive daily fees retain decimal precision.
 
-Readers have request/time budgets, chain-ID checks, per-call deadlines and
-fallback RPCs. Capped successful logs split into disjoint ranges; budget failures
-do not recursively rescan. Log requests use a single pool and at most 5,000 blocks,
-preserve range errors across peers and skip providers that disable the method.
-The LP Guide checks the current block hash before history. A day on BNB
-can span about 192,000 blocks. The reader groups up to eight log queries in
-one HTTP request and checks the chain ID, pinned block hash and each response
-ID and interval before advancing. A failed group retries from its first block.
-Providers with smaller ranges can use 1,000-block filters. Both networks keep
-the same 46-request Worker limit per invocation. If groups are unavailable,
-BNB falls back to individual 1,000-block requests. The scheduled job can also
-read each event type separately. A warm Worker can resume completed intervals
-after rechecking the former head hash and dropping events outside the new day.
-An incomplete day never supplies trading totals. A cold Worker starts over.
+Readers enforce request budgets, per-call deadlines and chain-ID checks.
+The LP Guide confirms the current block hash before history. Each batched
+request groups up to eight single-pool filters of at most 5,000 blocks.
+The reader checks each response ID, block interval and pinned block hash
+before advancing. A failed group retries from its first block. The Worker
+allows 46 external calls for Base and 44 for BNB history. A cold Worker
+can resume from the deployment or regional cache after checking the former
+head hash and dropping expired events. Only a complete day supplies totals.
 
 The page checks prices every 10 seconds and refreshes each network's pool
 history separately every five minutes. While a partial day is making progress,

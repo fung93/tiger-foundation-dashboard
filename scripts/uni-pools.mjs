@@ -10,14 +10,16 @@ export async function updateUniPools(root,{read=readUniPools,now=Date.now,sleep=
   const file=resolve(root,'uni-pools.json'),checkpoint=resolve(root,'uni-bnb-logs.json');
   const saved=validateUniSnapshot(JSON.parse(readFileSync(file,'utf8')));
   const poolLogCache=existsSync(checkpoint)?decodePoolCheckpoint(JSON.parse(readFileSync(checkpoint,'utf8'))):new Map();
-  const deadline=now()+230000;
+  // Allow a second pass after a slow initial day scan. Leave time for
+  // validating and saving the snapshot before the workflow timeout.
+  const deadline=now()+390000;
   let merged=saved;
   for(let pass=0;pass<4;pass++){
     // After a quota failure keep verified intervals and only retry BNB.
     // Never rerun a full Base scan or reset a pool's recorded source time.
     if(pass){
       const bnb=merged.chains.find(c=>c.key==='bnb'),wait=12000*pass;
-      if(!['rate_limited','budget_exhausted','timeout','source_http_403','source_unavailable'].includes(bnb?.historyReason)
+      if(!['rate_limited','log_range_limit','budget_exhausted','timeout','source_http_403','source_unavailable'].includes(bnb?.historyReason)
         ||now()+wait+45000>=deadline)break;
       await sleep(wait);
     }

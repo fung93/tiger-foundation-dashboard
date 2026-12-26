@@ -25,7 +25,7 @@ concurrency:
 jobs:
   read:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       # A previous run may have saved a newer checkpoint while this run waited.
       - uses: actions/checkout@v4

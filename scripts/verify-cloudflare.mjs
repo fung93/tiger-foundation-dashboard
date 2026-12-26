@@ -130,7 +130,7 @@ export async function probeWithRecovery(path,{attempts=8,pause=ms=>new Promise(r
     const failures=Object.values(result.sourceFailures||{});
     if(path===bnbGuide&&result.remainingBlocks?.bnb){
       // Allow another short pass only while the verified prefix grows.
-      if(result.remainingBlocks.bnb>=previousGap||failures.some(reason=>!['budget_exhausted','timeout','rate_limited'].includes(reason)))return result;
+      if(result.remainingBlocks.bnb>=previousGap||failures.some(reason=>!['budget_exhausted','timeout','rate_limited','log_range_limit'].includes(reason)))return result;
       previousGap=result.remainingBlocks.bnb;
     }else if(chain){
       // A timed-out later batch can still leave a verified prefix. Resume

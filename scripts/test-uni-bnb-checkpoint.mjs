@@ -4,7 +4,8 @@ import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {uniFixture} from './fixtures/uni.mjs';
-import {batchedUniPoolLogs} from '../api/_uni-pool-logs.mjs';
+import {batchedUniPoolLogs,UNI_PROTOCOL_TOPIC,UNI_SWAP_TOPIC} from '../api/_uni-pool-logs.mjs';
+import {probeWithRecovery} from './verify-cloudflare.mjs';
 import {decodePoolCheckpoint,encodePoolCheckpoint,openPoolCheckpoint} from '../api/_uni-pool-checkpoint.mjs';
 import {readUniChain,createUniRpc,uniObservedTrading} from '../api/_uni-reader.mjs';
 import {emptyUniSnapshot} from '../uni-core.mjs';
@@ -74,6 +75,64 @@ for(const mutate of [r=>r.end++,r=>r.logs.push(r.logs[0]),r=>r.logs[0].data='0x0
   const invalid=reload(initial);mutate(invalid.get(f.pool));assert.throws(()=>encodePoolCheckpoint(invalid));
 }
 
+// Scheduled path. Change the cap mid-read, then reject even a single
+// block on the second event type. The first stream alone cannot advance
+// the checkpoint. A new process must resume at the exact missing block.
+{
+  const begin=head-2999,stop=head-9,cache=new Map(),completed=[];
+  let fail=true;
+  const narrow=async(method,params)=>{
+    if(method!=='eth_getLogs')return header(method,params);
+    const [filter]=params,a=Number(filter.fromBlock),b=Number(filter.toBlock),topic=filter.topics[0];
+    assert.ok([UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC].includes(topic));
+    if(b-a+1>(a<begin+1000?1000:250)||fail&&b>=stop&&topic===UNI_PROTOCOL_TOPIC)
+      throw Error('block range limit exceeded');
+    if(topic===UNI_PROTOCOL_TOPIC)completed.push([a,b]);
+    return (await f.rpc(method,params)).filter(l=>l.topics[0]===topic);
+  };
+  const run=cache=>batchedUniPoolLogs(f.chain,narrow,[f.pool],begin,tip(head),{
+    adaptive:true,individualTopics:true,cache,send:async()=>{throw Error('HTTP 403');},
+    deadline:200000,now:()=>1,sleep:async()=>{}
+  });
+  await assert.rejects(run(cache),e=>e.remainingPoolBlocks===10);
+  assert.equal(cache.get(f.pool).end,stop-1);
+  assert.deepEqual(cache.get(f.pool).logs,original.slice(0,1));
+  fail=false;
+  assert.deepEqual(await run(reload(cache)),original);
+  assert.equal(completed.at(-1)[0],stop);
+  assert.ok(completed.every(([a,b],i)=>a<=b&&a===(i?completed[i-1][1]+1:begin)));
+}
+
+// One peer hits quota after 5,000 blocks. Its replacement accepts only
+// 500-block requests, then 250. No batch, gap or repeated interval.
+{
+  let at=0,last=-Infinity;
+  const accepted=[],cache=new Map(),begin=head-7449;
+  const alternate=async(url,q)=>{
+    assert.ok(!Array.isArray(q));
+    const first=url===f.chain.rpcs[0];
+    if(!first){
+      assert.equal(url,'https://56.rpc.thirdweb.com');
+      assert.ok(at-last>=1100);
+      last=at;
+    }
+    if(q.method==='eth_getLogs'){
+      const [filter]=q.params,a=Number(filter.fromBlock),b=Number(filter.toBlock);
+      if(first&&accepted.length)throw Error('HTTP 429');
+      if(!first&&b-a+1>(accepted.length<3?500:250))return {id:q.id,error:{message:'block range too large'}};
+      accepted.push([a,b]);
+    }
+    return {id:q.id,result:q.method==='eth_getBlockByNumber'?block(head):await f.rpc(q.method,q.params)};
+  };
+  const result=await batchedUniPoolLogs(f.chain,header,[f.pool],begin,tip(head),{
+    adaptive:true,individualTopics:true,cache,send:alternate,deadline:200000,now:()=>at,sleep:async ms=>{at+=ms;}
+  });
+  assert.deepEqual(result,original);
+  assert.ok(accepted.every(([a,b],i)=>a<=b&&a===(i?accepted[i-1][1]+1:begin)));
+  assert.deepEqual(accepted.slice(0,2),[[begin,begin+4999],[begin+5000,begin+5499]]);
+  assert.equal(accepted.at(-1)[1],head);
+}
+
 // Respect Retry-After across formats and across a second independent
 // interval. A complete alternative response remains usable immediately.
 let clock=0,limitedCalls=0;
@@ -123,11 +182,11 @@ try{
   const result=await updateUniPools(root,{sleep:async ms=>waits.push(ms),read:async args=>{
     calls++;
     const value=emptyUniSnapshot();value.checkedAt=now;
-    if(calls===1){
+    if(calls<=2){
       args.poolLogCache.set(f.pool,interrupted.get(f.pool));
-      value.chains[0]=baseReading;
-      value.chains[1]={...bnbReading,status:'partial',historyReason:'rate_limited',remainingPoolBlocks:96000,pools:[]};
-      value.pools=baseReading.pools;
+      if(calls===1){value.chains[0]=baseReading;value.pools=baseReading.pools;}
+      else{assert.deepEqual(args.onlyChains,['bnb']);value.chains[0].reason='not_requested';}
+      value.chains[1]={...bnbReading,status:'partial',historyReason:calls===1?'rate_limited':'log_range_limit',remainingPoolBlocks:96000,pools:[]};
     }else{
       assert.deepEqual(args.onlyChains,['bnb']);assert.equal(args.poolLogCache.get(f.pool).end,from+95999);
       const disk=decodePoolCheckpoint(JSON.parse(readFileSync(join(root,'uni-bnb-logs.json'),'utf8')));
@@ -137,10 +196,18 @@ try{
     }
     return value;
   }});
-  assert.equal(calls,2);assert.deepEqual(waits,[12000]);assert.ok(result.chains.every(c=>c.status==='fresh'));
+  assert.equal(calls,3);assert.deepEqual(waits,[12000,24000]);assert.ok(result.chains.every(c=>c.status==='fresh'));
   assert.equal(result.pools.length,2);assert.equal(result.pools.find(p=>p.chain==='base').price,baseReading.pools[0].price);
   assert.ok(!JSON.stringify(result).includes('transactionHash'));
   assert.equal(decodePoolCheckpoint(JSON.parse(readFileSync(join(root,'uni-bnb-logs.json'),'utf8'))).get(f.pool).end,head);
+  for(const [gaps,ok] of [[[96000,250,0],true],[[96000,96000,0],false]]){
+    const probe=await probeWithRecovery('/api/uni?chain=bnb',{pause:async()=>{},fetcher:async()=>{
+      const remainingPoolBlocks=gaps.shift();
+      return Response.json(remainingPoolBlocks?{chains:[{...bnbReading,status:'partial',historyReason:'log_range_limit',remainingPoolBlocks}],pools:[]}:result);
+    }});
+    assert.equal(probe.ok,ok);
+    assert.equal(gaps.length,ok?0:1);
+  }
 }finally{rmSync(root,{recursive:true,force:true});}
 
 // Prove actual end-to-end allowance and exact same-block financial data.
