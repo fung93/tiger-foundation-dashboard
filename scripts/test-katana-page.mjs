@@ -1,6 +1,6 @@
 /* Katana pages, deep links, and the real Strategy refresh loop. */
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {setImmediate as settle} from 'node:timers/promises';
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
 const home=read('katana.html'),worker=read('sw.js');
@@ -25,8 +25,12 @@ for(const [key,route] of Object.entries(routes)){
   for(const [,url] of page.matchAll(/(?:href|src)="(\/[^"]+\?v=\d+)"/g))assert(worker.includes("'"+url+"'"),url);
 }
 assert(read('lending.html').includes('content="0;url=/katana.html#lending"'));
-assert(read('kat.html').includes('href="/vkat.html"'));
-for(const file of ['index','vercel/index','lp','lp-all','kat','katana','strategy','vkat','uni','uni-trade','agent']){
+for(const file of ['kat.html','kat.css','kat.js']){
+  assert(!existsSync(new URL('../'+file,import.meta.url)));
+  assert(!worker.includes("'/"+file+"'"));
+  assert(!read('vkat.html').includes('/'+file));
+}
+for(const file of ['index','vercel/index','lp','lp-all','katana','strategy','vkat','uni','uni-trade','agent']){
   const menu=read(file+'.html').match(/<nav class="menu"[^>]*>([\s\S]*?)<\/nav>/)[1];
   assert.equal((menu.match(/href="\/katana.html"/g)||[]).length,1,file);
   assert.doesNotMatch(menu,/href="\/(?:lending|strategy|vkat)\.html"/);

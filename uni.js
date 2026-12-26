@@ -16,6 +16,10 @@ const time=ts=>new Date(ts*1000).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lu
 function validPool(p){return p&&['base','bnb'].includes(p.chain)&&p.id===p.chain+':'+p.pool&&/^0x[0-9a-f]{40}$/.test(p.pool)&&p.price>0&&Number.isFinite(p.price)&&p.at>0&&p.token0&&p.token1&&[0,1].includes(p.baseIndex);}
 function state(p){if(!states.has(p.id))states.set(p.id,{open:false,input:null,anchor:null,anchorEdited:false});return states.get(p.id);}
 const reading=p=>uniReadingStatus(p,{now:Date.now()/1000,liveFailed:lastError});
+// A live price must not refresh the clock of an older fee or volume window.
+// Allow one missed five-minute poll while the next verified tail is loading.
+const currentHistory=p=>[p.feeWindow?.toTs,p.tradingWindow?.toTs].every(ts=>
+  Number.isFinite(ts)&&Date.now()/1000-ts<=2*HISTORY_REFRESH/1000);
 function accept(value,{saved=false}={}){
   if(value?.schemaVersion!==1||!Array.isArray(value.chains)||!Array.isArray(value.pools))throw Error('Invalid pool response');
   if(value.chains.length!==2||new Set(value.chains.map(c=>c.key)).size!==2||value.chains.some(c=>!['base','bnb'].includes(c.key)||!['fresh','partial','unavailable'].includes(c.status))||value.pools.some(p=>!validPool(p)))throw Error('Incomplete pool response');
@@ -142,9 +146,9 @@ function render(){
   for(const card of container.querySelectorAll('.uni-pool'))card.hidden=!visible.some(p=>card.id==='uni-'+p.chain+'-'+p.pool.slice(2));
   if(!visible.length){const empty=document.createElement('div');empty.className='card uni-empty';empty.textContent=lastError||!chains.length||chains.filter(c=>selected==='all'||c.key===selected).some(c=>c.status!=='fresh')?'Pool readings are unavailable. The page will retry automatically.':'No funded UNI/stablecoin V3 pool was found in the checked fee tiers.';container.append(empty);}
   const selectedChains=chains.filter(c=>selected==='all'||c.key===selected),statuses=visible.map(reading);
-  $('chainStatus').textContent=selectedChains.map(c=>{const list=visible.filter(p=>p.chain===c.key),latest=list.reduce((n,p)=>Math.max(n,p.at),0);return `${c.name}: ${list.length?(list.some(p=>reading(p).quote&&!reading(p).ready)?'PARTIAL ':list.every(p=>reading(p).live)?'updated ':'recorded ')+time(latest):c.status==='fresh'?'no funded pools':'waiting for a reading'}`;}).join(' · ');
+  $('chainStatus').textContent=selectedChains.map(c=>{const list=visible.filter(p=>p.chain===c.key),latest=list.reduce((n,p)=>Math.max(n,p.at),0);return `${c.name}: ${list.length?(list.some(p=>reading(p).quote&&!reading(p).ready)?'PARTIAL ':list.every(p=>reading(p).live&&currentHistory(p))?'updated ':'recorded ')+time(latest):c.status==='fresh'?'no funded pools':'waiting for a reading'}`;}).join(' · ');
   const missingNetworks=selectedChains.filter(c=>c.status!=='fresh'&&!visible.some(p=>p.chain===c.key&&reading(p).quote)).map(c=>c.name);
-  const allReady=visible.length>0&&statuses.every(s=>s.ready)&&!missingNetworks.length,allLive=allReady&&statuses.every(s=>s.live),anyQuote=statuses.some(s=>s.quote);
+  const allReady=visible.length>0&&statuses.every(s=>s.ready)&&!missingNetworks.length,allLive=allReady&&statuses.every(s=>s.live)&&visible.every(currentHistory),anyQuote=statuses.some(s=>s.quote);
   const status=allLive?'LIVE':allReady?'RECORDED':anyQuote?'PARTIAL':visible.length?'STALE':'UNAVAILABLE',readAt=visible.length?Math.min(...visible.map(p=>p.at)):0;
   $('stamp').className='stamp'+(allLive?'':' stale');
   $('stamp').innerHTML=`${readAt?'<span class="dot" aria-hidden="true"></span>':''}<span class="st">${status}</span><br>${readAt?new Date(readAt*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false}):'—'}`;
@@ -187,26 +191,30 @@ async function refreshHistory(poll){
   if(poll.busy||document.hidden)return;
   clearTimeout(poll.timer);poll.busy=true;
   const {chain}=poll;
-  let progress=false;
+  let progress=false,retry=false,throttled=false;
   try{
     const value=await fetchUniJSON('/api/uni?chain='+chain,{timeoutMs:50000});
     validateUniSnapshot(value);
     const source=value.chains.find(c=>c.key===chain),remaining=source?.remainingPoolBlocks;
-    if(source?.historyReason==='budget_exhausted'&&Number.isSafeInteger(remaining)&&remaining>0&&remaining<poll.remaining){
+    // A previous complete window can still be displayed while new logs
+    // are pending. Keep retrying the missing tail on its own clock.
+    retry=chain==='bnb'&&(source?.status!=='fresh'||value.pools.some(p=>p.chain===chain&&(p.tradingRetained||p.feeHistoryRetained)));
+    throttled=['rate_limited','source_http_429','source_http_403'].includes(source?.historyReason);
+    if(Number.isSafeInteger(remaining)&&remaining>0&&remaining<poll.remaining){
       poll.remaining=remaining;
       progress=true;
     }
     accept(mergeUniSnapshots({schemaVersion:1,checkedAt:Date.now()/1000,chains,pools:[...rows.values()]},value));
     render();
-  }catch{/* Keep verified observations with their original dates. */}
+  }catch{retry=chain==='bnb';}
   finally{
     poll.busy=false;
     const pools=[...rows.values()].filter(p=>p.chain===chain);
-    const missing=pools.length?pools.some(p=>!reading(p).fees||!reading(p).totals)
-      :!chains.some(c=>c.key===chain&&c.status==='fresh');
+    const missing=retry||(pools.length?pools.some(p=>!reading(p).fees||!reading(p).totals||!currentHistory(p))
+      :!chains.some(c=>c.key===chain&&c.status==='fresh'));
     if(!missing)poll.remaining=Infinity;
     poll.failures=!missing?0:progress?1:Math.min(4,poll.failures+1);
-    const delay=missing?Math.min(60000,REFRESH*2**(poll.failures-1)):HISTORY_REFRESH;
+    const delay=missing?Math.min(60000,(throttled?30000:REFRESH)*2**(poll.failures-1)):HISTORY_REFRESH;
     poll.timer=setTimeout(()=>refreshHistory(poll),delay);
   }
 }

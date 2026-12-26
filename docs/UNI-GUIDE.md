@@ -4,6 +4,38 @@ The original page and previous data/display repairs were explicitly approved for
 push. The owner also explicitly requested **push** for the 15 November single-sided
 estimate follow-up after local implementation and validation.
 
+## BNB rolling history, December 2026
+
+A day on BNB Chain spans about 192,000 blocks. Earlier retries saved
+the partial scan only in the running process. Cold Workers and new scheduled
+jobs could discard verified progress. The guide now rolls each pool's
+24-hour window forward and reads only the new blocks after a restart.
+
+- The scheduled job writes compact, public Swap and SetFeeProtocol events
+  to `uni-bnb-logs.json` alongside the existing snapshot. Each entry records
+  a contiguous block interval, including empty blocks, and its pinned chain
+  head. The file is a generated cache. No LP Book, wallet or strategy data
+  goes into it. The service rechecks the saved block hash, trims expired
+  events and recomputes fees and volume with the current quote.
+- A regional Worker cache keeps newer progress for up to a day. Its private
+  cache key is separate from public API responses. The history route allows
+  44 external requests, leaving room for both caches and the asset read.
+  Only a complete verified day can replace published totals.
+- A single pool query covers up to 48,000 blocks when allowed. Smaller
+  windows, batched queries and separate event filters handle provider limits.
+  An HTTP 429 cools down all log formats for that provider. Scheduled retries
+  reuse the verified prefix and target only BNB.
+- Price polling stays at ten seconds. Complete history refreshes every five
+  minutes. When a provider limits history, the guide retries automatically
+  even with a prior reading on screen. A fee or volume period older than ten
+  minutes prevents the all-live indicator. Recorded values retain the
+  original timestamps and the existing eight-hour expiry.
+- `node scripts/test-uni-bnb-checkpoint.mjs` covers interrupted scans,
+  roll-forward, stale heads, provider cooldowns, cold starts and Worker
+  allowances. A simulated 192,000-block day took four log queries with a
+  provider accepting 48,000-block ranges. A subsequent 670-block advance
+  took one. Provider availability and smaller allowed ranges affect live cost.
+
 ## Input alignment follow-up — push requested, 15 November 2026
 
 - [x] Reproduce a **15 px** vertical input offset at 600 px in the tiger theme,

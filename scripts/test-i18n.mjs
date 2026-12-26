@@ -45,7 +45,7 @@ eq(ui.getLanguage(),'en','Other tabs and frames receive the shared language pref
 ui.setLanguage('invalid');eq(root.lang,'en','Unknown locale values safely select English');
 blocked=true;ui.setLanguage('zh-CN');eq(root.lang,'zh-CN','The control works for the current visit when storage is unavailable');
 ok(events.some(event=>event.type==='tf-language-change'&&event.detail.locale==='zh-CN'),'Canvas/UI listeners receive a locale change without a page reload');
-for(const file of ['index.html','vercel/index.html','lp.html','lp-all.html','katana.html','strategy.html','vkat.html','uni.html','uni-trade.html','kat.html','widget.html','agent.html','dashboard.html','local.html']){
+for(const file of ['index.html','vercel/index.html','lp.html','lp-all.html','katana.html','strategy.html','vkat.html','uni.html','uni-trade.html','widget.html','agent.html','dashboard.html','local.html']){
  const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
  if(!['agent.html','local.html'].includes(file)){
   const status=/class="(?:stamp(?: stale)?|ts)"/g;

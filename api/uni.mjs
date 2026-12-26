@@ -1,4 +1,5 @@
 /* Public read-only pool data. Fixed networks/contracts; no user-supplied URLs. */
+import {openPoolCheckpoint} from './_uni-pool-checkpoint.mjs';
 import {readUniPools} from './_uni-reader.mjs';
 import {handleUniTrades} from './_uni-trades.mjs';
 import {handleUniStrategy} from './_uni-strategy.mjs';
@@ -17,7 +18,10 @@ export default async function handler(req,res){
   const result=await readHistory(query.chain||'all',async()=>{
     let saved;try{saved=validateUniSnapshot(JSON.parse(await readFile(new URL('../uni-pools.json',import.meta.url),'utf8')));}catch{saved=emptyUniSnapshot();}
     const baseline=query.chain?{...saved,chains:saved.chains.filter(c=>c.key===query.chain),pools:saved.pools.filter(p=>p.chain===query.chain)}:saved;
-    const view=mergeUniSnapshots(baseline,await readUniPools({saved,...(query.chain?{onlyChains:[query.chain]}:{})}));
+    const checkpoint=query.chain!=='base'&&query.view===undefined?await openPoolCheckpoint(req):null;
+    const view=mergeUniSnapshots(baseline,await readUniPools({saved,poolLogCache:checkpoint?.cache,...(query.chain?{onlyChains:[query.chain]}:{})}));
+    // A cache outage cannot invalidate a verified reading.
+    if(checkpoint)await checkpoint.save().catch(()=>{});
     const requested=view.chains.filter(c=>!query.chain||c.key===query.chain);
     const available=requested.some(c=>c.status!=='unavailable');
     const complete=available&&requested.every(c=>c.status==='fresh'&&c.quoteComplete)

@@ -1,19 +1,38 @@
 /* The UNI guide's own public snapshot. Never reads wallets or modifies accounting. */
-import {readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {readUniPools} from '../api/_uni-reader.mjs';
+import {decodePoolCheckpoint,encodePoolCheckpoint} from '../api/_uni-pool-checkpoint.mjs';
 import {validateUniSnapshot,mergeUniSnapshots} from '../uni-core.mjs';
 
-export async function updateUniPools(root,{read=readUniPools}={}){
-  const file=resolve(root,'uni-pools.json'),saved=validateUniSnapshot(JSON.parse(readFileSync(file,'utf8'))),
-    next=validateUniSnapshot(await read({saved,currentTimeoutMs:30000,historyTimeoutMs:210000,archiveTimeoutMs:30000,maxHistoryRequests:600})),merged=validateUniSnapshot(mergeUniSnapshots(saved,next));
-  writeFileSync(file,JSON.stringify(merged,null,2)+'\n');
-  console.log('UNI snapshot: '+merged.chains.map(c=>{
-    const reason=c.historyReason||c.reason;
-    const progress=c.remainingPoolBlocks?`, ${c.remainingPoolBlocks} blocks left`:'';
-    return `${c.name} ${c.status}${reason?' ('+reason+')':''}, ${merged.pools.filter(p=>p.chain===c.key).length} recorded pools${progress}`;
-  }).join(' · '));
+export async function updateUniPools(root,{read=readUniPools,now=Date.now,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+  const file=resolve(root,'uni-pools.json'),checkpoint=resolve(root,'uni-bnb-logs.json');
+  const saved=validateUniSnapshot(JSON.parse(readFileSync(file,'utf8')));
+  const poolLogCache=existsSync(checkpoint)?decodePoolCheckpoint(JSON.parse(readFileSync(checkpoint,'utf8'))):new Map();
+  const deadline=now()+230000;
+  let merged=saved;
+  for(let pass=0;pass<4;pass++){
+    // After a quota failure keep verified intervals and only retry BNB.
+    // Never rerun a full Base scan or reset a pool's recorded source time.
+    if(pass){
+      const bnb=merged.chains.find(c=>c.key==='bnb'),wait=12000*pass;
+      if(!['rate_limited','budget_exhausted','timeout','source_http_403','source_unavailable'].includes(bnb?.historyReason)
+        ||now()+wait+45000>=deadline)break;
+      await sleep(wait);
+    }
+    const next=validateUniSnapshot(await read({saved:merged,poolLogCache,currentTimeoutMs:20000,
+      historyTimeoutMs:Math.min(200000,deadline-now()-20000),archiveTimeoutMs:20000,maxHistoryRequests:600,
+      ...(pass?{onlyChains:['bnb']}:{})}));
+    merged=validateUniSnapshot(mergeUniSnapshots(merged,next));
+    writeFileSync(checkpoint,JSON.stringify(encodePoolCheckpoint(poolLogCache))+'\n');
+    writeFileSync(file,JSON.stringify(merged,null,2)+'\n');
+    console.log('UNI snapshot: '+merged.chains.map(c=>{
+      const reason=c.historyReason||c.reason;
+      const progress=c.remainingPoolBlocks?`, ${c.remainingPoolBlocks} blocks left`:'';
+      return `${c.name} ${c.status}${reason?' ('+reason+')':''}, ${merged.pools.filter(p=>p.chain===c.key).length} recorded pools${progress}`;
+    }).join(' · '));
+  }
   return merged;
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)

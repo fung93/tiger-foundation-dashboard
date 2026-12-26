@@ -19,7 +19,7 @@ function validBlock(row, tag) {
 }
 
 const livePeers=new Map();
-export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxRequests=64,nowMs=()=>Date.now(),minIntervalMs=0,rateRetries=0,retryDelayMs=250,requestTimeoutMs=3500,preferHealthy=false,rotate=false,individualTopics=false}={}){
+export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxRequests=64,nowMs=()=>Date.now(),minIntervalMs=0,rateRetries=0,retryDelayMs=250,requestTimeoutMs=3500,preferHealthy=false,rotate=false,individualTopics=false,poolLogCache}={}){
   const urls=rpcSources(chain.key,chain.rpcs),deadline=nowMs()+timeoutMs,disabled=new Map(),peerKey=chain.id+':'+urls.join(','),prior=preferHealthy&&livePeers.get(peerKey);
   const facts=(fetcher===publicReadFetch&&peerHealth('uni:'+peerKey))||{verified:new Set(),cooldown:new Map(),failures:new Map(),methodCooldown:new Map(),methodFailures:new Map(),preferred:0},verified=facts.verified;
   let used=0,preferred=prior&&urls.includes(prior.url)?urls.indexOf(prior.url):facts.preferred,nextSend=0;
@@ -31,7 +31,16 @@ export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxR
     const controller=new AbortController();let timer;
     const expired=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('Pool source timed out'));},Math.max(1,Math.min(requestTimeoutMs,deadline-nowMs())));});
     try{return await Promise.race([(async()=>{const r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),redirect:'manual',signal:controller.signal});
-      if(!r.ok)throw Error('Pool source HTTP '+r.status);return r.json();})(),expired]);}finally{clearTimeout(timer);}
+      if(!r.ok){
+        const error=Error('Pool source HTTP '+r.status);
+        if(r.status===429){
+          const value=r.headers?.get('retry-after');
+          const delay=/^\d+$/.test(value)?Number(value)*1000:Date.parse(value)-nowMs();
+          if(Number.isFinite(delay)&&delay>0)error.retryAfterMs=delay;
+        }
+        throw error;
+      }
+      return r.json();})(),expired]);}finally{clearTimeout(timer);}
   }
   async function sendOnce(url,method,params){
     const j=await post(url,{jsonrpc:'2.0',id:1,method,params});
@@ -42,6 +51,7 @@ export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxR
   async function send(url,method,params){
     for(let attempt=0;;attempt++)try{return await sendOnce(url,method,params);}catch(error){
       if(attempt>=rateRetries||!/429|rate limit|too many requests|compute units|per second capacity/i.test(error.message)||nowMs()+retryDelayMs>=deadline)throw error;
+      if(error.retryAfterMs>retryDelayMs)throw error;
       await new Promise(resolve=>setTimeout(resolve,retryDelayMs));
     }
   }
@@ -68,7 +78,7 @@ export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxR
           if(!verified.has(url))facts.cooldown.set(url,nowMs()+60000);
           else{facts.methodCooldown.set(methodKey,nowMs()+60000);facts.methodFailures.set(methodKey,e);}
         }
-        else if(/429|rate.?limit|too many requests|quota|capacity/i.test(e.message))facts.cooldown.set(url,nowMs()+10000);
+        else if(/429|rate.?limit|too many requests|quota|capacity/i.test(e.message))facts.cooldown.set(url,nowMs()+Math.max(10000,e.retryAfterMs||0));
         else if(preferHealthy&&/timed out|timeout|HTTP 5\d\d/i.test(e.message))facts.cooldown.set(url,nowMs()+3000);
         if(method==='eth_getLogs'&&uniLogRangeError(e))rangeError=e;
         if(unavailableMethod(e)){if(!disabled.has(url))disabled.set(url,new Set());disabled.get(url).add(method);}}
@@ -77,8 +87,28 @@ export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxR
     // The caller can then split the query instead of discarding a whole day.
     throw rangeError||last||Error('Pool source unavailable');
   };
-  // Both transports share the same deadline, HTTP count and body timeout.
-  rpc.poolLogs=(addresses,from,tip)=>batchedUniPoolLogs(chain,rpc,addresses,from,tip,{send:post,deadline,now:nowMs,individualTopics,resume:!!publicReadOwner()});
+  // Direct and batched log reads share the ordinary RPC cooldown, so
+  // falling back to another format cannot immediately hit a denied peer.
+  async function sendLogs(url,payload){
+    const key=url+'|eth_getLogs';
+    if((facts.cooldown.get(url)||0)>nowMs())throw facts.failures.get(url)||Error('Pool rate limit');
+    if((facts.methodCooldown.get(key)||0)>nowMs())throw facts.methodFailures.get(key)||Error('Pool rate limit');
+    try{
+      const body=await post(url,payload);
+      const err=(Array.isArray(body)?body.find(r=>r?.error)?.error:body?.error);
+      if(err&&/429|rate.?limit|too many requests|quota|capacity/i.test(err.message))throw Error(safeRpcMessage(err.message));
+      return body;
+    }catch(error){
+      if(/HTTP (401|403|429)|rate.?limit|too many requests|quota|capacity/i.test(error.message)){
+        const wait=/HTTP (401|403)/.test(error.message)?60000:Math.max(10000,error.retryAfterMs||0);
+        facts.methodCooldown.set(key,nowMs()+wait);
+        facts.methodFailures.set(key,error);
+      }
+      throw error;
+    }
+  }
+  rpc.poolLogs=(addresses,from,tip)=>batchedUniPoolLogs(chain,rpc,addresses,from,tip,
+    {send:poolLogCache?sendLogs:post,deadline,now:nowMs,individualTopics,resume:!!publicReadOwner(),cache:poolLogCache,adaptive:!!poolLogCache});
   return rpc;
 }
 async function multi(rpc,calls,block){
@@ -150,7 +180,7 @@ export async function readCurrentUniTip(rpc, now, minBlock=0) {
   if (!fresh(row)) throw Error('Current UNI block is missing or behind');
   return {number:Number(row.number), ts:Number(row.timestamp), hash:row.hash};
 }
-export async function readUniChain(chain,{rpc,historyRpc,archiveRpc,now=Math.floor(Date.now()/1000),savedPools=[],currentTimeoutMs=14000,historyTimeoutMs=34000,archiveTimeoutMs=8000,maxHistoryRequests=140,currentOnly=false}={}){
+export async function readUniChain(chain,{rpc,historyRpc,archiveRpc,now=Math.floor(Date.now()/1000),savedPools=[],currentTimeoutMs=14000,historyTimeoutMs=34000,archiveTimeoutMs=8000,maxHistoryRequests=140,poolLogCache,currentOnly=false}={}){
   const supplied=rpc;rpc=rpc||createUniRpc(chain,{timeoutMs:currentTimeoutMs,...(currentOnly?{requestTimeoutMs:1000,preferHealthy:true}:{})});
   const tip=currentOnly?await readCurrentUniTip(rpc,now):(await uniReadingClock(rpc)).tip;if(Math.abs(now-tip.ts)>180)throw Error('The chain reading is behind; keeping the previous figures');
   const candidates=chain.stables.flatMap(stable=>UNI_FEE_TIERS.map(fee=>({stable,fee}))),calls=candidates.map(c=>({to:chain.factory,data:'0x1698ee82'+pad(chain.uni.address)+pad(c.stable.address)+pad(c.fee.toString(16))}));
@@ -191,7 +221,7 @@ export async function readUniChain(chain,{rpc,historyRpc,archiveRpc,now=Math.flo
     for(const p of pools){retainUniFeeHistory(p,savedPools);delete p._growth;}
     return {key:chain.key,name:chain.name,status:notes.length||pools.some(p=>p.status!=='fresh')?'partial':'fresh',quoteComplete,at:tip.ts,block:tip.number,pools,notes};
   }
-  const history=historyRpc||supplied||createUniRpc(poolHistoryChain(chain),{timeoutMs:historyTimeoutMs,maxRequests:maxHistoryRequests,
+  const history=historyRpc||supplied||createUniRpc(poolHistoryChain(chain),{timeoutMs:historyTimeoutMs,maxRequests:maxHistoryRequests,poolLogCache,
     ...(chain.key==='bnb'&&historyTimeoutMs>=90000?{minIntervalMs:150,rateRetries:1,retryDelayMs:700,individualTopics:true}:{})});
   let start,historyClock,remainingPoolBlocks,historyReason=null;
   try{
@@ -226,7 +256,7 @@ export async function readUniChain(chain,{rpc,historyRpc,archiveRpc,now=Math.flo
       p.tradingWindow={fromTs:start.ts,toTs:tip.ts};
       if(!p.feeWindow&&(trading.coveredSwaps>0||trading.totalSwaps===0))p.feeWindow={verified:true,method:'swap_fee_lower_bound',seconds,fromTs:start.ts,toTs:tip.ts,fromBlock:start.number,toBlock:tip.number,
         perL0Day:trading.perL[0]*86400/seconds,perL1Day:trading.perL[1]*86400/seconds,coveredSwaps:trading.coveredSwaps,totalSwaps:trading.totalSwaps};
-    }catch{discardUniPoolLogs(p.pool);p.status='partial';p.note='Some recent trading data could not be verified.';}}
+    }catch{poolLogCache?.delete(p.pool);discardUniPoolLogs(p.pool);p.status='partial';p.note='Some recent trading data could not be verified.';}}
   }catch(error){historyReason=uniFailureReason(error);remainingPoolBlocks=error.remainingPoolBlocks;notes.push('Some 24-hour trading data is unavailable. Verified prices and fee growth remain available.');}
   for(const p of pools){
     retainUniFeeHistory(p,savedPools);
@@ -240,11 +270,12 @@ function retainUniFeeHistory(p,savedPools){
   if(p.fees24hUsd===null&&saved&&p.at-(saved.tradingWindow?.toTs??saved.at)<=8*3600&&[saved.fees24hUsd,saved.volume24hUsd,saved.apr].every(Number.isFinite)){p.fees24hUsd=saved.fees24hUsd;p.volume24hUsd=saved.volume24hUsd;p.apr=saved.apr;p.tradingWindow=structuredClone(saved.tradingWindow||{toTs:saved.at});p.tradingRetained=true;}
   if(!p.feeWindow||p.fees24hUsd===null||p.feeHistoryRetained||p.tradingRetained){p.status='partial';p.note='Current TVL and price are live. Fee readings keep their own recorded period.';}
 }
-export async function readUniPools({now=Math.floor(Date.now()/1000),readChain=readUniChain,saved,currentTimeoutMs,historyTimeoutMs,archiveTimeoutMs,maxHistoryRequests,currentOnly=false,onlyChains=Object.keys(UNI_CHAINS)}={}){
+export async function readUniPools({now=Math.floor(Date.now()/1000),readChain=readUniChain,saved,currentTimeoutMs,historyTimeoutMs,archiveTimeoutMs,maxHistoryRequests,poolLogCache,currentOnly=false,onlyChains=Object.keys(UNI_CHAINS)}={}){
   if(!Array.isArray(onlyChains)||!onlyChains.length||onlyChains.some(key=>!Object.hasOwn(UNI_CHAINS,key)))throw Error('Invalid UNI chain scope');
   const chains=await Promise.all(Object.values(UNI_CHAINS).map(async chain=>{
     if(!onlyChains.includes(chain.key))return {key:chain.key,name:chain.name,status:'unavailable',at:null,pools:[],reason:'not_requested',notes:[]};
-    const options={now,savedPools:saved?.pools||[],currentTimeoutMs,historyTimeoutMs,archiveTimeoutMs,maxHistoryRequests,currentOnly};
+    const options={now,savedPools:saved?.pools||[],currentTimeoutMs,historyTimeoutMs,archiveTimeoutMs,maxHistoryRequests,
+      poolLogCache:chain.key==='bnb'?poolLogCache:undefined,currentOnly};
     const unavailable=e=>({key:chain.key,name:chain.name,status:'unavailable',at:null,pools:[],reason:uniFailureReason(e),notes:['The live pool source could not be reached. Previous readings are retained.']});
     if(!currentOnly){
       try{return await readChain(chain,options);}catch(e){return unavailable(e);}

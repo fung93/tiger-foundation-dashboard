@@ -159,7 +159,8 @@ try {
   const rebuilt = await buildCloudflare({ root: temp });
   const names = await readdir(rebuilt.output);
   ok(!names.includes('.env') && !names.includes('AGENTS.md') && !names.includes('api') && !names.includes('cloudflare'), 'Secrets, source APIs and internal instructions stay outside the asset upload');
-  for (const name of ['lpbook.json', 'uni-trades.json', 'uni-strategy.json', 'history.json']) {
+  for (const file of ['kat.html','kat.js','kat.css'])ok(!names.includes(file),'Retired KAT Trades files are absent from public assets');
+  for (const name of ['lpbook.json', 'uni-bnb-logs.json', 'uni-trades.json', 'uni-strategy.json', 'history.json']) {
     eq(await readFile(join(rebuilt.output, name), 'utf8'), await readFile(join(root, name), 'utf8'), 'Financial snapshots are copied byte-for-byte');
   }
   eq(await readFile(join(rebuilt.output, 'index.html'), 'utf8'), await readFile(join(root, 'index.html'), 'utf8'), 'Portfolio HTML is copied without rewriting behavior');

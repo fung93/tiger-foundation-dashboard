@@ -21,7 +21,7 @@ const privateRoutes = new Set(['/api/agent', '/api/agent-telegram', '/api/agent-
 const snapshotPaths = new Set([
   '/data.json', '/history.json', '/claims.json', '/positions.json', '/lpbook.json',
   '/morpho-history.json', '/strategy-ranges.json', '/kat-trades.json', '/vkat-votes.json',
-  '/katana-revenue.json', '/uni-pools.json', '/uni-trades.json', '/uni-strategy.json',
+  '/katana-revenue.json', '/uni-pools.json', '/uni-bnb-logs.json', '/uni-trades.json', '/uni-strategy.json',
 ]);
 
 function snapshotReader(request, assets) {
@@ -103,6 +103,9 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
       if (hit) return forClient(hit, request.method);
       // Cloudflare associates active I/O with its originating invocation. A
       // second visitor must not await a Response owned by a cancelled request.
+      // BNB history may also read one static log checkpoint and perform
+      // a cache lookup and write. Leave space for the normal GET cache.
+      const poolHistory=url.pathname==='/api/uni'&&url.searchParams.get('chain')!=='base'&&!url.searchParams.has('view');
       const response = await withPublicReadContext(env,async () => {
         try {
           const response = await invokeNodeHandler(handler,
@@ -121,7 +124,7 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
         } catch {
           return error(502, 'The live reading could not be refreshed.');
         }
-      },{limit:url.pathname==='/api/lp'?45:46});
+      },{limit:poolHistory?44:url.pathname==='/api/lp'?45:46});
       return forClient(response, request.method);
     },
   };

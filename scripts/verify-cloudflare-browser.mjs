@@ -38,7 +38,7 @@ try{
     if(path==='/strategy.html')return document.querySelector('#strategyStamp .st')?.textContent==='LIVE'
       &&document.querySelector('#strategy .recent button:enabled,#strategy .pool-empty')!==null;
     if(path==='/vkat.html')return document.querySelector('#vkatStamp')?.dataset.state==='live'
-      &&document.querySelectorAll('#revenueRows tr').length===4
+      &&!document.querySelector('a[href="/kat.html"]')&&document.querySelectorAll('#revenueRows tr').length===4
       &&!['Loading','STALE'].includes(document.getElementById('revenueStatus')?.textContent);
     return document.querySelector('#stamp .st')?.textContent==='LIVE'
       &&['uniCapital','uniWorth','uniPnl'].every(id=>/^[-+]?\$[\d,]/.test(document.getElementById(id)?.textContent||''));
@@ -102,7 +102,7 @@ try{
      const incomeRows=document.querySelectorAll('#revenueRows tr').length;
      const incomeStatus=document.getElementById('revenueStatus')?.textContent;
      return {live:document.getElementById('vkatStamp')?.dataset.state==='live',incomeRows,incomeStatus,
-       rendered:!document.querySelector('#lending,#strategy')&&cards.length===4&&cards.every(card=>/^[0-9]/.test(card.textContent.trim()))
+       rendered:!document.querySelector('#lending,#strategy,a[href="/kat.html"]')&&cards.length===4&&cards.every(card=>/^[0-9]/.test(card.textContent.trim()))
          &&incomeRows===4&&!['Loading','STALE'].includes(incomeStatus),healthWarning:!!document.querySelector('#vkatHealth.on')};
     }
     const money=id=>/^[-+]?\$[\d,]/.test(document.getElementById(id)?.textContent||'');
@@ -122,6 +122,11 @@ try{
     const box=clock.getBoundingClientRect(),row=header.querySelector('.hdr-inner').getBoundingClientRect();
     return header.getBoundingClientRect().top===0&&box.top>=0&&box.bottom<=row.bottom+1&&Math.abs(box.right-row.right)<1;
    });
+   if(path==='/vkat.html'){
+    const removed=await context.request.get(WEBSITE+'/kat.html',{maxRedirects:0,timeout:15000});
+    state.katTradesRemoved=[404,410].includes(removed.status());
+    state.rendered&&=state.katTradesRemoved;
+   }
    if(detail){
     await page.locator('.katana-back').click();
     await page.locator('#lendingTitle').waitFor({timeout:15000});

@@ -25,7 +25,7 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v231';  /* Add range-aware UNI fee forecasts. */
+var CACHE_VERSION = 'tiger-v232';  /* Roll BNB pool history forward and retire KAT Trades. */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
@@ -74,7 +74,7 @@ var SHELL_ASSETS = [
   '/uni.html',
   '/uni.css?v=231',
   '/icons/uni-mark.svg',
-  '/uni.js?v=231',
+  '/uni.js?v=232',
   '/uni-core.mjs?v=231',
   '/uni-fee-model.mjs?v=231',
   '/uni-forecast.mjs',
@@ -87,15 +87,9 @@ var SHELL_ASSETS = [
   '/uni-trade-core.mjs?v=218',
   '/uni-accounting.mjs?v=188',
   '/uni-strategy-core.mjs?v=189',
-  /* the KAT page: trades since 27 Oct 2026, the book and its chart */
-  '/kat.html',
-  '/kat.css',
-  '/kat.js',
-  '/kat-core.mjs',
-  '/kat-tracking-config.mjs',
   /* Network totals, avKAT holdings and Katana revenue */
   '/vkat.html',
-  '/vkat.css?v=198',
+  '/vkat.css?v=232',
   '/katana-revenue.js?v=197',
   '/katana-revenue-core.mjs?v=197',
   '/vkat.js?v=225',
