@@ -122,7 +122,7 @@ try{
 }finally{globalThis.fetch=originalFetch;Date.now=originalNow;}
 const client=readFileSync(new URL('../uni-trade.js',import.meta.url),'utf8'),worker=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const page=readFileSync(new URL('../uni-trade.html',import.meta.url),'utf8');
-ok(!client.includes('view=history')&&!client.includes('uni-history.mjs')&&!client.includes('tf_uni_trade_feed_v1'),'The Hub has no dependency on the old table feed or its browser cache');
+ok(client.includes('view=history&chain=')&&!client.includes('uni-history.mjs')&&!client.includes('tf_uni_trade_feed_v1'),'The Hub refreshes scoped wallet checkpoints without restoring the history table or its browser cache');
 ok(!/tradeNetwork|tradeCount|tradeHealth|tradeHistory|historyCoverage|uni-trade-table|Buy \/ sell history/.test(page+client),'The history table and network selector are absent');
-ok(!worker.includes('/uni-history.mjs')&&worker.includes('/uni-trade.js?v=224'),'The offline shell loads the current Hub without the history module');
+ok(!worker.includes('/uni-history.mjs')&&worker.includes('/uni-trade.js?v=235'),'The offline shell loads the current Hub without the history module');
 console.log(`UNI lightweight history, accounting preservation, concurrent reads and recovery: ${n} assertions passed; ${bytes} vs ${fullBytes} bytes in fixture.`);

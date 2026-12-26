@@ -25,7 +25,7 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v234';  /* Keep completed intervals across provider rejections. */
+var CACHE_VERSION = 'tiger-v235';  /* Roll both LP histories forward and pace wallet checks. */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
@@ -74,7 +74,7 @@ var SHELL_ASSETS = [
   '/uni.html',
   '/uni.css?v=231',
   '/icons/uni-mark.svg',
-  '/uni.js?v=232',
+  '/uni.js?v=235',
   '/uni-core.mjs?v=231',
   '/uni-fee-model.mjs?v=231',
   '/uni-forecast.mjs',
@@ -83,7 +83,7 @@ var SHELL_ASSETS = [
   '/uni-refresh.mjs?v=190',
   '/uni-trade.html',
   '/uni-trade.css?v=224',
-  '/uni-trade.js?v=224',
+  '/uni-trade.js?v=235',
   '/uni-trade-core.mjs?v=218',
   '/uni-accounting.mjs?v=188',
   '/uni-strategy-core.mjs?v=189',

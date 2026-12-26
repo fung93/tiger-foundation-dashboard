@@ -109,7 +109,7 @@ const unsupportedFilter=error=>/HTTP 400|invalid (?:topics|params)/i.test(error.
 // protocol-only scans. Check the same endpoint's chain and pinned block
 // before accepting any events. A provider range limit reduces the span,
 // whereas a quota error ends this provider's turn.
-async function readBnbTail({url,send,tip,address,start,span,deadline,now,sleep,accept}){
+async function readPoolTail({url,chainId,send,tip,address,start,span,deadline,now,sleep,accept}){
   let next=0;
   const call=async(method,params)=>{
     if(next>=deadline)throw Error('Pool reading limit reached');
@@ -118,10 +118,10 @@ async function readBnbTail({url,send,tip,address,start,span,deadline,now,sleep,a
     next=now()+(url===archive?1100:method==='eth_getLogs'?(span<=1000?600:350):0);
     const res=await send(url,read(1,method,params));
     if(res?.error)throw Error(safeRpcMessage(res.error.message));
-    if(res?.id!==1||!Object.hasOwn(res,'result'))throw Error('Incomplete BNB response');
+    if(res?.id!==1||!Object.hasOwn(res,'result'))throw Error('Incomplete pool response');
     return res.result;
   };
-  if(Number(await call('eth_chainId',[]))!==56)throw Error('RPC chain does not match');
+  if(Number(await call('eth_chainId',[]))!==chainId)throw Error('RPC chain does not match');
   const head=await call('eth_getBlockByNumber',[hex(tip.number),false]);
   if(Number(head?.number)!==tip.number||head.hash!==tip.hash)throw Error('Pool block changed during the reading');
   let cursor=start,separate=false;
@@ -152,7 +152,7 @@ export async function batchedUniPoolLogs(chain,rpc,addresses,from,tip,{deadline,
   if(![56,8453].includes(chain.id)||!/^0x[0-9a-f]{64}$/i.test(tip.hash)||!Number.isSafeInteger(from)||!Number.isSafeInteger(tip.number)
     ||from<1||addresses.some(a=>!/^0x[0-9a-f]{40}$/.test(a)))throw Error('Invalid UNI pool interval');
   const sources=rpcSources(chain.key,poolHistoryChain(chain).rpcs);
-  const direct=new Set([sources[0],archive,...chain.rpcs.slice(0,2)]);
+  const direct=chain.key==='bnb'?new Set([sources[0],archive,...chain.rpcs.slice(0,2)]):sources.slice(0,2);
   let peer=0,step=5000,separate=false,nextSend=0;
   const single=async(method,params)=>checkedLogs(await rpc(method,params),params[0]);
   const rows=[];
@@ -161,13 +161,13 @@ export async function batchedUniPoolLogs(chain,rpc,addresses,from,tip,{deadline,
     const logs=prior?.logs||[];
     let cursor=prior?prior.end+1:from,headChanged=false;
     try{
-      if(adaptive&&chain.key==='bnb'&&cursor<=tip.number){
+      if(adaptive&&cursor<=tip.number&&(chain.key==='bnb'||tip.number-cursor<5000)){
         // Try paced reads on the independent peers before sending batches.
         // A burst can exhaust the very same quota needed for single calls.
         for(const url of direct){
           if(cursor>tip.number)break;
           try{
-            await readBnbTail({url,send,tip,address,start:cursor,deadline,now,sleep,
+            await readPoolTail({url,chainId:chain.id,send,tip,address,start:cursor,deadline,now,sleep,
               span:url===sources[0]?(individualTopics?5000:48000):1000,
               accept:(end,group)=>{for(const log of group)logs.push(log);cursor=end+1;}});
           }catch(error){
@@ -250,7 +250,7 @@ export async function batchedUniPoolLogs(chain,rpc,addresses,from,tip,{deadline,
       // Recheck the pinned hash before resuming, whatever the error code.
       if(!headChanged&&cursor>from){
         retainPrefix(cache,address,from,cursor-1,tip,logs);
-        if(chain.key==='bnb'&&cache?.get(address)?.end===cursor-1&&cursor<=tip.number)
+        if(cache?.get(address)?.end===cursor-1&&cursor<=tip.number)
           error.remainingPoolBlocks=tip.number-cursor+1;
       }
       throw error;

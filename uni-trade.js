@@ -298,7 +298,37 @@ function refresh(){
  if(paused())return;
  stamp();loadMarket();loadLP();loadStrategy();
 }
+// Update server-side receipt coverage separately from the displayed cash
+// book. Never substitute a feed price or a partial execution for its costs.
+const walletChecks=['base','bnb'].map((chain,i)=>({chain,due:Date.now()+10000*(i+1),left:Infinity,failures:0}));
+let checkingWallet=false;
+async function refreshWalletHistory(){
+ if(checkingWallet||paused())return;
+ const poll=walletChecks.filter(p=>p.due<=Date.now()).sort((a,b)=>a.due-b.due)[0];
+ if(!poll)return;
+ checkingWallet=true;
+ let delay=60000;
+ try{
+  const value=await json('/api/uni?view=history&chain='+poll.chain,21000);
+  const coverage=value?.coverage?.[poll.chain],left=coverage?.remainingBlocks;
+  if(value?.schemaVersion!=='uni-trade-feed-v1'||value.scope?.[0]!==poll.chain||!Number.isSafeInteger(left)||left<0)
+   throw Error('Incomplete wallet coverage');
+  const current=coverage.current&&left===0&&!value.errors?.[poll.chain]&&!value.errors?.[poll.chain+'_cost'];
+  const progress=left>0&&left<poll.left;
+  poll.left=current?Infinity:left;
+  if(current)poll.failures=0;
+  else if(progress&&!value.errors?.[poll.chain]){poll.failures=0;delay=10000;}
+  else throw Error('Wallet history pending');
+ }catch{
+  poll.failures=Math.min(3,poll.failures+1);
+  delay=30000*2**(poll.failures-1);
+ }finally{
+  poll.due=Date.now()+delay;
+  checkingWallet=false;
+ }
+}
 render();refresh();loadSavedQuotes();loadSavedStrategy();
+setInterval(refreshWalletHistory,10000);
 // Complete market and LP responses cache for 3s, cash for 8–10s.
 // The per-reader guards skip a tick whenever the previous request is still in flight.
 setInterval(loadMarket,5000);setInterval(loadLP,5000);setInterval(loadStrategy,10000);setInterval(stamp,1000);

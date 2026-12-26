@@ -18,8 +18,8 @@ export default async function handler(req,res){
   const result=await readHistory(query.chain||'all',async()=>{
     let saved;try{saved=validateUniSnapshot(JSON.parse(await readFile(new URL('../uni-pools.json',import.meta.url),'utf8')));}catch{saved=emptyUniSnapshot();}
     const baseline=query.chain?{...saved,chains:saved.chains.filter(c=>c.key===query.chain),pools:saved.pools.filter(p=>p.chain===query.chain)}:saved;
-    const checkpoint=query.chain!=='base'&&query.view===undefined?await openPoolCheckpoint(req):null;
-    const view=mergeUniSnapshots(baseline,await readUniPools({saved,poolLogCache:checkpoint?.cache,...(query.chain?{onlyChains:[query.chain]}:{})}));
+    const checkpoint=query.view===undefined?await openPoolCheckpoint(req,undefined,query.chain||'bnb'):null;
+    const view=mergeUniSnapshots(baseline,await readUniPools({saved,[query.chain==='base'?'basePoolLogCache':'poolLogCache']:checkpoint?.cache,...(query.chain?{onlyChains:[query.chain]}:{})}));
     // A cache outage cannot invalidate a verified reading.
     if(checkpoint)await checkpoint.save().catch(()=>{});
     const requested=view.chains.filter(c=>!query.chain||c.key===query.chain);

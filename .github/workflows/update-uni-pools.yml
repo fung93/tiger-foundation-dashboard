@@ -46,7 +46,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add uni-pools.json uni-pool-history.json uni-bnb-logs.json
+          git add uni-pools.json uni-pool-history.json uni-bnb-logs.json uni-base-logs.json
           if git diff --staged --quiet; then
             echo "No new UNI readings"
             exit 0

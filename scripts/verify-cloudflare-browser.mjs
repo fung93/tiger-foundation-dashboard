@@ -77,13 +77,18 @@ try{
          return scenarios.length===3&&scenarios.every(row=>row.textContent.includes('%')&&row.textContent.includes('$'));
        });
      });
+     const poolFreshness=Object.fromEntries(['base','bnb'].map(key=>{
+       const cards=[...document.querySelectorAll('.uni-pool[id^=\"uni-'+key+'-\"]:not([hidden])')];
+       return [key,{quotes:cards.length>0&&cards.every(c=>c.dataset.liveQuote==='true'),
+         history:cards.length>0&&cards.every(c=>c.dataset.currentHistory==='true')}];
+     }));
      const poolTotals=Object.fromEntries(['base','bnb'].map(key=>{
        const cards=[...document.querySelectorAll('.uni-pool[id^="uni-'+key+'-"]')];
        return [key,cards.length>0&&cards.every(card=>['volume','fees','apr'].every(field=>
          card.querySelector('[data-read="'+field+'"]')?.textContent.includes(field==='apr'?'%':'$')))];
      }));
      return {live:document.querySelector('#stamp .st')?.textContent==='LIVE',rendered:rangesVerified&&forecastsVerified&&poolTotals.base&&poolTotals.bnb,
-       rangesVerified,forecastsVerified,poolTotals,healthWarning:!!document.getElementById('health')?.textContent.trim()};
+       rangesVerified,forecastsVerified,poolTotals,poolFreshness,healthWarning:!!document.getElementById('health')?.textContent.trim()};
     }
     if(path==='/katana.html')return {live:document.querySelector('#lendingStamp .st')?.textContent==='LIVE',
       rendered:document.querySelectorAll('#lendingOverview .overview-value').length===5

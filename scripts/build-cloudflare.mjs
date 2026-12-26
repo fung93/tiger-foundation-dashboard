@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = ['data.json', 'history.json', 'claims.json', 'positions.json', 'lpbook.json',
   'morpho-history.json', 'strategy-ranges.json', 'kat-trades.json', 'vkat-votes.json',
-  'katana-revenue.json', 'uni-pools.json', 'uni-bnb-logs.json', 'uni-pool-history.json', 'uni-trades.json', 'uni-strategy.json'];
+  'katana-revenue.json', 'uni-pools.json', 'uni-bnb-logs.json', 'uni-base-logs.json', 'uni-pool-history.json', 'uni-trades.json', 'uni-strategy.json'];
 const EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.webmanifest', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.ico']);
 
 export async function buildCloudflare({ root = ROOT, output = resolve(root, 'cloudflare/web/public') } = {}) {

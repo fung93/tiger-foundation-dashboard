@@ -270,12 +270,12 @@ function retainUniFeeHistory(p,savedPools){
   if(p.fees24hUsd===null&&saved&&p.at-(saved.tradingWindow?.toTs??saved.at)<=8*3600&&[saved.fees24hUsd,saved.volume24hUsd,saved.apr].every(Number.isFinite)){p.fees24hUsd=saved.fees24hUsd;p.volume24hUsd=saved.volume24hUsd;p.apr=saved.apr;p.tradingWindow=structuredClone(saved.tradingWindow||{toTs:saved.at});p.tradingRetained=true;}
   if(!p.feeWindow||p.fees24hUsd===null||p.feeHistoryRetained||p.tradingRetained){p.status='partial';p.note='Current TVL and price are live. Fee readings keep their own recorded period.';}
 }
-export async function readUniPools({now=Math.floor(Date.now()/1000),readChain=readUniChain,saved,currentTimeoutMs,historyTimeoutMs,archiveTimeoutMs,maxHistoryRequests,poolLogCache,currentOnly=false,onlyChains=Object.keys(UNI_CHAINS)}={}){
+export async function readUniPools({now=Math.floor(Date.now()/1000),readChain=readUniChain,saved,currentTimeoutMs,historyTimeoutMs,archiveTimeoutMs,maxHistoryRequests,poolLogCache,basePoolLogCache,currentOnly=false,onlyChains=Object.keys(UNI_CHAINS)}={}){
   if(!Array.isArray(onlyChains)||!onlyChains.length||onlyChains.some(key=>!Object.hasOwn(UNI_CHAINS,key)))throw Error('Invalid UNI chain scope');
   const chains=await Promise.all(Object.values(UNI_CHAINS).map(async chain=>{
     if(!onlyChains.includes(chain.key))return {key:chain.key,name:chain.name,status:'unavailable',at:null,pools:[],reason:'not_requested',notes:[]};
     const options={now,savedPools:saved?.pools||[],currentTimeoutMs,historyTimeoutMs,archiveTimeoutMs,maxHistoryRequests,
-      poolLogCache:chain.key==='bnb'?poolLogCache:undefined,currentOnly};
+      poolLogCache:chain.key==='bnb'?poolLogCache:basePoolLogCache,currentOnly};
     const unavailable=e=>({key:chain.key,name:chain.name,status:'unavailable',at:null,pools:[],reason:uniFailureReason(e),notes:['The live pool source could not be reached. Previous readings are retained.']});
     if(!currentOnly){
       try{return await readChain(chain,options);}catch(e){return unavailable(e);}

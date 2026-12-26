@@ -33,8 +33,11 @@ export async function scanUniFlows(book,chain,rpc,tip,{job=false,maxWindows=32,r
    const price=await readReturnPrice(chain,rpc,flow.block,quote);if(price>0&&Number.isFinite(price))flow.returnPriceUsd=price;
   }catch{/* Keep unavailable basis and allow independent new fills to be read. */}
  }
- const read=readBatch||createUniTransferBatch(chain,{job,recentTip:recent?tip:undefined,timeoutMs:Math.min(transferTimeoutMs,deadlineMs-Date.now()),maxRequests:maxWindows>32?120000:4000}),blocks=new Map(),known=new Set((book.flows||[]).map(f=>f.id));book.flows ||= [];
+ const paced=job&&chain.key==='bnb',until=Math.min(deadlineMs,Date.now()+transferTimeoutMs);
+ const read=readBatch||createUniTransferBatch(chain,{job,paceWallet:paced,recentTip:recent||paced?tip:undefined,timeoutMs:until-Date.now(),maxRequests:maxWindows>32?120000:4000}),blocks=new Map(),known=new Set((book.flows||[]).map(f=>f.id));book.flows ||= [];
  for(let done=0;state.transferCursor<tip.number&&done<maxWindows;){
+  // Leave a margin for the last archive interval. Resume on the next wake.
+  if(paced&&!recent&&done>0&&Date.now()+5000>=until)break;
   // Commit each recent interval before starting another. A later timeout
   // must not discard an already verified prefix on either network.
   const windows=Array.from({length:Math.min(recent||chain.key==='bnb'?1:20,maxWindows-done,Math.ceil((tip.number-state.transferCursor)/windowBlocks))},(_,i)=>({from:state.transferCursor+1+i*windowBlocks,to:Math.min(tip.number,state.transferCursor+(i+1)*windowBlocks)}));

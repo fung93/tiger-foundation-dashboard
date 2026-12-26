@@ -4,15 +4,14 @@ The original page and previous data/display repairs were explicitly approved for
 push. The owner also explicitly requested **push** for the 15 November single-sided
 estimate follow-up after local implementation and validation.
 
-## BNB rolling history, December 2026
+## Base and BNB rolling history, December 2026
 
-A day on BNB Chain spans about 192,000 blocks. Earlier retries saved
-the partial scan only in the running process. Cold Workers and new scheduled
-jobs could discard verified progress. The guide now rolls each pool's
-24-hour window forward and reads only the new blocks after a restart.
+A day spans roughly 432,000 Base blocks or 192,000 BNB Chain blocks.
+Each network has its own rolling 24-hour history. After a restart, the
+guide reads only the blocks after the last verified interval when available.
 
 - The scheduled job writes compact, public Swap and SetFeeProtocol events
-  to `uni-bnb-logs.json` alongside the existing snapshot. Each entry records
+  to `uni-base-logs.json` and `uni-bnb-logs.json`. Each entry records
   a contiguous block interval, including empty blocks, and its pinned chain
   head. The file is a generated cache. No LP Book, wallet or strategy data
   goes into it. The service rechecks the saved block hash, trims expired
@@ -21,13 +20,13 @@ jobs could discard verified progress. The guide now rolls each pool's
   cache key is separate from public API responses. The history route allows
   44 external requests, leaving room for both caches and the asset read.
   Only a complete verified day can replace published totals.
-- The Worker can cover up to 48,000 blocks in a single pool query. The
-  scheduled job starts with at most 5,000. Both try paced single queries
-  on independent providers before batches. Requests shrink below 1,000
+- The Worker can cover up to 48,000 BNB blocks in a single pool query.
+  Base uses individual reads for up to 5,000 new blocks and batches
+  for larger gaps. Requests can shrink below 1,000
   blocks when necessary. Each interval advances only after both event
   streams have been checked. HTTP 429 cools down all log formats for that
   provider. Range and quota failures keep completed intervals for the
-  next attempt. Scheduled retries target only BNB.
+  next attempt. Scheduled retries target only interrupted networks.
 - Price polling stays at ten seconds. Complete history refreshes every five
   minutes. When a provider limits history, the guide retries automatically
   even with a prior reading on screen. A fee or volume period older than ten
@@ -223,7 +222,7 @@ The LP Guide confirms the current block hash before history. Each batched
 request groups up to eight single-pool filters of at most 5,000 blocks.
 The reader checks each response ID, block interval and pinned block hash
 before advancing. A failed group retries from its first block. The Worker
-allows 46 external calls for Base and 44 for BNB history. A cold Worker
+allows 44 external calls for each scoped pool history request. A cold Worker
 can resume from the deployment or regional cache after checking the former
 head hash and dropping expired events. Only a complete day supplies totals.
 

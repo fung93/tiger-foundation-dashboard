@@ -2,6 +2,7 @@
    intervals also discover resolver-filled maker orders. Current inventory and
    bounded historical backfill have independent, hash-verified checkpoints. */
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import { CFG, encodeAgg3, decodeAgg3, keccakHex, pad } from './_core.mjs';
 import { UNI_CHAINS, UNI_FEE_TIERS, UNI_MULTICALL } from './_uni-config.mjs';
 import {verifyUniOrders} from './_uni-orders.mjs';
@@ -280,8 +281,9 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
   const diagnostics=job?[]:undefined;
   validUniTradeBook(input); const book = clone(input), quotes = {}, wallets = [], errors = {}, historyErrors = {}, at = Math.floor((typeof now === 'function' ? now() : now) / 1000);
   for (const chain of Object.values(UNI_CHAINS)) {
-    const chainDeadline=Date.now()+(job?200000:22000);
-    const rpc = rpcFactory ? rpcFactory(chain) : createUniRpc(chain, { timeoutMs: job ? 200000 : 22000, maxRequests: job ? 6000 : 150, minIntervalMs: chain.key === 'bnb' ? 250 : 120, rateRetries: 2 });
+    const paced=job&&chain.key==='bnb';
+    const timeoutMs=paced?720000:job?200000:22000,chainDeadline=Date.now()+timeoutMs;
+    const rpc = rpcFactory ? rpcFactory(chain) : createUniRpc(chain, { timeoutMs, maxRequests: job ? 6000 : 150, minIntervalMs: chain.key === 'bnb' ? 250 : 120, rateRetries: 2 });
     try {
       const head = Number(BigInt(await rpc('eth_blockNumber', []))), block = await rpc('eth_getBlockByNumber', [hex(head), false]),
         tip = { number: head, ts: Number(BigInt(block.timestamp)), hash: block.hash };
@@ -357,8 +359,12 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
         readBatch:readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):undefined};
       // Current fills have their own checkpoint and budget. An archive backfill
       // must not hold live reads behind months of old empty BNB blocks.
-      await scanUniFlows(book,chain,rpc,tip,{...flowOptions,recent:true,maxWindows:maxRecentWindows,windowBlocks:20000});
-      if(maxTransferWindows>0)try{await scanUniFlows(book,chain,rpc,tip,{...flowOptions,maxWindows:historyCovered(state)?0:maxTransferWindows});}catch(error){historyErrors[chain.key]=String(error.message).slice(0,160);}
+      await scanUniFlows(book,chain,rpc,tip,{...flowOptions,recent:true,maxWindows:maxRecentWindows,windowBlocks:paced?5000:20000,
+        ...(paced?{transferTimeoutMs:timeoutMs}:{})});
+      // An older inventory backfill cannot occupy the rest of a scheduled
+      // BNB run while the current feed is waiting to be published.
+      if(maxTransferWindows>0)try{await scanUniFlows(book,chain,rpc,tip,{...flowOptions,maxWindows:historyCovered(state)?0:maxTransferWindows,
+        ...(paced?{windowBlocks:5000,transferTimeoutMs:15000}:{})});}catch(error){historyErrors[chain.key]=String(error.message).slice(0,160);}
       if(historyCovered(state))delete historyErrors[chain.key];
       else if(!historyErrors[chain.key])historyErrors[chain.key]='Earlier transfer history is still syncing';
 
@@ -380,7 +386,7 @@ export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,on
   // A scoped check can cover 120,000 blocks in six checkpoints. Each
   // 20,000-block checkpoint is two directions x four 5,000-block queries.
   const scoped=onlyChains.length===1,cap=scoped?20000:chain.key==='bnb'?25000:50000;
-  const windowBlocks=Math.min(cap,windowSizes[chain.key]||(scoped?cap:5000));
+  let windowBlocks=Math.min(cap,windowSizes[chain.key]||(scoped?cap:5000));
   nextWindowSizes[chain.key]=windowBlocks;
   const state=book.chains[chain.key];if(!state){errors[chain.key]='The saved trade checkpoint is not available yet';return;}
   if(state.tradeCheckAt===undefined)state.tradeCheckAt=state.recentCursor===state.head&&!book.errors?.[chain.key]?state.ts:null;
@@ -389,15 +395,17 @@ export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,on
    const minBlock=Math.max(state.head,state.cursor,state.recentCursor||0,state.transferCursor||0);
    const tip=await readCurrentUniTip(rpc,at,minBlock),head=tip.number;
    state.head=head;state.ts=tip.ts;
-   const read=readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):createUniTransferBatch(chain,{recentTip:tip,timeoutMs:Math.max(1,deadline-Date.now()),requestTimeoutMs:scoped?1800:900,maxRequests:400,preferHealthy:true});
+   const paceWallet=chain.key==='bnb'&&(windowBlocks<=5000||head-state.recentCursor<=15000||!!book.errors?.bnb);
+   if(paceWallet)windowBlocks=Math.min(windowBlocks,5000);
+   const read=readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):createUniTransferBatch(chain,{recentTip:tip,paceWallet,timeoutMs:Math.max(1,deadline-Date.now()),requestTimeoutMs:scoped?1800:900,maxRequests:400,preferHealthy:true});
    // A rejected batch must not force the next poll to attempt the same
    // oversized interval forever. Only resize log reads, never receipt proofs.
    const readBatch=async filters=>{
     try{return await read(filters);}catch(error){
      if(uniLogRangeError(error)||/HTTP (400|413)/.test(error.message))
       nextWindowSizes[chain.key]=Math.max(1,Math.floor(windowBlocks/4));
-     else if(/reading limit|budget|timed out|HTTP 429/i.test(error.message))
-      nextWindowSizes[chain.key]=Math.min(windowBlocks,5000);
+     else if(/reading limit|budget|timed out|HTTP (403|429)|rate.?limit|quota|capacity|too many requests/i.test(error.message))
+      nextWindowSizes[chain.key]=Math.min(windowBlocks,paceWallet?1000:5000);
      throw error;
     }
    };
@@ -424,10 +432,61 @@ const feedCache=createLiveCache({ttlMs:3000,complete:v=>(v.scope||Object.keys(UN
 async function readBundledTrades(){
  return JSON.parse(await readFile(new URL('../uni-trades.json',import.meta.url),'utf8'));
 }
-export async function readUniTradeFeed(origin,readSaved=readBundledTrades,{onlyChains=Object.keys(UNI_CHAINS)}={}){
+// Store completed wallet intervals per network, independently of the short
+// public response cache. A new ledger changes the key. A new Worker must
+// still prove the saved block hash before it can confirm current coverage.
+const digest=value=>createHash('sha256').update(value).digest('hex');
+async function walletCheckpoint(origin,key,identity,input,edge){
+ if(!key||!edge||!input.chains[key])return {input};
+ const url=new Request(origin+'/api/internal/uni-wallet-v1/'+key+'/'+digest(identity));
+ let book=input,window;
+ try{
+  const hit=await edge.match(url);
+  if(hit){
+   const {data,checksum}=await hit.json();
+   if(checksum!==digest(JSON.stringify(data)))throw Error('Incomplete wallet cache');
+   const state=input.chains[key];
+   if(data.state.recentStart===state.recentStart&&data.state.recentCursor>=state.recentCursor&&
+      data.state.head>=state.head&&data.state.cursorHash===state.cursorHash){
+    const candidate=clone(input);
+    candidate.chains[key]=data.state;
+    for(const name of ['trades','flows']){
+     if(data[name].some(row=>row.chain!==key))throw Error('Wrong wallet checkpoint network');
+     const rows=new Map(data[name].map(row=>[row.id,row]));
+     for(const row of (input[name]||[]).filter(row=>row.chain===key)){
+      const cached=rows.get(row.id);
+      if(!cached||JSON.stringify(cached)!==JSON.stringify(row)&&
+        !(name==='trades'&&sameExecution(row,cached)&&!priced(row)&&priced(cached)))throw Error('Wallet checkpoint conflict');
+     }
+     candidate[name]=[...(input[name]||[]).filter(row=>row.chain!==key),...data[name]];
+    }
+    book=validUniTradeBook(candidate);
+    if(Number.isSafeInteger(data.window)&&data.window>0&&data.window<=20000)window=data.window;
+   }
+  }
+ }catch{/* A missing or invalid cache cannot replace the verified ledger. */}
+ async function save(value,size){
+  const state=value.chains[key];
+  if(!state?.recentHash||state.recentCursor<book.chains[key].recentCursor)return;
+  const data={state,window:size,trades:value.trades.filter(row=>row.chain===key),
+   flows:(value.flows||[]).filter(row=>row.chain===key)};
+  await edge.put(url,Response.json({data,checksum:digest(JSON.stringify(data))},{headers:{'cache-control':'public, max-age=86400'}}));
+ }
+ return {input:book,window,save,discard:()=>edge.delete(url)};
+}
+export async function readUniTradeFeed(origin,readSaved=readBundledTrades,{onlyChains=Object.keys(UNI_CHAINS),edge=globalThis.caches?.default}={}){
  return feedCache(origin+'|'+onlyChains.join(','),async()=>{
-  const saved=validUniTradeBook(await readSaved()),identity=JSON.stringify(saved),prior=feedCheckpoints.get(origin),input=prior?.identity===identity?prior.book:saved;
-  const next=await advanceUniTradeFeed(input,{onlyChains,windowSizes:prior?.identity===identity?prior.windowSizes:{}}),legacy=checkpoints.get(origin);
+  const saved=validUniTradeBook(await readSaved()),identity=JSON.stringify(saved),prior=feedCheckpoints.get(origin);
+  const scope=onlyChains.length===1?onlyChains[0]:null;
+  const checkpoint=await walletCheckpoint(origin,scope,identity,prior?.identity===identity?prior.book:saved,edge);
+  const input=checkpoint.input,windowSizes={...(prior?.identity===identity?prior.windowSizes:{})};
+  if(checkpoint.window)windowSizes[scope]=checkpoint.window;
+  const next=await advanceUniTradeFeed(input,{onlyChains,windowSizes}),legacy=checkpoints.get(origin);
+  if(scope&&/transfer checkpoint changed/.test(next.errors[scope])){
+   if(feedCheckpoints.get(origin)===prior)feedCheckpoints.delete(origin);
+   try{await checkpoint.discard?.();}catch{}
+   return uniTradeFeedView({...next,book:saved});
+  }
   // Concurrent per-network checks update only their own verified state. A slower
   // BNB reply cannot discard the Base fills already found by another invocation.
   const latest=feedCheckpoints.get(origin),merged=latest?.identity===identity?clone(latest.book):clone(input);
@@ -450,6 +509,7 @@ export async function readUniTradeFeed(origin,readSaved=readBundledTrades,{onlyC
   validUniTradeBook(merged);
   feedCheckpoints.set(origin,{identity,book:merged,windowSizes:{...(latest?.identity===identity?latest.windowSizes:{}),...next.nextWindowSizes},historyComplete:Object.values(merged.chains).every(historyCovered),quotes:legacy?.quotes||saved.quotes||{},wallets:legacy?.wallets||saved.walletReadings||[]});
   if(feedCheckpoints.size>8)feedCheckpoints.delete(feedCheckpoints.keys().next().value);
+  if(checkpoint.save)await checkpoint.save(merged,next.nextWindowSizes[scope]).catch(()=>{});
   return uniTradeFeedView({...next,book:merged});
  });
 }

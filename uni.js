@@ -128,6 +128,8 @@ function updateResult(card,p,s){
     <p class="uni-result-note">Edge P&amp;L excludes fees and transaction costs. Below the lower edge you hold UNI, so losses can grow if its price keeps falling.</p>`;
 }
 function updateCard(card,p){
+  card.dataset.liveQuote=String(reading(p).live);
+  card.dataset.currentHistory=String(currentHistory(p));
   const s=state(p),put=(key,value)=>{card.querySelector(`[data-read="${key}"]`).textContent=value;};
   if(s.input&&s.anchor&&!s.anchorEdited){const field=card.querySelector(`[data-input="${s.anchor}"]`);if(document.activeElement!==field){field.value=Number(p.price.toPrecision(12));s.input[s.anchor]=Number(field.value);}}
   put('tvl',compact(p.tvlUsd));put('volume',compact(p.volume24hUsd));put('fees',feeMoney(p.fees24hUsd));put('apr',percent(p.apr));
@@ -198,7 +200,7 @@ async function refreshHistory(poll){
     const source=value.chains.find(c=>c.key===chain),remaining=source?.remainingPoolBlocks;
     // A previous complete window can still be displayed while new logs
     // are pending. Keep retrying the missing tail on its own clock.
-    retry=chain==='bnb'&&(source?.status!=='fresh'||value.pools.some(p=>p.chain===chain&&(p.tradingRetained||p.feeHistoryRetained)));
+    retry=source?.status!=='fresh'||value.pools.some(p=>p.chain===chain&&(p.tradingRetained||p.feeHistoryRetained));
     throttled=['rate_limited','source_http_429','source_http_403'].includes(source?.historyReason);
     if(Number.isSafeInteger(remaining)&&remaining>0&&remaining<poll.remaining){
       poll.remaining=remaining;
@@ -206,7 +208,7 @@ async function refreshHistory(poll){
     }
     accept(mergeUniSnapshots({schemaVersion:1,checkedAt:Date.now()/1000,chains,pools:[...rows.values()]},value));
     render();
-  }catch{retry=chain==='bnb';}
+  }catch{retry=true;}
   finally{
     poll.busy=false;
     const pools=[...rows.values()].filter(p=>p.chain===chain);

@@ -53,7 +53,7 @@ const updating=()=>{
 };
 const totals=()=>['uniCapital','uniWorth','uniPnl'].map(text);
 await import('../uni-trade.js');
-assert.deepEqual(Object.fromEntries(periods),{loadMarket:5000,loadLP:5000,loadStrategy:10000,stamp:1000});
+assert.deepEqual(Object.fromEntries(periods),{loadMarket:5000,loadLP:5000,loadStrategy:10000,stamp:1000,refreshWalletHistory:10000});
 assert.equal(storageReads,0);
 assert.equal(text('strategyHealth'),'','A normal initial load must not flash a warning');
 assert.deepEqual(new Set(requests.keys()),new Set([market,strategy,lp,'/uni-pools.json','/uni-strategy.json']));
@@ -229,6 +229,23 @@ await respond(strategy,fixture.strategy);await respond(lp,fixture.lp);await resp
 live();
 assert.deepEqual(totals(),['$250.00','$240.00','-$10.00']);
 assert.equal(requests.size,0);
+// Stagger the two independent checks and leave displayed accounting alone.
+const historyTick=intervals.get('refreshWalletHistory'),historyPath=key=>'/api/uni?view=history&chain='+key;
+elapsed=10000;
+const started=historyTick();
+elapsed=20000;
+await historyTick();
+assert.deepEqual([...requests.keys()],[historyPath('base')]);
+await respond(historyPath('base'),{},429);await started;
+const otherNetwork=historyTick();
+await respond(historyPath('bnb'),{schemaVersion:'uni-trade-feed-v1',scope:['bnb'],coverage:{bnb:{current:true,remainingBlocks:0}}});
+await otherNetwork;
+elapsed=40000;await historyTick();assert.equal(requests.size,0);
+elapsed=50000;document.hidden=true;await historyTick();assert.equal(requests.size,0);
+document.hidden=false;
+const resumed=historyTick();await respond(historyPath('base'),{},502);await resumed;
+assert.deepEqual(totals(),['$250.00','$240.00','-$10.00']);
+elapsed=0;
 // Reopen with no successful live response in this tab. Only a dated,
 // replayable book matching today's holdings can supply the three totals.
 for(const variant of ['prior','saved','changed','changedLP','missing','badCost','future','outage','late']){

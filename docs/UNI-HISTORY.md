@@ -1,5 +1,27 @@
 # Fast, simple UNI buy/sell history
 
+## Current wallet refresh, December 2026
+
+The Hub keeps the trade table removed. While visible and online it refreshes
+the two networks separately, staggering the first checks by ten seconds.
+Healthy checks repeat after a minute. An unfinished scan resumes sooner
+while it makes progress. Provider errors cause a 30–120 second delay.
+The displayed cost basis still comes from the verified strategy receipts.
+
+The scheduled BNB reader verifies both transfer directions in intervals of
+at most 5,000 blocks. Calls are paced, with smaller requests on narrow
+providers and a cooldown after a quota failure. A completed pool job also
+checks whether the wallet ledger needs a refresh, skipping healthy readings
+under 45 minutes old. Historical inventory backfill has a separate time limit.
+
+Regional caches keep completed intervals for up to one day. The cache key
+includes the network and saved ledger digest. The reader rechecks the prior
+block hash and validates receipt coverage before reporting a current result.
+Run `node scripts/test-uni-rolling-history.mjs` to test restoration after
+provider limits, a Worker restart and a changed block hash.
+
+## Earlier table implementation
+
 The owner reports that UNI trade history remains syncing and explicitly requests
 **Push**. Simplify the table and make verified trades available without waiting
 for unrelated wallet activity, prices or older inventory backfills.

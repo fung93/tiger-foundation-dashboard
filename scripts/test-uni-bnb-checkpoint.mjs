@@ -286,7 +286,7 @@ try{
   assert.equal(JSON.stringify(snapshot).includes('transactionHash'),false);
   assert.ok(Number(response.headers.get('x-dashboard-upstream-requests'))<=44);
   const route=createDashboardWorker({handlers:new Map([['/api/uni',async(_req,res)=>res.json(publicReadStats())]])});
-  for(const [query,limit] of [['?chain=bnb',44],['?view=live',46],['?chain=base',46]]){
+  for(const [query,limit] of [['?chain=bnb',44],['?view=live',46],['?chain=base',44]]){
     const response=await route.fetch(new Request('https://dashboard.test/api/uni'+query),{});
     assert.equal((await response.json()).limit,limit);
   }

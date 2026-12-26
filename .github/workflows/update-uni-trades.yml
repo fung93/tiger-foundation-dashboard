@@ -1,6 +1,11 @@
 name: Update UNI trade history
 on:
   workflow_dispatch:
+  # Resume an interrupted wallet scan when the independent pool job finishes.
+  workflow_run:
+    workflows: [Update UNI pool readings]
+    branches: [main]
+    types: [completed]
   schedule:
     - cron: '47 * * * *'
   push:
@@ -13,8 +18,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   read:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 17
     steps:
       # A previous run may have saved a newer checkpoint while this run waited.
       - uses: actions/checkout@v4
@@ -25,6 +31,8 @@ jobs:
         with:
           node-version: 20
       - name: Record confirmed on-chain UNI swaps
+        env:
+          UNI_POOL_WAKE: ${{ github.event_name == 'workflow_run' }}
         run: node scripts/uni-trades.mjs
       - name: Save independent UNI trade ledger
         run: |
