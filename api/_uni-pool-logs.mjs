@@ -51,6 +51,8 @@ async function resumePool(cache,address,from,tip,rpc){
 }
 function retainPrefix(cache,address,from,end,tip,logs){
   if(!cache||end<from||logs.length>10000)return;
+  // Never save overlapping log identities, even in an interrupted scan.
+  if(new Set(logs.map(l=>Number(l.blockNumber)+':'+Number(l.logIndex))).size!==logs.length)return;
   const prior=cache.get(address);
   if(prior&&prior.end>end&&prior.tip.ts>=tip.ts)return;
   cache.set(address,{from,end,tip:{...tip},logs:logs.slice()});
@@ -157,7 +159,7 @@ export async function batchedUniPoolLogs(chain,rpc,addresses,from,tip,{deadline,
   for(const address of addresses){
     const prior=await resumePool(cache,address,from,tip,rpc);
     const logs=prior?.logs||[];
-    let cursor=prior?prior.end+1:from;
+    let cursor=prior?prior.end+1:from,headChanged=false;
     try{
       if(adaptive&&chain.key==='bnb'&&cursor<=tip.number){
         // Try paced reads on the independent peers before sending batches.
@@ -237,14 +239,19 @@ export async function batchedUniPoolLogs(chain,rpc,addresses,from,tip,{deadline,
       if(peer>=sources.length||adaptive&&cursor-1>(prior?.end??0)){
         const head=await rpc('eth_getBlockByNumber',[hex(tip.number),false]);
         if(head?.hash!==tip.hash){
+          headChanged=true;
           cache?.delete(address);
           throw Error('Pool block changed during the reading');
         }
       }
     }catch(error){
-      if(error.budgetExhausted||rangeRejected(error)||/Pool reading limit reached|timed out|HTTP (403|429|5\d\d)|rate.?limit|too many requests|quota|capacity|unavailable/i.test(error.message)){
+      // Cursor advances only after the full response (both topics) passes.
+      // A failure in the next request cannot invalidate earlier intervals.
+      // Recheck the pinned hash before resuming, whatever the error code.
+      if(!headChanged&&cursor>from){
         retainPrefix(cache,address,from,cursor-1,tip,logs);
-        if(chain.key==='bnb'&&cursor>from&&cursor<=tip.number)error.remainingPoolBlocks=tip.number-cursor+1;
+        if(chain.key==='bnb'&&cache?.get(address)?.end===cursor-1&&cursor<=tip.number)
+          error.remainingPoolBlocks=tip.number-cursor+1;
       }
       throw error;
     }

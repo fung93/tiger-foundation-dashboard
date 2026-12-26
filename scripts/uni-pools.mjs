@@ -15,12 +15,13 @@ export async function updateUniPools(root,{read=readUniPools,now=Date.now,sleep=
   const deadline=now()+390000;
   let merged=saved;
   for(let pass=0;pass<4;pass++){
-    // After a quota failure keep verified intervals and only retry BNB.
-    // Never rerun a full Base scan or reset a pool's recorded source time.
+    // Keep completed intervals and retry only BNB. A different provider
+    // may report the same interruption using a different error code.
     if(pass){
       const bnb=merged.chains.find(c=>c.key==='bnb'),wait=12000*pass;
-      if(!['rate_limited','log_range_limit','budget_exhausted','timeout','source_http_403','source_unavailable'].includes(bnb?.historyReason)
-        ||now()+wait+45000>=deadline)break;
+      const canResume=bnb?.remainingPoolBlocks>0||['rate_limited','log_range_limit','budget_exhausted',
+        'timeout','source_http_400','source_http_403','source_unavailable'].includes(bnb?.historyReason);
+      if(!canResume||now()+wait+45000>=deadline)break;
       await sleep(wait);
     }
     const next=validateUniSnapshot(await read({saved:merged,poolLogCache,currentTimeoutMs:20000,

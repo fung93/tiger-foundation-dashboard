@@ -229,7 +229,7 @@ export async function readUniChain(chain,{rpc,historyRpc,archiveRpc,now=Math.flo
     if(seconds<82800||seconds>90000)throw Error('The fee window is not a complete day');
     // Archives and logs must not consume each other's time/request allowance.
     // Run independent reads in parallel; a slow archive cannot starve fee totals.
-    const archive=archiveRpc||supplied||createUniRpc(chain,{timeoutMs:archiveTimeoutMs,maxRequests:48});
+    const archive=archiveRpc||supplied||createUniRpc(poolHistoryChain(chain),{timeoutMs:archiveTimeoutMs,maxRequests:48});
     const archiveTask=async()=>{
       const before=await multi(archive,pools.flatMap(p=>[S.g0,S.g1].map(data=>({to:p.pool,data}))),start.number);
       for(let i=0;i<pools.length;i++){const p=pools[i];try{let old;

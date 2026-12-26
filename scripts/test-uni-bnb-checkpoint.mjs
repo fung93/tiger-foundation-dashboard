@@ -58,7 +58,9 @@ assert.deepEqual(await scan(reload(rolled),head+10,head+710),[]);
 reorg=true;intervals.length=0;
 await scan(reload(initial),from+10,head+10);
 assert.equal(intervals[0][0],from+10,'A changed former head forces a complete reread');
-await assert.rejects(scan(new Map()),/block changed/);
+const changed=new Map();
+await assert.rejects(scan(changed),/block changed/);
+assert.equal(changed.size,0,'A changed final head invalidates even a fully scanned day');
 reorg=false;
 const interrupted=new Map();intervals.length=0;quota=2;
 await assert.rejects(scan(interrupted),e=>e.remainingPoolBlocks===96000);
@@ -73,6 +75,24 @@ const corrupt=encodePoolCheckpoint(initial);corrupt.entries[0].events.pop();
 assert.throws(()=>decodePoolCheckpoint(corrupt));
 for(const mutate of [r=>r.end++,r=>r.logs.push(r.logs[0]),r=>r.logs[0].data='0x00',r=>r.logs[0].blockNumber=hex(1)]){
   const invalid=reload(initial);mutate(invalid.get(f.pool));assert.throws(()=>encodePoolCheckpoint(invalid));
+}
+
+// Rejection of a later request must not depend on the transport's exact
+// choice of error message. The saved prefix stops before the failed call.
+for(const message of ['Pool source HTTP 400','Unexpected end of JSON input']){
+  const cache=new Map(),denied=async()=>{throw Error(message);};
+  let at=0,requests=0;
+  const stop=async(url,q)=>{
+    if(Array.isArray(q)||url!==f.chain.rpcs[0]||q.method==='eth_getLogs'&&++requests>2)return denied();
+    return send(url,q);
+  };
+  await assert.rejects(batchedUniPoolLogs(f.chain,denied,[f.pool],from,tip(head),{
+    adaptive:true,individualTopics:true,cache,send:stop,deadline:200000,now:()=>at,sleep:async ms=>{at+=ms;}
+  }),e=>e.message===message&&e.remainingPoolBlocks===182000);
+  assert.equal(cache.get(f.pool).end,from+9999);
+  intervals.length=0;
+  assert.deepEqual(await scan(reload(cache)),original);
+  assert.equal(intervals[0][0],from+10000);
 }
 
 // Scheduled path. Change the cap mid-read, then reject even a single
@@ -182,11 +202,11 @@ try{
   const result=await updateUniPools(root,{sleep:async ms=>waits.push(ms),read:async args=>{
     calls++;
     const value=emptyUniSnapshot();value.checkedAt=now;
-    if(calls<=2){
+    if(calls<=3){
       args.poolLogCache.set(f.pool,interrupted.get(f.pool));
       if(calls===1){value.chains[0]=baseReading;value.pools=baseReading.pools;}
       else{assert.deepEqual(args.onlyChains,['bnb']);value.chains[0].reason='not_requested';}
-      value.chains[1]={...bnbReading,status:'partial',historyReason:calls===1?'rate_limited':'log_range_limit',remainingPoolBlocks:96000,pools:[]};
+      value.chains[1]={...bnbReading,status:'partial',historyReason:['rate_limited','log_range_limit','source_http_400'][calls-1],remainingPoolBlocks:96000,pools:[]};
     }else{
       assert.deepEqual(args.onlyChains,['bnb']);assert.equal(args.poolLogCache.get(f.pool).end,from+95999);
       const disk=decodePoolCheckpoint(JSON.parse(readFileSync(join(root,'uni-bnb-logs.json'),'utf8')));
@@ -196,14 +216,14 @@ try{
     }
     return value;
   }});
-  assert.equal(calls,3);assert.deepEqual(waits,[12000,24000]);assert.ok(result.chains.every(c=>c.status==='fresh'));
+  assert.equal(calls,4);assert.deepEqual(waits,[12000,24000,36000]);assert.ok(result.chains.every(c=>c.status==='fresh'));
   assert.equal(result.pools.length,2);assert.equal(result.pools.find(p=>p.chain==='base').price,baseReading.pools[0].price);
   assert.ok(!JSON.stringify(result).includes('transactionHash'));
   assert.equal(decodePoolCheckpoint(JSON.parse(readFileSync(join(root,'uni-bnb-logs.json'),'utf8'))).get(f.pool).end,head);
   for(const [gaps,ok] of [[[96000,250,0],true],[[96000,96000,0],false]]){
     const probe=await probeWithRecovery('/api/uni?chain=bnb',{pause:async()=>{},fetcher:async()=>{
       const remainingPoolBlocks=gaps.shift();
-      return Response.json(remainingPoolBlocks?{chains:[{...bnbReading,status:'partial',historyReason:'log_range_limit',remainingPoolBlocks}],pools:[]}:result);
+      return Response.json(remainingPoolBlocks?{chains:[{...bnbReading,status:'partial',historyReason:remainingPoolBlocks===250?'source_http_400':'log_range_limit',remainingPoolBlocks}],pools:[]}:result);
     }});
     assert.equal(probe.ok,ok);
     assert.equal(gaps.length,ok?0:1);
@@ -213,10 +233,15 @@ try{
 // Prove actual end-to-end allowance and exact same-block financial data.
 const originalFetch=globalThis.fetch;
 try{
-  const requests=[];
-  globalThis.fetch=async(_,{body})=>{
+  const requests=[],archivePeers=[];
+  let denyOldState=false;
+  globalThis.fetch=async(url,{body})=>{
     const q=JSON.parse(body);
     if(q.method==='eth_getLogs')requests.push(q.params[0]);
+    if(denyOldState&&q.method==='eth_call'&&Number(q.params[1])<head){
+      archivePeers.push(url);
+      if(url!=='https://56.rpc.thirdweb.com')return new Response('',{status:400});
+    }
     const result=q.method==='eth_getBlockByNumber'?block(Number(q.params[0])):await f.rpc(q.method,q.params);
     return Response.json({id:q.id,result});
   };
@@ -234,6 +259,16 @@ try{
       console.log('BNB 24h complete,',cold?'cold':'same head',requests.length,'log calls,',publicReadStats().used,'external requests.');
     },{limit:44});
   }
+  denyOldState=true;
+  await withPublicReadContext({},async()=>{
+    const answer=await readUniChain(f.chain,{now,poolLogCache:reload(initial)});
+    assert.equal(answer.status,'fresh');
+    assert.deepEqual(archivePeers,[...f.chain.rpcs.slice(0,2),'https://56.rpc.thirdweb.com']);
+    assert.equal(answer.pools[0].feeWindow.method,'fee_growth');
+    assert.equal(answer.pools[0].feeWindow.toTs,answer.pools[0].at);
+    assert.ok(publicReadStats().used<=44);
+  },{limit:44});
+  denyOldState=false;
   // Exercise the deployed adapter with its static checkpoint binding.
   // The response contains pool totals only. No event buffers reach visitors.
   const assets=[];
