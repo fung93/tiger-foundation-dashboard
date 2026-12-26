@@ -31,6 +31,7 @@ try{
     if(path==='/')return window.LIVE_ON===true;
     if(path==='/lp.html')return document.getElementById('stamp')?.dataset.state==='live'&&!document.getElementById('health')?.textContent.trim();
     if(path==='/uni.html')return document.querySelector('#stamp .st')?.textContent==='LIVE'
+      &&document.getElementById('pools')?.dataset.history==='loaded'
       &&['base','bnb'].every(key=>document.querySelector('.uni-pool[id^="uni-'+key+'-"]'));
     if(path==='/katana.html')return document.querySelector('#lendingStamp .st')?.textContent==='LIVE'
       &&!document.querySelector('#lendingHealth.on');
@@ -67,13 +68,22 @@ try{
            &&!!card.querySelector('.uni-swap-note')===(hi>1);
        });
      });
+     const forecastsVerified=['base','bnb'].every(key=>{
+       const cards=[...document.querySelectorAll('.uni-pool[id^="uni-'+key+'-"]')];
+       return cards.some(card=>{
+         if(!card.classList.contains('open'))card.querySelector('.pool-head').click();
+         card.querySelector('input[value="balanced"]').click();
+         const scenarios=[...card.querySelectorAll('.uni-scenario')];
+         return scenarios.length===3&&scenarios.every(row=>row.textContent.includes('%')&&row.textContent.includes('$'));
+       });
+     });
      const poolTotals=Object.fromEntries(['base','bnb'].map(key=>{
        const cards=[...document.querySelectorAll('.uni-pool[id^="uni-'+key+'-"]')];
        return [key,cards.length>0&&cards.every(card=>['volume','fees','apr'].every(field=>
          card.querySelector('[data-read="'+field+'"]')?.textContent.includes(field==='apr'?'%':'$')))];
      }));
-     return {live:document.querySelector('#stamp .st')?.textContent==='LIVE',rendered:rangesVerified&&poolTotals.base&&poolTotals.bnb,
-       rangesVerified,poolTotals,healthWarning:!!document.getElementById('health')?.textContent.trim()};
+     return {live:document.querySelector('#stamp .st')?.textContent==='LIVE',rendered:rangesVerified&&forecastsVerified&&poolTotals.base&&poolTotals.bnb,
+       rangesVerified,forecastsVerified,poolTotals,healthWarning:!!document.getElementById('health')?.textContent.trim()};
     }
     if(path==='/katana.html')return {live:document.querySelector('#lendingStamp .st')?.textContent==='LIVE',
       rendered:document.querySelectorAll('#lendingOverview .overview-value').length===5

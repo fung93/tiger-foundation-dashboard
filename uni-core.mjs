@@ -1,7 +1,8 @@
 /* UNI guide: deterministic Uniswap V3 position maths. No network or wallet access. */
 import {snapRange,liquidityForCapital,edgeOutcome,tickAtPrice,priceAtTick} from './strategy-core.mjs';
-import {uniEstimatedFeeRate} from './uni-fee-model.mjs';
-export {buildUniFeeHistory} from './uni-fee-model.mjs';
+import {uniEstimatedFeeRate} from './uni-fee-model.mjs?v=231';
+import {forecastUni} from './uni-forecast.mjs';
+export {buildUniFeeHistory} from './uni-fee-model.mjs?v=231';
 
 export const UNI_MODES=['uni','stable','balanced'];
 export function uniPoolLink(chain,pool){
@@ -40,7 +41,7 @@ function uniDepositRange(pool,input){
   const prices=[priceAtTick(lo,pool),priceAtTick(hi,pool)].sort((a,b)=>a-b);
   return {tickLower:lo,tickUpper:hi,lowerPrice:prices[0],upperPrice:prices[1]};
 }
-export function uniEstimate(pool,input,{now=pool.at,history=null}={}){
+export function uniEstimate(pool,input,{now=pool.at,history=null,market=null}={}){
   if(!UNI_MODES.includes(input.mode))return {error:'Choose how you want to deposit first.'};
   if(!(input.amount>0)||!Number.isFinite(input.amount))return {error:'Enter an amount greater than zero.'};
   if(![input.lowerPrice,input.upperPrice].every(n=>Number.isFinite(n)&&n>0))return {error:'Enter a minimum and maximum price greater than zero.'};
@@ -53,18 +54,17 @@ export function uniEstimate(pool,input,{now=pool.at,history=null}={}){
   if(!pos||!Number.isFinite(pos.liquidity))return {error:'This range cannot be valued. Try prices closer to the current price.',range};
   const base=pool.baseIndex,uni=pos['amount'+base],stable=pos['amount'+(1-base)];
   const growth=pool.feeWindow,verified=reading.fees;
-  // Conditional on this position being active with today's background liquidity
-  // and observed trading pace. This is not a reading of liquidity at a future
-  // entry price. Recorded fee growth already excludes protocol fees.
+  // Recorded growth excludes protocol fees. Dilution accounts for the new deposit.
   const dilution=pool.activeLiquidity>0?pool.activeLiquidity/(pool.activeLiquidity+pos.liquidity):null;
   const rate=verified?uniEstimatedFeeRate(pool,history,{now}):null;
-  const projected=verified&&dilution!==null?pos.liquidity*dilution*rate.perLiquidityDay:null;
+  const forecast=verified&&market?forecastUni(pool,market,{now,range,liquidity:pos.liquidity,capital,rate,dilution}):null;
+  const projected=forecast?.activeFeesPerDay??(verified&&dilution!==null?pos.liquidity*dilution*rate.perLiquidityDay:null);
   const activeFeesPerDay=Number.isFinite(projected)?projected:null,activeApr=activeFeesPerDay===null?null:activeFeesPerDay*365/capital;
   // Keep earnings at the current price separate: outside the range they are
   // exactly zero even when evidence for the conditional estimate is missing.
   const daily=inRange?activeFeesPerDay:0;
   const edge=edgeOutcome(pool,range,pos.liquidity,capital);
-  return {range,inRange,capitalUsd:capital,liquidity:pos.liquidity,deposit:{uni,stable},edges:edge,
+  return {range,inRange,forecast,capitalUsd:capital,liquidity:pos.liquidity,deposit:{uni,stable},edges:edge,
     feesPerDay:daily,apr:daily===null?null:daily*365/capital,activeFeesPerDay,activeApr,
     feeBasis:verified?{fromTs:growth.fromTs,toTs:growth.toTs,seconds:growth.seconds,method:growth.method||'fee_growth',...(rate.history?{history:rate.history}:{})}:null};
 }

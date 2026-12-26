@@ -12,6 +12,8 @@ on:
       - 'api/uni.mjs'
       - 'uni-core.mjs'
       - 'scripts/uni-pools.mjs'
+      - 'scripts/uni-pool-history.mjs'
+      - 'uni-forecast.mjs'
 
 permissions:
   contents: write
@@ -34,12 +36,17 @@ jobs:
         with:
           node-version: 20
       - name: Read public UNI pools
+        id: pools
         run: node scripts/uni-pools.mjs
+      - name: Record verified pool ticks, liquidity and fee growth
+        run: node scripts/uni-pool-history.mjs
+      # An invalid trend archive must not discard a verified live checkpoint.
       - name: Save independent UNI snapshot
+        if: ${{ !cancelled() && steps.pools.outcome == 'success' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add uni-pools.json
+          git add uni-pools.json uni-pool-history.json
           if git diff --staged --quiet; then
             echo "No new UNI readings"
             exit 0

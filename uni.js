@@ -1,5 +1,8 @@
-import {buildUniFeeHistory,uniDefaultInput,uniEstimate,uniPoolLink,uniReadingStatus,validateUniSnapshot,mergeUniSnapshots,mergeUniPoolReading} from './uni-core.mjs?v=227';
+import {buildUniFeeHistory,uniDefaultInput,uniEstimate,uniPoolLink,uniReadingStatus,validateUniSnapshot,mergeUniSnapshots,mergeUniPoolReading} from './uni-core.mjs?v=231';
 import {fetchUniJSON} from './uni-refresh.mjs?v=190';
+import {capturePrediction,comparePredictions,savedPredictions,STORAGE_KEY,MAX_SAVED} from './uni-predictions.mjs';
+import {validSeries} from './uni-forecast.mjs';
+let market=null,marketBusy=false,storageFailed=false;
 const $=id=>document.getElementById(id),states=new Map(),rows=new Map();
 const REFRESH=10000,HISTORY_REFRESH=300000,CACHE='tf_uni_pools_v1';let feeHistory=null,feeHistoryBusy=false,busy=false,chains=[],lastError=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -35,18 +38,77 @@ function poolCard(p){
   <fieldset class="uni-step" data-step="2" hidden><legend>Step 2 · Choose your price range</legend><div class="uni-current" data-read="current"></div><div class="uni-inputs"><label><span data-read="amountLabel"></span><input type="number" min="0" step="any" inputmode="decimal" data-input="amount"></label><label><span>Minimum price · ${esc(p.stable)} per UNI</span><input type="number" min="0" step="any" inputmode="decimal" data-input="lowerPrice"></label><label><span>Maximum price · ${esc(p.stable)} per UNI</span><input type="number" min="0" step="any" inputmode="decimal" data-input="upperPrice"></label></div><div class="uni-result" aria-live="polite"></div></fieldset>
   <div class="uni-actions" hidden><button type="button" class="uni-link">Copy pool link</button><small class="copy-status" role="status">Copy the link, then paste it in your browser.</small><input class="copy-fallback" aria-label="Pool link to copy" readonly hidden></div></div>`;
   card.querySelector('.pool-head').addEventListener('click',()=>{s.open=!s.open;expand(card,s);});
-  card.querySelectorAll('input[type=radio]').forEach(r=>r.addEventListener('change',()=>{if(!r.checked)return;s.input=uniDefaultInput(rows.get(p.id),r.value);s.anchor=r.value==='uni'?'lowerPrice':r.value==='stable'?'upperPrice':null;s.anchorEdited=false;setInputs(card,s);updateCard(card,rows.get(p.id));}));
-  card.querySelectorAll('[data-input]').forEach(input=>input.addEventListener('input',()=>{if(!s.input)return;s.input[input.dataset.input]=Number(input.value);if(s.anchor===input.dataset.input)s.anchorEdited=true;updateResult(card,rows.get(p.id),s);}));
-  card.querySelector('.uni-link').addEventListener('click',async()=>{const status=card.querySelector('.copy-status'),field=card.querySelector('.copy-fallback'),link=uniPoolLink(p.chain,p.pool);
+  card.querySelectorAll('input[type=radio]').forEach(r=>r.addEventListener('change',()=>{if(!r.checked)return;s.input=uniDefaultInput(rows.get(p.id),r.value);s.anchor=r.value==='uni'?'lowerPrice':r.value==='stable'?'upperPrice':null;s.anchorEdited=false;setInputs(card,s);queueQuote(s);updateCard(card,rows.get(p.id));}));
+  card.querySelectorAll('[data-input]').forEach(input=>input.addEventListener('input',()=>{if(!s.input)return;s.input[input.dataset.input]=Number(input.value);if(s.anchor===input.dataset.input)s.anchorEdited=true;queueQuote(s);updateResult(card,rows.get(p.id),s);}));
+  card.querySelector('.uni-link').addEventListener('click',async()=>{s.pending=true;saveQuote(s);const status=card.querySelector('.copy-status'),field=card.querySelector('.copy-fallback'),link=uniPoolLink(p.chain,p.pool);
     try{await navigator.clipboard.writeText(link);field.hidden=true;status.textContent='Pool link copied. Paste it in your browser.';}
     catch{field.hidden=false;field.value=link;field.focus();field.select();status.textContent='Select and copy this link, then paste it in your browser.';}});
   expand(card,s);return card;
 }
 function expand(card,s){card.classList.toggle('open',s.open);card.querySelector('.pool-head').setAttribute('aria-expanded',String(s.open));card.querySelector('.pool-body').hidden=!s.open;}
 function setInputs(card,s){for(const input of card.querySelectorAll('[data-input]')){const v=s.input[input.dataset.input];input.value=Number(v.toPrecision(9));s.input[input.dataset.input]=Number(input.value);}}
+function forecastPanel(r){
+  const f=r.forecast;
+  if(!f?.expected)return '<p class="uni-result-note">More recent pool history is needed for a range forecast.</p>';
+  const column=(key,label)=>`<div class="uni-scenario ${key}"><span>${label}</span><strong>${percent(f[key].apr)}</strong><span>${feeMoney(f[key].daily)}</span></div>`;
+  const coverage=f.week?`Daily fee readings · ${f.week}/7 · ${f.month}/30`:'Verified swaps only';
+  return `<section class="uni-forecast">
+    <h4>Next 24h · APR and fees</h4>
+    <div class="uni-scenarios">${column('conservative','Conservative')}${column('expected','Expected')}${column('optimistic','Optimistic')}</div>
+    <p class="uni-result-note">Estimated time in range <strong>${percent(f.timeInRange)}</strong> · ${r.inRange?'Chance of staying in range':'Chance of entering range'} <strong>${percent(f.probability)}</strong></p>
+    <p class="uni-coverage">${coverage} · Days replayed · ${f.days} · ${f.liquidityAdjusted?'In-range liquidity samples · '+f.samples:'Current liquidity only'}</p>
+    ${f.timeInRange===0?'<p class="uni-result-note">No sampled path entered this range. A future move still could.</p>':''}
+  </section>`;
+}
+function readSaved(){
+  try{return savedPredictions(localStorage.getItem(STORAGE_KEY),Date.now()/1000);}catch{return [];}
+}
+function showSaved(){
+  const entries=comparePredictions(readSaved(),feeHistory);
+  $('savedCount').textContent='· '+entries.length;
+  $('clearSaved').hidden=!entries.length;
+  $('savedRows').innerHTML=storageFailed?'<p>Browser storage is unavailable.</p>':!entries.length?'<p>Choose a deposit and range to save a forecast automatically.</p>':
+    entries.map(({quote:q,match})=>{
+      const [chain,,tier]=q.key.split(':');
+      const comparison=(label,score)=>score?`<span>${label} · ${number(Number((score.days*24).toFixed(2)))} h · Expected ${feeMoney(score.expected)} · Earned ${feeMoney(score.earned)}</span>`:'';
+      const result=match?`<span>${esc(match.id)}</span>${comparison('First day',match.first)}${comparison('Full holding',match.full)}`:
+        '<span>Awaiting a verified match</span>';
+      return `<div class="uni-saved-row"><strong>${chain==='base'?'Base':'BNB Chain'} · ${percent(Number(tier)/1e6)} · ${time(q.at)}</strong>
+        <span>${money(q.capital)} · ${price(q.lowerPrice)}–${price(q.upperPrice)} · ${feeMoney(q.daily)}/day</span>${result}</div>`;
+    }).join('');
+}
+function saveQuote(s){
+  clearTimeout(s.timer);
+  if(!s.pending||!s.quote)return;
+  s.pending=false;
+  const saved=readSaved();
+  const last=saved[0];
+  if(last&&last.at===s.quote.at&&last.key===s.quote.key&&last.lo===s.quote.lo&&last.hi===s.quote.hi&&last.capital===s.quote.capital)return;
+  try{
+    localStorage.setItem(STORAGE_KEY,JSON.stringify([s.quote,...saved].slice(0,MAX_SAVED)));
+    storageFailed=false;
+  }catch{storageFailed=true;}
+  showSaved();
+}
+function queueQuote(s){
+  clearTimeout(s.timer);
+  s.pending=true;
+  s.timer=setTimeout(()=>saveQuote(s),750);
+}
+$('clearSaved').addEventListener('click',()=>{
+  for(const s of states.values()){clearTimeout(s.timer);s.pending=false;}
+  try{localStorage.removeItem(STORAGE_KEY);storageFailed=false;}catch{storageFailed=true;}
+  showSaved();
+});
+window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY)showSaved();});
+window.addEventListener('pagehide',()=>states.forEach(saveQuote));
+showSaved();
 function updateResult(card,p,s){
   const out=card.querySelector('.uni-result');if(!s.input){out.innerHTML='';return;}
-  const r=uniEstimate(p,s.input,{now:Date.now()/1000,history:feeHistory});
+  const now=Math.floor(Date.now()/1000),r=uniEstimate(p,s.input,{now,history:feeHistory,market});
+  const previous=s.quote;
+  s.quote=capturePrediction(p,r,now);
+  if(!previous&&s.quote&&s.pending)queueQuote(s);
   if(r.error){out.innerHTML=`<div class="uni-result-error" role="status">${esc(r.error)}</div>`;return;}
   const source=reading(p),earnings=r.activeFeesPerDay,apr=r.activeApr;
   const needsSwap=(s.input.mode==='stable'&&r.deposit.uni>0)||(s.input.mode==='uni'&&r.deposit.stable>0);
@@ -55,9 +117,10 @@ function updateResult(card,p,s){
   const cell=(label,value,tone='',hint='')=>`<div><div class="metric-label">${label}</div><div class="uni-result-value ${tone}">${value}</div>${hint?`<div class="uni-result-basis">${hint}</div>`:''}</div>`;
   out.innerHTML=`<div class="uni-result-grid">${cell('Upper edge P&amp;L',pnl(r.edges?.upper.pnlUsd),pnlTone(r.edges?.upper.pnlUsd))}${cell('Lower edge P&amp;L',pnl(r.edges?.lower.pnlUsd),pnlTone(r.edges?.lower.pnlUsd))}${cell('Estimated fees / day',feeMoney(earnings),'','While in range')}${cell('Estimated fee APR',percent(apr),'','While in range')}</div>
     ${r.inRange?'':`<p class="uni-result-note uni-current-earnings"><strong>At this price: ${feeMoney(r.feesPerDay)}/day · ${percent(r.apr)} APR.</strong> Waiting for price to enter your range.</p>`}
+    ${forecastPanel(r)}
     <p class="uni-result-note"><strong>Required deposit</strong> · ${number(r.deposit.uni)} UNI + ${number(r.deposit.stable)} ${esc(p.stable)} · about ${money(r.capitalUsd)}.${needsSwap?' <span class="uni-swap-note">The estimate assumes a swap at the displayed price and excludes swap costs and slippage.</span>':''}</p>
     <p class="uni-result-note">Uniswap’s usable range: <strong>${price(r.range.lowerPrice)}–${price(r.range.upperPrice)} ${esc(p.stable)} per UNI</strong>. ${r.inRange?'Your position starts in range.':''}</p>
-    <p class="uni-result-note">${source.recorded?'Using the recorded price from '+time(p.at)+'. ':''}${r.feeBasis?.history?'Adjusted using verified LP history. ':''}${r.feeBasis&&earnings!==null?`${r.feeBasis.method==='swap_fee_lower_bound'?'Conservative estimate from verified recent swaps':'Based on recorded fee growth'} from ${time(r.feeBasis.fromTs)} to ${time(r.feeBasis.toTs)}. ${r.inRange?'Assumes similar trading and active pool liquidity while price stays in range.':'Uses today’s active pool liquidity and recorded trading pace; both may differ when your range becomes active.'}`:'A recent fee reading and active pool liquidity are needed to estimate income while in range.'}</p>
+    <p class="uni-result-note">${source.recorded?'Using the recorded price from '+time(p.at)+'. ':''}${r.feeBasis?.history?'Adjusted using verified LP history. ':''}${r.feeBasis&&earnings!==null?`${r.feeBasis.method==='swap_fee_lower_bound'?'Conservative estimate from verified recent swaps':'Based on recorded fee growth'} from ${time(r.feeBasis.fromTs)} to ${time(r.feeBasis.toTs)}. ${r.forecast?.liquidityAdjusted?'Includes sampled liquidity inside your range.':'Uses current active liquidity.'}`:'A recent fee reading and active pool liquidity are needed to estimate income while in range.'}</p>
     <p class="uni-result-note">Edge P&amp;L excludes fees and transaction costs. Below the lower edge you hold UNI, so losses can grow if its price keeps falling.</p>`;
 }
 function updateCard(card,p){
@@ -99,8 +162,24 @@ async function refresh(){if(busy||document.hidden)return;busy=true;
   try{const value=await fetchUniJSON('/api/uni?view=live');validateUniSnapshot(value);accept(value);lastError=value.chains.every(c=>c.status==='unavailable');}
   catch{lastError=true;}finally{busy=false;render();}}
 async function refreshFeeHistory(){if(feeHistoryBusy||document.hidden)return;feeHistoryBusy=true;
-  try{const next=buildUniFeeHistory(await fetchUniJSON('/lpbook.json',{timeoutMs:6000}));if(!feeHistory||next.sourceAt>=feeHistory.sourceAt){feeHistory=next;render();}}
+  try{const next=buildUniFeeHistory(await fetchUniJSON('/lpbook.json',{timeoutMs:6000}));if(!feeHistory||next.sourceAt>=feeHistory.sourceAt){feeHistory=next;render();showSaved();}}
   catch{/* Keep verified history; its observations expire by their own dates. */}finally{feeHistoryBusy=false;}}
+async function refreshMarket(){
+  if(marketBusy||document.hidden)return;
+  marketBusy=true;
+  try{
+    const next=await fetchUniJSON('/uni-pool-history.json',{timeoutMs:6000});
+    if(next?.version!==1||!next.pools)return;
+    const pools={...market?.pools};
+    for(const [key,series] of Object.entries(next.pools)){
+      if(validSeries(series)&&series.length&&series.at(-1)[0]>=(pools[key]?.at(-1)?.[0]??0))pools[key]=series;
+    }
+    market={version:1,pools};
+    $('pools').dataset.history='loaded';
+    render();
+  }catch{/* The verified one-day estimate remains independent. */}
+  finally{marketBusy=false;}
+}
 // Healthy networks keep their five-minute schedule. A missing day retries
 // independently without blocking prices or duplicating a slow in-flight read.
 const historyPolls=['base','bnb'].map(chain=>({chain,busy:false,timer:null,failures:0,remaining:Infinity}));
@@ -133,5 +212,6 @@ async function refreshHistory(poll){
 }
 try{const saved=JSON.parse(localStorage.getItem(CACHE));if(saved){accept(saved,{saved:true});render();}}catch{}
 fetchUniJSON('/uni-pools.json',{timeoutMs:6000}).then(value=>{validateUniSnapshot(value);const merged=mergeUniSnapshots({schemaVersion:1,checkedAt:Date.now()/1000,chains,pools:[...rows.values()]},value);if(value.pools.length){accept(merged,{saved:true});render();}}).catch(()=>{});
-$('chainFilter').addEventListener('change',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();historyPolls.forEach(refreshHistory);refreshFeeHistory();}});
+$('chainFilter').addEventListener('change',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();historyPolls.forEach(refreshHistory);refreshFeeHistory();refreshMarket();}});
+refreshMarket();setInterval(refreshMarket,HISTORY_REFRESH);
 refresh();refreshFeeHistory();setTimeout(()=>historyPolls.forEach(refreshHistory),1000);setInterval(refresh,REFRESH);setInterval(refreshFeeHistory,HISTORY_REFRESH);setInterval(()=>{if(!document.hidden)render();},15000);

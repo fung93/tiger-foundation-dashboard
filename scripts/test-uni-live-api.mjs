@@ -58,7 +58,7 @@ vm.runInNewContext(readFileSync(new URL('../sw.js',import.meta.url),'utf8'),{
     :Response.json({source:'network',at:456,path:req.url},{headers:{'cache-control':'no-store','x-dashboard-complete':'1'}});},
 });
 async function workerRead(path){let answer;listeners.fetch({request:{method:'GET',mode:'cors',url:origin+path},respondWith:value=>{answer=value;}});return (await answer).json();}
-for(const path of ['/uni-pools.json','/uni-strategy.json','/lpbook.json','/katana-revenue.json']){
+for(const path of ['/uni-pools.json','/uni-pool-history.json','/uni-strategy.json','/lpbook.json','/katana-revenue.json']){
  cached.set(origin+path,Response.json({source:'saved',at:123}));const value=await workerRead(path);
  eq(value.source,'network','UNI saved JSON is network-first, not frozen in the shell cache: '+path);
 }

@@ -87,3 +87,24 @@ html.tiger .themed-page main .card,
 @media(prefers-reduced-motion:reduce){.stamp .dot{animation:none}}
 @media(max-width:1000px){.uni-pool .pool-head{grid-template-columns:minmax(0,1fr) 22px;gap:16px}.uni-pool .pool-name{grid-column:1}.uni-pool .pool-figs{grid-column:1/-1;grid-row:2}.uni-pool .chev{grid-column:2;grid-row:1}}
 @media(max-width:540px){.uni-pool .pool-fig{font-size:clamp(17px,5.2vw,21px)}.uni-intro h2{font-size:34px}.mode-options{grid-template-columns:1fr}.mode-option{padding:11px 12px}.uni-inputs{grid-template-columns:1fr 1fr;gap:12px}.uni-inputs label:first-child{grid-column:1/-1}.uni-result-grid{grid-template-columns:1fr 1fr;gap:18px 12px}.uni-result-value{font-size:clamp(13px,16cqi,23px)}.uni-pool .pool-figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.uni-pool .pool-head,.uni-pool .pool-body{padding:20px 17px}.uni-intro{margin-top:22px}.chain-filter{font-size:10px}.chain-filter select{padding:6px 8px}}
+
+.uni-forecast{border-block:1px solid var(--line);margin:18px 0 14px;padding:15px 0}
+.uni-forecast h4{font:500 13px var(--sans);color:var(--text);margin:0 0 12px}
+.uni-scenarios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.uni-scenario{display:grid;gap:5px;min-width:0;text-align:center;font-size:11px;line-height:1.4;color:var(--dim);padding:10px 3px;border-radius:9px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.uni-scenario strong{font-size:clamp(15px,3vw,22px);font-weight:400;color:var(--text)}
+.uni-scenario.expected{background:rgba(214,185,123,.11)}
+.uni-scenario.expected strong,.uni-scenario.expected span:first-child,.uni-saved summary{color:var(--gold)}
+.uni-coverage{font-size:10px;line-height:1.6;color:var(--dim);margin-top:5px}
+.uni-saved{margin-bottom:-10px}
+.uni-saved-row{padding:10px 0;border-bottom:1px solid var(--line);display:grid;gap:2px;overflow-wrap:anywhere}
+.uni-saved-row strong{font-weight:500;color:var(--text)}
+.uni-saved .uni-link{margin-top:12px}
+.uni-saved .uni-link[hidden]{display:none}
+#savedRows{max-height:310px;overflow:auto}
+@media(max-width:420px){
+  .uni-scenarios{grid-template-columns:1fr;gap:2px}
+  .uni-scenario{grid-template-columns:1.34fr 1.2fr .9fr;text-align:right;align-items:center;padding:8px 5px;font-size:10px}
+  .uni-scenario span:first-child{text-align:left}
+  .uni-scenario strong{font-size:clamp(11px,3.55vw,14px)}
+}

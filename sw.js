@@ -25,7 +25,7 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v230';  /* Resume verified BNB pool intervals after a partial read. */
+var CACHE_VERSION = 'tiger-v231';  /* Add range-aware UNI fee forecasts. */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
@@ -72,11 +72,14 @@ var SHELL_ASSETS = [
   '/strategy.js?v=225',
   '/strategy-core.mjs',
   '/uni.html',
-  '/uni.css?v=228',
+  '/uni.css?v=231',
   '/icons/uni-mark.svg',
-  '/uni.js?v=230',
-  '/uni-core.mjs?v=227',
-  '/uni-fee-model.mjs',
+  '/uni.js?v=231',
+  '/uni-core.mjs?v=231',
+  '/uni-fee-model.mjs?v=231',
+  '/uni-forecast.mjs',
+  '/uni-predictions.mjs',
+  '/uni-zh.js?v=231',
   '/uni-refresh.mjs?v=190',
   '/uni-trade.html',
   '/uni-trade.css?v=224',
@@ -176,7 +179,7 @@ self.addEventListener('fetch', function (e) {
                url.pathname === '/lpbook.json' || url.pathname === '/katana-revenue.json' ||
                url.pathname === '/claims.json' || url.pathname === '/positions.json' ||
                url.pathname === '/morpho-history.json' || url.pathname === '/uni-trades.json' ||
-               url.pathname === '/uni-pools.json' || url.pathname === '/uni-strategy.json';
+               url.pathname === '/uni-pools.json' || url.pathname === '/uni-pool-history.json' || url.pathname === '/uni-strategy.json';
   var isCrossOrigin = url.origin !== self.location.origin;
   /* /api/* reads the chain on every request — the widget's whole point is that the price is
      current, so it must never be answered from the cache first. Without this it fell through

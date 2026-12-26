@@ -1,4 +1,91 @@
-# Improve the existing UNI guide APR estimate
+# LP Guide fee forecasts
+
+## December 2026 update
+
+The pool header retains the recorded pool-wide rate. The calculator shows
+the full in-range fee rate and a separate next-day projection. Current fees
+are zero while a position waits for entry. The price refresh still runs
+every ten seconds, independently of five-minute history reads.
+
+### How the projection works
+
+- The UNI snapshot job appends pinned pool observations to
+  `uni-pool-history.json`. Each row holds the source time, block, tick,
+  active liquidity and, when verified at the same block, the two daily
+  native fee-growth rates. The archive retains 31 days per pool with a
+  1,024-row cap. It uses existing RPC results. The initial archive comes
+  from 150 revisions of `uni-pools.json`. A full checkout can reproduce
+  it with `node scripts/uni-pool-history.mjs --bootstrap`.
+- The calculator uses the exact chain, pool, tier, ordered tokens and
+  decimals. It selects one daily fee window nearest each 24-hour boundary
+  within eight hours and values both tokens at the quote. With full data
+  the 24-hour, 7-day and 30-day means carry 50%, 30% and 20% weight.
+  The longer windows require at least 3 and 15 days respectively.
+  Missing days reduce weights before normalization. The lower of this
+  blend and the existing verified LP calibration applies. Older strong
+  fees cannot raise the current rate. Swap-derived lower bounds retain
+  their existing active rate.
+- Fee growth per liquidity already reflects competition. For an added
+  position of size P, the model averages L/(L+P) across observed active
+  liquidity L at ticks inside the selected range, giving each sampled day
+  equal weight. With at least three such observations, blend that result
+  equally with today's dilution, capped at today's factor. This samples
+  the liquidity visited by price. Unvisited ticks and intraday changes
+  between snapshots remain unknown.
+- Replay 24-hour tick changes from today's tick. Interpolate between
+  observations, reject gaps longer than 12 hours and require complete
+  paths from at least three distinct daily buckets. Give each bucket
+  equal weight. Average time in range determines expected earnings.
+  The separate probability measures paths that stayed inside for the
+  whole day or entered a waiting range. It can miss brief crossings.
+  An archive over a day old disables this adjustment.
+- Cross daily time fractions with historical daily fee rates relative to
+  their median. The low and high scenarios use the 20th and 80th percentiles,
+  bounded around the expected rate. They assume independent fee and timing
+  variation. They are illustrative scenarios with no guaranteed coverage.
+  Every APR equals daily fees times 365 divided by initial capital.
+
+### Comparing saved forecasts
+
+The browser retains up to 100 forecasts after user edits or a pool link
+copy. They stay in local storage on that site. The Clear button deletes
+them. They cannot train the rate model or change LP Book. Each LP uses
+the most recent unused forecast from before its mint within 24 hours,
+with identical pool identity and ticks, and capital within 1%. Exclude
+top-ups. Use the last complete LP Book fee observation 18–24 hours after
+entry when available and settled, reconciled fee tokens at close. Scale
+the expected daily amount to the measured time. Use quote-time prices for
+both sides of the comparison. No wallet transactions are performed.
+
+### Historical replay
+
+Run `node scripts/audit-uni-forecast.mjs --detail` from a full checkout.
+The following results use ledger revision `44354c9`. Reconstruct each
+quote using its actual capital and ticks, with pool and LP Book commits
+available before opening. These were reconstructed estimates. Browser
+forecasts were unavailable for these earlier deposits. Two top-ups, three
+entries without a sufficiently recent quote and one open LP were excluded.
+All 30 closed LPs used Base UNI/USDC at 0.30%. Two earned 73% of the fees.
+
+| Test | LPs | Actual | Previous estimate | Updated estimate | Previous error | Updated error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Recorded active time supplied after closing | 30 | $38.57 | $42.18 | $41.69 | 19.98% | 19.20% |
+| First day or earlier close | 29 | $12.53 | $22.57 | $9.72 | 99.72% | 66.60% |
+| Extrapolated across actual holding periods | 30 | $38.57 | $56.35 | $34.41 | 52.47% | 33.43% |
+
+Error is the sum of absolute individual dollar misses divided by total
+actual fees. Only the first row isolates the conditional earning rate.
+The other rows compare a full-time extrapolation of the previous rate
+with the new range-aware projection. The first-day result was closer
+for 22 of 29 positions. One multi-day position lacked an 18–24 hour mark.
+
+The ten positions after the prior estimator release earned only $1.09.
+Their first-day error remained 196.60%, down from 445.77%. One recorded
+just one second in range. Sparse price observations, short holding times
+and abrupt market changes limit precision. This retrospective evidence
+does not validate BNB earnings or establish a future accuracy level.
+
+## Original November 2026 estimate
 
 The owner asks for a more accurate estimated APR only. Keep the current guide
 and inputs; update the estimate itself. No new analytics cards or settings.
