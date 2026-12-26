@@ -17,6 +17,7 @@ export const WEBSITE=verificationWebsite(process.env.TIGER_WEBSITE_ORIGIN||undef
 const pricedTrades=(v,chain)=>Array.isArray(v.trades)&&!v.errors?.[chain+'_cost']
   &&v.trades.filter(t=>t.chain===chain).every(t=>t.verified===true&&Number.isFinite(t.usd)&&Number.isFinite(t.price));
 const liveUni='/api/uni?view=live',historyUni=chain=>'/api/uni?view=history&chain='+chain;
+const bnbGuide='/api/uni?chain=bnb';
 const currentQuote=(v,key)=>{
   const c=v.chains?.find(row=>row.key===key);
   return c?.quoteComplete===true&&Number.isSafeInteger(c.at)&&Math.abs(Date.now()/1000-c.at)<=180
@@ -30,6 +31,11 @@ export const CHECKS=[
     &&['katana','robinhood','base'].every(chain=>v.runs.at(-1).behind?.[chain]===0)],
   ['/api/morpho',v=>v.full===true&&Array.isArray(v.markets)&&v.markets.length===4],
   [liveUni,v=>Array.isArray(v.chains)&&v.chains.length===2&&['base','bnb'].every(key=>currentQuote(v,key))],
+  [bnbGuide,v=>currentQuote(v,'bnb')&&v.pools.filter(p=>p.chain==='bnb').every(p=>
+    !p.retained&&!p.tradingRetained&&!p.feeHistoryRetained&&p.feeWindow?.verified&&p.feeWindow.toTs===p.at
+    &&p.tradingWindow?.toTs===p.at&&p.tradingWindow.fromTs===p.feeWindow.fromTs
+    &&p.at-p.tradingWindow.fromTs>=82800&&p.at-p.tradingWindow.fromTs<=90000
+    &&[p.volume24hUsd,p.fees24hUsd,p.apr].every(n=>Number.isFinite(n)&&n>=0))],
   ['/api/uni?view=market',v=>v.complete===true&&v.schemaVersion==='uni-market-view-v1'],
   [historyUni('base'),v=>currentTrades(v,'base')],
   [historyUni('bnb'),v=>currentTrades(v,'bnb')],
@@ -74,7 +80,7 @@ export function failureCategory(text=''){
   return 'source_unavailable';
 }
 
-export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}={}){
+export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=path===bnbGuide?50000:25000}={}){
   const url=new URL(path,origin);
   try{
     const response=await fetcher(url,{signal:AbortSignal.timeout(timeoutMs),cache:'no-store',redirect:'manual'});
@@ -87,10 +93,10 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=25000}=
     const sourceFailures=Array.isArray(failures)?Object.fromEntries(failures.map((error,i)=>['reading_'+i,failureCategory(String(error))])):
       failures&&typeof failures==='object'?Object.fromEntries(Object.entries(failures)
         .filter(([key])=>/^[a-z0-9 ():_-]{1,60}$/i.test(key)).map(([key,error])=>[key,failureCategory(String(error))])):{};
-    if(path===liveUni&&!ok&&Array.isArray(value?.chains)){
-      for(const key of ['base','bnb'])if(!currentQuote(value,key)){
-        const reason=value.chains.find(c=>c.key===key)?.reason;
-        sourceFailures[key]=/^(?:budget_exhausted|timeout|rate_limited|contract_read_failed|stale_chain|chain_mismatch|source_http_\d{3})$/.test(reason)?reason:'source_unavailable';
+    if((path===liveUni||path===bnbGuide)&&!ok&&Array.isArray(value?.chains)){
+      for(const key of path===bnbGuide?['bnb']:['base','bnb'])if(path===bnbGuide||!currentQuote(value,key)){
+        const chain=value.chains.find(c=>c.key===key),reason=path===bnbGuide?chain?.historyReason||chain?.reason:chain?.reason;
+        sourceFailures[key]=/^(?:budget_exhausted|timeout|rate_limited|contract_read_failed|stale_chain|chain_mismatch|log_range_limit|method_unavailable|source_http_\d{3})$/.test(reason)?reason:'source_unavailable';
       }
     }
     const progress=value?.health?.behind||(value?.schemaVersion==='uni-strategy-view-v1'
@@ -130,7 +136,7 @@ export async function probeWithRecovery(path,{attempts=8,pause=ms=>new Promise(r
       stalled=gap<previousGap?0:stalled+1;
       if(stalled>=2)return result;
       previousGap=gap;
-    }else if(path===liveUni){
+    }else if(path===liveUni||path===bnbGuide){
       if(attempt>=1||!failures.length||failures.some(reason=>!['budget_exhausted','timeout','rate_limited','stale_chain','source_unavailable','contract_read_failed'].includes(reason)))return result;
     }else if(result.reason!=='history_backlog')return result;
     await pause(failures.includes('rate_limited')?10000:5000);

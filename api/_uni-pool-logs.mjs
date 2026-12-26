@@ -1,0 +1,126 @@
+/* Only the fixed Swap and SetFeeProtocol streams from discovered V3 pools. */
+import {keccakHex} from './_core.mjs';
+import {rpcSources,safeRpcMessage} from './_read-context.mjs';
+
+const hex=n=>'0x'+n.toString(16);
+const hash=s=>'0x'+keccakHex(Buffer.from(s).toString('hex')).replace(/^0x/,'');
+export const UNI_SWAP_TOPIC=hash('Swap(address,address,int256,int256,uint160,uint128,int24)');
+export const UNI_PROTOCOL_TOPIC=hash('SetFeeProtocol(uint8,uint8,uint8,uint8)');
+export function uniLogRangeError(error){const text=String(error?.message||'');return !/rate.?limit|request.?limit|too many requests|HTTP 429|quota|capacity|compute units/i.test(text)&&/log.*limit|more than.*(?:results|logs)|block range|range.*(?:large|exceed)|too many results|response size|limited to.*blocks|limit.*(?:blocks|results|logs|range)|query.*(?:exceed|limit)/i.test(text);}
+
+export async function completeUniLogs(rpc,addresses,from,to){
+  if(from>to)return [];
+  if(addresses.length>1){const out=[];for(const address of addresses)out.push(...await completeUniLogs(rpc,[address],from,to));return out;}
+  if(to-from>=5000){const out=[];for(let a=from;a<=to;a+=5000)out.push(...await completeUniLogs(rpc,addresses,a,Math.min(to,a+4999)));return out;}
+  try{const logs=await rpc('eth_getLogs',[{address:addresses[0],topics:[[UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC]],fromBlock:hex(from),toBlock:hex(to)}]);
+    if(!Array.isArray(logs))throw Error('Malformed pool logs');if(logs.length>=10000)throw Error('Log result limit exceeded');return logs;
+  }catch(e){
+    if(/HTTP 400|invalid (?:topics|params)/i.test(e.message)){
+      // Some providers disable OR filters. A full interval needs both the
+      // Swap and protocol-fee streams, with no missing blocks in either.
+      const rows=[];
+      for(const topic of [UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC]){
+        const logs=await rpc('eth_getLogs',[{address:addresses[0],topics:[topic],fromBlock:hex(from),toBlock:hex(to)}]);
+        if(!Array.isArray(logs)||logs.length>=10000||logs.some(l=>l.topics?.[0]!==topic))throw Error('Unverified pool log interval');
+        rows.push(...logs);
+      }
+      return rows;
+    }
+    if(!uniLogRangeError(e)||from>=to)throw e;
+    const mid=Math.floor((from+to)/2);return [...await completeUniLogs(rpc,addresses,from,mid),...await completeUniLogs(rpc,addresses,mid+1,to)];}
+}
+
+const archive='https://56.rpc.thirdweb.com';
+const topics=[UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC];
+const read=(id,method,params)=>({jsonrpc:'2.0',id,method,params});
+
+// BNB produces about 192,000 blocks a day. Keep each log query small but
+// send up to eight together, proving the chain and exact head in every group.
+async function readBatch(send,url,filters,tip,chainId){
+  const calls=[read(0,'eth_chainId',[]),read(1,'eth_getBlockByNumber',[hex(tip.number),false]),
+    ...filters.map((filter,i)=>read(i+2,'eth_getLogs',[filter]))];
+  const replies=await send(url,calls);
+  if(!Array.isArray(replies)||replies.length!==calls.length)throw Error(safeRpcMessage(replies?.error?.message||'Incomplete pool log response'));
+  const ordered=[];
+  for(const reply of replies){
+    const id=reply?.id;
+    if(!Number.isInteger(id)||id<0||id>=calls.length||ordered[id])throw Error('Unverified pool log response');
+    if(reply.error)throw Error(safeRpcMessage(reply.error.message));
+    ordered[id]=reply;
+  }
+  if(Number(ordered[0].result)!==chainId)throw Error('RPC chain does not match');
+  const head=ordered[1].result;
+  if(Number(head?.number)!==tip.number||head.hash!==tip.hash)throw Error('Pool block changed during the reading');
+  return filters.flatMap((filter,i)=>checkedLogs(ordered[i+2].result,filter));
+}
+
+function checkedLogs(logs,filter){
+  if(!Array.isArray(logs))throw Error('Incomplete pool logs');
+  if(logs.length>=10000)throw Error('Log result limit exceeded');
+  const allowed=filter.topics.flat(),from=Number(filter.fromBlock),to=Number(filter.toBlock);
+  for(const log of logs){
+    const block=Number(log?.blockNumber);
+    if(!Number.isSafeInteger(block)||block<from||block>to||log.address?.toLowerCase()!==filter.address
+      ||log.removed||!allowed.includes(log.topics?.[0]))throw Error('Unverified pool log interval');
+  }
+  return logs;
+}
+
+export async function batchedUniPoolLogs(chain,rpc,addresses,from,tip,{deadline,send,
+  now=Date.now,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
+  if(![56,8453].includes(chain.id)||!/^0x[0-9a-f]{64}$/i.test(tip.hash)||!Number.isSafeInteger(from)||!Number.isSafeInteger(tip.number)
+    ||from<1||addresses.some(a=>!/^0x[0-9a-f]{40}$/.test(a)))throw Error('Invalid UNI pool interval');
+  const sources=rpcSources(chain.key,chain.key==='bnb'?[...chain.rpcs.slice(0,2),archive,...chain.rpcs.slice(2)]:chain.rpcs);
+  let peer=0,step=5000,separate=false,nextSend=0;
+  const single=async(method,params)=>checkedLogs(await rpc(method,params),params[0]);
+  const rows=[];
+  for(const address of addresses){
+    let cursor=from;
+    while(cursor<=tip.number){
+      // Single-request providers still work for the remaining suffix. Only
+      // complete, verified groups ever advance the cursor.
+      if(peer>=sources.length){
+        const suffix=await completeUniLogs(single,[address],cursor,tip.number);
+        const head=await rpc('eth_getBlockByNumber',[hex(tip.number),false]);
+        if(head?.hash!==tip.hash)throw Error('Pool block changed during the reading');
+        for(const log of suffix)rows.push(log);
+        break;
+      }
+      const url=sources[peer],filters=[];
+      let end=cursor;
+      while(end<=tip.number&&filters.length<8){
+        const last=Math.min(end+step-1,tip.number);
+        for(const topic of separate?topics:[topics]){
+          filters.push({address,topics:[topic],fromBlock:hex(end),toBlock:hex(last)});
+        }
+        end=last+1;
+      }
+      if(nextSend>=deadline)throw Error('Pool reading limit reached');
+      if(nextSend>now())await sleep(nextSend-now());
+      const at=now();
+      if(at>=deadline)throw Error('Pool reading limit reached');
+      nextSend=at+(url===archive?1100:1000);
+      try{
+        const group=await readBatch(send,url,filters,tip,chain.id);
+        for(const log of group)rows.push(log);
+        cursor=end;
+      }catch(error){
+        if(error.budgetExhausted||/Pool reading limit reached/.test(error.message))throw error;
+        // Some peers reject the OR filter, others allow only 1,000 blocks.
+        // Prefer another full-size peer if a smaller scan cannot finish in time.
+        const remaining=tip.number-cursor+1,slots=Math.floor((deadline-now())/1000);
+        if(!separate&&/HTTP 400|invalid (?:topics|params)/i.test(error.message)&&remaining<=slots*4*step){
+          separate=true;continue;
+        }
+        if(step>1000&&(uniLogRangeError(error)||/HTTP 400/.test(error.message))&&remaining<=slots*(separate?4:8)*1000){
+          step=1000;continue;
+        }
+        peer++;
+        step=sources[peer]===archive?1000:5000;
+        separate=false;
+        nextSend=0;
+      }
+    }
+  }
+  return rows;
+}

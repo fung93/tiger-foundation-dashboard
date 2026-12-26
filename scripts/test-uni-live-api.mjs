@@ -6,17 +6,25 @@ import handler from '../api/uni.mjs';
 let n=0;const eq=(a,b,m)=>{assert.deepEqual(a,b,m);n++;},ok=(v,m)=>{assert.ok(v,m);n++;};
 const originalFetch=globalThis.fetch,originalNow=Date.now,now=Math.floor(Date.now()/1000),fixtures=Object.fromEntries(['base','bnb'].map(k=>[k,uniFixture(k,{now})]));
 let offset=0,offline=false,requests=0,logs=0,started,release;
+const waitingChains=new Set();
 const historyStarted=new Promise(r=>{started=r;}),historyWait=new Promise(r=>{release=r;});
 const res=()=>({headers:{},setHeader(k,v){this.headers[k]=v;},status(n){this.statusCode=n;return this;},json(v){this.body=JSON.parse(JSON.stringify(v));return this;}});
 try{
  Date.now=()=>originalNow()+offset;
  globalThis.fetch=async(url,options)=>{
   requests++;if(offline)return new Response('',{status:503});const f=Object.values(fixtures).find(f=>f.chain.rpcs.includes(url));if(!f)throw Error('Unexpected UNI source');
-  const q=JSON.parse(options.body);if(q.method==='eth_getLogs'){logs++;started();await historyWait;}
-  return Response.json({result:await f.rpc(q.method,q.params)});
+  const q=JSON.parse(options.body),calls=Array.isArray(q)?q:[q];
+  if(calls.some(c=>c.method==='eth_getLogs')){
+    logs++;waitingChains.add(f.chain.key);
+    if(waitingChains.size===2)started();
+    await historyWait;
+  }
+  const replies=await Promise.all(calls.map(async c=>({id:c.id,result:await f.rpc(c.method,c.params)})));
+  return Response.json(Array.isArray(q)?replies:replies[0]);
  };
  const slow=res(),history=handler({method:'GET',query:{}},slow);await historyStarted;
  const before=logs,a=res(),b=res();
+ eq(before,2,'Both network history scans are waiting before fast reads start');
  await Promise.race([Promise.all([handler({method:'GET',query:{view:'live'}},a),handler({method:'GET',query:{view:'live'}},b)]),new Promise((_,reject)=>{const t=setTimeout(()=>reject(Error('Fast UNI request waited for history')),1000);t.unref();})]);
  eq(a.statusCode,200,'The public fast view works while the legacy history request is still running');eq(a.body,b.body,'Concurrent fast requests share one current reading');ok(a.body.chains.every(c=>c.quoteComplete),'Both source proofs are complete despite the waiting history');eq(logs,before,'The fast endpoint starts no additional archive/log scan');
  ok(a.headers['cache-control'].includes('s-maxage=3'),'Only three seconds of edge caching on live reads');ok(!a.headers['cache-control'].includes('stale-while-revalidate'),'Live replies cannot spend another stale window at the edge');

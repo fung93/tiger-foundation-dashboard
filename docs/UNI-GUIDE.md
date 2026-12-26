@@ -187,10 +187,19 @@ Readers have request/time budgets, chain-ID checks, per-call deadlines and
 fallback RPCs. Capped successful logs split into disjoint ranges; budget failures
 do not recursively rescan. Log requests use a single pool and at most 5,000 blocks,
 preserve range errors across peers and skip providers that disable the method.
-The current block hash is rechecked before history. Chains fail
-independently. The public API coalesces requests and caches 30 seconds; the page
-refreshes every minute and pauses in a hidden tab. A current, freshly fetched quote
-can be labeled LIVE for three minutes. A validated recorded quote and fee window
+The LP Guide checks the current block hash before history. A day on BNB
+can span about 192,000 blocks. The reader groups up to eight log queries in
+one HTTP request and checks the chain ID, pinned block hash and each response
+ID and interval before advancing. A failed group retries from its first block.
+Providers with smaller ranges can use 1,000-block filters. Both networks keep
+the same 46-request Worker limit per invocation.
+
+The page checks prices every 10 seconds and refreshes each network's pool
+history separately every five minutes. Missing history retries after 10, 20,
+then 40 seconds and once a minute thereafter. Polling pauses in a hidden tab.
+The history API caches complete responses for 30 seconds. LIVE requires
+a freshly fetched quote no more than three minutes old, active liquidity,
+verified fee evidence and complete trading totals for all displayed pools. A validated recorded quote and fee window
 remain usable for eight hours, with the original reading time and RECORDED label.
 They produce dated conditional estimates rather than disappearing after a failed
 live refresh. Missing and expired evidence still cannot generate a return. A

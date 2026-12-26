@@ -30,7 +30,8 @@ try{
    await page.waitForFunction(path=>{
     if(path==='/')return window.LIVE_ON===true;
     if(path==='/lp.html')return document.getElementById('stamp')?.dataset.state==='live'&&!document.getElementById('health')?.textContent.trim();
-    if(path==='/uni.html')return document.querySelector('#stamp .st')?.textContent==='LIVE'&&!!document.querySelector('.uni-pool');
+    if(path==='/uni.html')return document.querySelector('#stamp .st')?.textContent==='LIVE'
+      &&['base','bnb'].every(key=>document.querySelector('.uni-pool[id^="uni-'+key+'-"]'));
     if(path==='/katana.html')return document.querySelector('#lendingStamp .st')?.textContent==='LIVE'
       &&!document.querySelector('#lendingHealth.on');
     if(path==='/strategy.html')return document.querySelector('#strategyStamp .st')?.textContent==='LIVE'
@@ -66,7 +67,13 @@ try{
            &&!!card.querySelector('.uni-swap-note')===(hi>1);
        });
      });
-     return {live:document.querySelector('#stamp .st')?.textContent==='LIVE',rendered:rangesVerified,rangesVerified};
+     const poolTotals=Object.fromEntries(['base','bnb'].map(key=>{
+       const cards=[...document.querySelectorAll('.uni-pool[id^="uni-'+key+'-"]')];
+       return [key,cards.length>0&&cards.every(card=>['volume','fees','apr'].every(field=>
+         card.querySelector('[data-read="'+field+'"]')?.textContent.includes(field==='apr'?'%':'$')))];
+     }));
+     return {live:document.querySelector('#stamp .st')?.textContent==='LIVE',rendered:rangesVerified&&poolTotals.base&&poolTotals.bnb,
+       rangesVerified,poolTotals,healthWarning:!!document.getElementById('health')?.textContent.trim()};
     }
     if(path==='/katana.html')return {live:document.querySelector('#lendingStamp .st')?.textContent==='LIVE',
       rendered:document.querySelectorAll('#lendingOverview .overview-value').length===5

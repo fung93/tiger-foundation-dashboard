@@ -1,4 +1,6 @@
-import {encodeAgg3,decodeAgg3,keccakHex} from './_core.mjs';
+import {encodeAgg3,decodeAgg3} from './_core.mjs';
+import {completeUniLogs,batchedUniPoolLogs,UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC,uniLogRangeError} from './_uni-pool-logs.mjs';
+export {completeUniLogs,UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC,uniLogRangeError};
 import {UNI_CHAINS,UNI_FEE_TIERS,UNI_MULTICALL} from './_uni-config.mjs';
 import {uniPoolLink,uniPriceFromSqrt} from '../uni-core.mjs';
 import {publicReadFetch,peerHealth,rpcSources,safeRpcMessage} from './_read-context.mjs';
@@ -7,11 +9,7 @@ const hex=n=>'0x'+n.toString(16),pad=n=>String(n).replace(/^0x/,'').padStart(64,
 const word=(data,i=0)=>{if(!/^0x[0-9a-f]+$/i.test(data||'')||data.length<66+i*64)throw Error('Incomplete contract reading');return BigInt('0x'+data.slice(2+i*64,66+i*64));};
 const addr=data=>'0x'+word(data).toString(16).padStart(64,'0').slice(-40);
 const need=row=>{if(!row?.ok)throw Error('A required contract reading failed');word(row.data);return row.data;};
-const hash=s=>'0x'+keccakHex(Buffer.from(s).toString('hex')).replace(/^0x/,'');
-export const UNI_SWAP_TOPIC=hash('Swap(address,address,int256,int256,uint160,uint128,int24)');
-export const UNI_PROTOCOL_TOPIC=hash('SetFeeProtocol(uint8,uint8,uint8,uint8)');
 const S={slot:'0x3850c7bd',liquidity:'0x1a686502',spacing:'0xd0c93a7c',factory:'0xc45a0155',token0:'0x0dfe1681',token1:'0xd21220a7',fee:'0xddca3f43',g0:'0xf3058399',g1:'0x46141319',balance:'0x70a08231',decimals:'0x313ce567'};
-export function uniLogRangeError(error){const text=String(error?.message||'');return !/rate.?limit|request.?limit|too many requests|HTTP 429|quota|capacity|compute units/i.test(text)&&/log.*limit|more than.*(?:results|logs)|block range|range.*(?:large|exceed)|too many results|response size|limited to.*blocks|limit.*(?:blocks|results|logs|range)|query.*(?:exceed|limit)/i.test(text);}
 const unavailableMethod=error=>error?.rpcCode===-32601||/method.*(?:not supported|disabled|not available|not found|does not exist)|unsupported method/i.test(String(error?.message||''));
 
 function validBlock(row, tag) {
@@ -26,14 +24,20 @@ export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxR
   const facts=(fetcher===publicReadFetch&&peerHealth('uni:'+peerKey))||{verified:new Set(),cooldown:new Map(),failures:new Map(),methodCooldown:new Map(),methodFailures:new Map(),preferred:0},verified=facts.verified;
   let used=0,preferred=prior&&urls.includes(prior.url)?urls.indexOf(prior.url):facts.preferred,nextSend=0;
   if(rotate)preferred=(preferred+1)%urls.length;
-  async function sendOnce(url,method,params){
+  async function post(url,payload){
     const slot=Math.max(nowMs(),nextSend);nextSend=slot+minIntervalMs;
     if(slot>nowMs())await new Promise(resolve=>setTimeout(resolve,slot-nowMs()));
     if(++used>maxRequests||nowMs()>=deadline)throw Error('Pool reading limit reached');
     const controller=new AbortController();let timer;
     const expired=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('Pool source timed out'));},Math.max(1,Math.min(requestTimeoutMs,deadline-nowMs())));});
-    try{return await Promise.race([(async()=>{const r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:controller.signal});
-      if(!r.ok)throw Error('Pool source HTTP '+r.status);const j=await r.json();if(j.error)throw Object.assign(Error(safeRpcMessage(j.error.message)),{rpcCode:j.error.code});if(!Object.hasOwn(j,'result'))throw Error('Missing RPC result');return j.result;})(),expired]);}finally{clearTimeout(timer);}
+    try{return await Promise.race([(async()=>{const r=await fetcher(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),redirect:'manual',signal:controller.signal});
+      if(!r.ok)throw Error('Pool source HTTP '+r.status);return r.json();})(),expired]);}finally{clearTimeout(timer);}
+  }
+  async function sendOnce(url,method,params){
+    const j=await post(url,{jsonrpc:'2.0',id:1,method,params});
+    if(j.error)throw Object.assign(Error(safeRpcMessage(j.error.message)),{rpcCode:j.error.code});
+    if(!Object.hasOwn(j,'result'))throw Error('Missing RPC result');
+    return j.result;
   }
   async function send(url,method,params){
     for(let attempt=0;;attempt++)try{return await sendOnce(url,method,params);}catch(error){
@@ -41,7 +45,7 @@ export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxR
       await new Promise(resolve=>setTimeout(resolve,retryDelayMs));
     }
   }
-  return async(method,params,{validate}={})=>{
+  const rpc=async(method,params,{validate}={})=>{
     if(!['eth_chainId','eth_blockNumber','eth_getBlockByNumber','eth_getLogs','eth_call','eth_getCode','eth_getTransactionCount','eth_getTransactionReceipt','eth_getTransactionByHash'].includes(method))throw Error('Read-only RPC methods only');
     let last,rangeError;
     for(let n=0;n<urls.length;n++){
@@ -73,6 +77,9 @@ export function createUniRpc(chain,{fetcher=publicReadFetch,timeoutMs=14000,maxR
     // The caller can then split the query instead of discarding a whole day.
     throw rangeError||last||Error('Pool source unavailable');
   };
+  // Both transports share the same deadline, HTTP count and body timeout.
+  rpc.poolLogs=(addresses,from,tip)=>batchedUniPoolLogs(chain,rpc,addresses,from,tip,{send:post,deadline,now:nowMs});
+  return rpc;
 }
 async function multi(rpc,calls,block){
   const out=[];for(let i=0;i<calls.length;i+=64){const batch=calls.slice(i,i+64);let best=null,score=-1;
@@ -89,33 +96,20 @@ export async function uniReadingClock(rpc,{pinnedTip}={}){
     if(!(spacing>0))throw Error('Unverified chain clock');
     const guess=Math.max(0,head-Math.ceil((tip.ts-ts)/spacing));let span=4096,lo=Math.max(0,guess-span),hi=Math.min(head,guess+span);
     while((await block(lo)).ts>ts&&lo>0){span*=2;lo=Math.max(0,guess-span);}
-    while((await block(hi)).ts<ts&&hi<head){span*=2;hi=Math.min(head,guess+span);}
+    while((await block(hi)).ts<=ts&&hi<head){span*=2;hi=Math.min(head,guess+span);}
     if((await block(lo)).ts>ts)throw Error('No full fee-history interval');
-    while(lo<hi){const mid=Math.ceil((lo+hi)/2);if((await block(mid)).ts<=ts)lo=mid;else hi=mid-1;}
+    // Interpolation saves header requests on fast chains. Prove the exact
+    // boundary with adjacent blocks even when many have the same timestamp.
+    if((await block(hi)).ts<=ts)return block(hi);
+    for(let attempt=0;hi-lo>1;attempt++){
+      const left=await block(lo),right=await block(hi);
+      const fraction=attempt<4?(ts+1-left.ts)/(right.ts-left.ts):.5;
+      const mid=Math.max(lo+1,Math.min(hi-1,lo+Math.round((hi-lo)*fraction)));
+      if((await block(mid)).ts<=ts)lo=mid;else hi=mid;
+    }
     return block(lo);
   }
   return {tip,block,before};
-}
-export async function completeUniLogs(rpc,addresses,from,to){
-  if(from>to)return [];
-  if(addresses.length>1){const out=[];for(const address of addresses)out.push(...await completeUniLogs(rpc,[address],from,to));return out;}
-  if(to-from>=5000){const out=[];for(let a=from;a<=to;a+=5000)out.push(...await completeUniLogs(rpc,addresses,a,Math.min(to,a+4999)));return out;}
-  try{const logs=await rpc('eth_getLogs',[{address:addresses[0],topics:[[UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC]],fromBlock:hex(from),toBlock:hex(to)}]);
-    if(!Array.isArray(logs))throw Error('Malformed pool logs');if(logs.length>=10000)throw Error('Log result limit exceeded');return logs;
-  }catch(e){
-    if(/HTTP 400|invalid (?:topics|params)/i.test(e.message)){
-      // Some providers disable OR filters. A full interval needs both the
-      // Swap and protocol-fee streams, with no missing blocks in either.
-      const rows=[];
-      for(const topic of [UNI_SWAP_TOPIC,UNI_PROTOCOL_TOPIC]){
-        const logs=await rpc('eth_getLogs',[{address:addresses[0],topics:[topic],fromBlock:hex(from),toBlock:hex(to)}]);
-        if(!Array.isArray(logs)||logs.length>=10000||logs.some(l=>l.topics?.[0]!==topic))throw Error('Unverified pool log interval');
-        rows.push(...logs);
-      }
-      return rows;
-    }
-    if(!uniLogRangeError(e)||from>=to)throw e;
-    const mid=Math.floor((from+to)/2);return [...await completeUniLogs(rpc,addresses,from,mid),...await completeUniLogs(rpc,addresses,mid+1,to)];}
 }
 export function uniObservedTrading(logs,pool,fromBlock,toBlock,initialProtocol){
   let protocol=initialProtocol,volume=0,fees=0,priorTick=null,covered=0,total=0;const seen=new Set(),perL=[0,0];
@@ -156,7 +150,7 @@ export async function readCurrentUniTip(rpc, now, minBlock=0) {
   if (!fresh(row)) throw Error('Current UNI block is missing or behind');
   return {number:Number(row.number), ts:Number(row.timestamp), hash:row.hash};
 }
-export async function readUniChain(chain,{rpc,historyRpc,archiveRpc,now=Math.floor(Date.now()/1000),savedPools=[],currentTimeoutMs=14000,historyTimeoutMs=24000,archiveTimeoutMs=8000,maxHistoryRequests=140,currentOnly=false}={}){
+export async function readUniChain(chain,{rpc,historyRpc,archiveRpc,now=Math.floor(Date.now()/1000),savedPools=[],currentTimeoutMs=14000,historyTimeoutMs=34000,archiveTimeoutMs=8000,maxHistoryRequests=140,currentOnly=false}={}){
   const supplied=rpc;rpc=rpc||createUniRpc(chain,{timeoutMs:currentTimeoutMs,...(currentOnly?{requestTimeoutMs:1000,preferHealthy:true}:{})});
   const tip=currentOnly?await readCurrentUniTip(rpc,now):(await uniReadingClock(rpc)).tip;if(Math.abs(now-tip.ts)>180)throw Error('The chain reading is behind; keeping the previous figures');
   const candidates=chain.stables.flatMap(stable=>UNI_FEE_TIERS.map(fee=>({stable,fee}))),calls=candidates.map(c=>({to:chain.factory,data:'0x1698ee82'+pad(chain.uni.address)+pad(c.stable.address)+pad(c.fee.toString(16))}));
@@ -217,7 +211,13 @@ export async function readUniChain(chain,{rpc,historyRpc,archiveRpc,now=Math.flo
           perL1Day:Number(BigInt.asUintN(256,p._growth[1]-old[1]))/2**128/10**p.token1.decimals*86400/seconds};
       }catch{/* A failed archive method does not block independent swap totals. */}}
     };
-    const results=await Promise.allSettled([archiveTask(),pools.length?completeUniLogs(history,pools.map(p=>p.pool),start.number+1,tip.number):Promise.resolve([])]);
+    const addresses=pools.map(p=>p.pool),from=start.number+1;
+    const logTask=async()=>{
+      if(!addresses.length)return [];
+      if(history.poolLogs)return history.poolLogs(addresses,from,tip);
+      return completeUniLogs(history,addresses,from,tip.number);
+    };
+    const results=await Promise.allSettled([archiveTask(),logTask()]);
     if(results[0].status==='rejected')notes.push('Archive fee growth is unavailable; recent swap evidence was checked independently.');
     if(results[1].status==='rejected')throw results[1].reason;const logs=results[1].value;
     const allowed=new Set(pools.map(p=>p.pool));if(logs.some(l=>!allowed.has(l.address?.toLowerCase())))throw Error('Unexpected pool log');

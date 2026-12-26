@@ -1,7 +1,7 @@
 import {buildUniFeeHistory,uniDefaultInput,uniEstimate,uniPoolLink,uniReadingStatus,validateUniSnapshot,mergeUniSnapshots,mergeUniPoolReading} from './uni-core.mjs?v=227';
 import {fetchUniJSON} from './uni-refresh.mjs?v=190';
 const $=id=>document.getElementById(id),states=new Map(),rows=new Map();
-const REFRESH=10000,HISTORY_REFRESH=300000,CACHE='tf_uni_pools_v1';let feeHistory=null,feeHistoryBusy=false,busy=false,historyBusy=false,chains=[],lastError=false;
+const REFRESH=10000,HISTORY_REFRESH=300000,CACHE='tf_uni_pools_v1';let feeHistory=null,feeHistoryBusy=false,busy=false,chains=[],lastError=false;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>Number.isFinite(v)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(v):'—';
 const feeMoney=v=>Number.isFinite(v)?(v>0&&v<.000001?'<$0.000001':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:v>0&&v<.01?6:2}).format(v)):'—';
@@ -79,16 +79,18 @@ function render(){
   for(const card of container.querySelectorAll('.uni-pool'))card.hidden=!visible.some(p=>card.id==='uni-'+p.chain+'-'+p.pool.slice(2));
   if(!visible.length){const empty=document.createElement('div');empty.className='card uni-empty';empty.textContent=lastError||!chains.length||chains.filter(c=>selected==='all'||c.key===selected).some(c=>c.status!=='fresh')?'Pool readings are unavailable. The page will retry automatically.':'No funded UNI/stablecoin V3 pool was found in the checked fee tiers.';container.append(empty);}
   const selectedChains=chains.filter(c=>selected==='all'||c.key===selected),statuses=visible.map(reading);
-  $('chainStatus').textContent=selectedChains.map(c=>{const list=visible.filter(p=>p.chain===c.key),latest=list.reduce((n,p)=>Math.max(n,p.at),0);return `${c.name}: ${list.length?(list.every(p=>reading(p).live)?'updated ':'recorded ')+time(latest):c.status==='fresh'?'no funded pools':'waiting for a reading'}`;}).join(' · ');
+  $('chainStatus').textContent=selectedChains.map(c=>{const list=visible.filter(p=>p.chain===c.key),latest=list.reduce((n,p)=>Math.max(n,p.at),0);return `${c.name}: ${list.length?(list.some(p=>reading(p).quote&&!reading(p).ready)?'PARTIAL ':list.every(p=>reading(p).live)?'updated ':'recorded ')+time(latest):c.status==='fresh'?'no funded pools':'waiting for a reading'}`;}).join(' · ');
   const missingNetworks=selectedChains.filter(c=>c.status!=='fresh'&&!visible.some(p=>p.chain===c.key&&reading(p).quote)).map(c=>c.name);
   const allReady=visible.length>0&&statuses.every(s=>s.ready)&&!missingNetworks.length,allLive=allReady&&statuses.every(s=>s.live),anyQuote=statuses.some(s=>s.quote);
   const status=allLive?'LIVE':allReady?'RECORDED':anyQuote?'PARTIAL':visible.length?'STALE':'UNAVAILABLE',readAt=visible.length?Math.min(...visible.map(p=>p.at)):0;
   $('stamp').className='stamp'+(allLive?'':' stale');
   $('stamp').innerHTML=`${readAt?'<span class="dot" aria-hidden="true"></span>':''}<span class="st">${status}</span><br>${readAt?new Date(readAt*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Kuala_Lumpur',hour12:false}):'—'}`;
+  const missingTotals=selectedChains.filter(c=>visible.some(p=>p.chain===c.key&&reading(p).quote&&!reading(p).totals)).map(c=>c.name);
   let warning='';
   if(!visible.length&&(lastError||missingNetworks.length))warning='Pool readings are unavailable. Retrying automatically.';
   else if(visible.length&&!anyQuote)warning='A newer pool reading is needed for estimates. Retrying automatically.';
   else if(missingNetworks.length)warning=missingNetworks.join(' and ')+' readings are unavailable. Available pools remain below.';
+  else if(missingTotals.length)warning=missingTotals.join(' · ')+': Syncing recent LP history. Retrying automatically.';
   else if(visible.some(p=>reading(p).quote&&p.activeLiquidity>0&&!reading(p).fees))warning='Fee history is unavailable for some pools. Available figures remain below.';
   $('health').style.display=warning?'block':'none';$('health').textContent=warning;
   container.setAttribute('aria-busy','false');
@@ -99,13 +101,30 @@ async function refresh(){if(busy||document.hidden)return;busy=true;
 async function refreshFeeHistory(){if(feeHistoryBusy||document.hidden)return;feeHistoryBusy=true;
   try{const next=buildUniFeeHistory(await fetchUniJSON('/lpbook.json',{timeoutMs:6000}));if(!feeHistory||next.sourceAt>=feeHistory.sourceAt){feeHistory=next;render();}}
   catch{/* Keep verified history; its observations expire by their own dates. */}finally{feeHistoryBusy=false;}}
-async function refreshHistory(){if(historyBusy||document.hidden)return;historyBusy=true;
-  try{await Promise.all(['base','bnb'].map(async chain=>{
-    try{const value=await fetchUniJSON('/api/uni?chain='+chain,{timeoutMs:50000});validateUniSnapshot(value);
-      accept(mergeUniSnapshots({schemaVersion:1,checkedAt:Date.now()/1000,chains,pools:[...rows.values()]},value));render();}
-    catch{/* Each network keeps its verified period while the other continues. */}
-  }));}finally{historyBusy=false;}}
+// Healthy networks keep their five-minute schedule. A missing day retries
+// independently without blocking prices or duplicating a slow in-flight read.
+const historyPolls=['base','bnb'].map(chain=>({chain,busy:false,timer:null,failures:0}));
+async function refreshHistory(poll){
+  if(poll.busy||document.hidden)return;
+  clearTimeout(poll.timer);poll.busy=true;
+  const {chain}=poll;
+  try{
+    const value=await fetchUniJSON('/api/uni?chain='+chain,{timeoutMs:50000});
+    validateUniSnapshot(value);
+    accept(mergeUniSnapshots({schemaVersion:1,checkedAt:Date.now()/1000,chains,pools:[...rows.values()]},value));
+    render();
+  }catch{/* Keep verified observations with their original dates. */}
+  finally{
+    poll.busy=false;
+    const pools=[...rows.values()].filter(p=>p.chain===chain);
+    const missing=pools.length?pools.some(p=>!reading(p).fees||!reading(p).totals)
+      :!chains.some(c=>c.key===chain&&c.status==='fresh');
+    poll.failures=missing?Math.min(4,poll.failures+1):0;
+    const delay=missing?Math.min(60000,REFRESH*2**(poll.failures-1)):HISTORY_REFRESH;
+    poll.timer=setTimeout(()=>refreshHistory(poll),delay);
+  }
+}
 try{const saved=JSON.parse(localStorage.getItem(CACHE));if(saved){accept(saved,{saved:true});render();}}catch{}
 fetchUniJSON('/uni-pools.json',{timeoutMs:6000}).then(value=>{validateUniSnapshot(value);const merged=mergeUniSnapshots({schemaVersion:1,checkedAt:Date.now()/1000,chains,pools:[...rows.values()]},value);if(value.pools.length){accept(merged,{saved:true});render();}}).catch(()=>{});
-$('chainFilter').addEventListener('change',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshHistory();refreshFeeHistory();}});
-refresh();refreshFeeHistory();setTimeout(refreshHistory,1000);setInterval(refresh,REFRESH);setInterval(refreshHistory,HISTORY_REFRESH);setInterval(refreshFeeHistory,HISTORY_REFRESH);setInterval(()=>{if(!document.hidden)render();},15000);
+$('chainFilter').addEventListener('change',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();historyPolls.forEach(refreshHistory);refreshFeeHistory();}});
+refresh();refreshFeeHistory();setTimeout(()=>historyPolls.forEach(refreshHistory),1000);setInterval(refresh,REFRESH);setInterval(refreshFeeHistory,HISTORY_REFRESH);setInterval(()=>{if(!document.hidden)render();},15000);

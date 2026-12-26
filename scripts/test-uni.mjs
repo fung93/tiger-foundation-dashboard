@@ -90,7 +90,7 @@ await assert.rejects(rpc('eth_blockNumber',[]),/limit/);checks++;eq(sent,1,'The 
 eq(uniPoolLink('bnb','0x'+'A'.repeat(40)),'https://app.uniswap.org/explore/pools/bnb/0x'+'a'.repeat(40),'Links are normalized and fixed to Uniswap');
 for(const chain of ['ethereum','https://evil.example']){assert.throws(()=>uniPoolLink(chain,p.pool));checks++;}
 for(const chain of Object.values(UNI_CHAINS))for(const token of [chain.uni,...chain.stables])ok(/^0x[0-9a-f]{40}$/.test(token.address),'Every configured token address is well formed');
-const html=readFileSync(new URL('../uni.html',import.meta.url),'utf8');ok(html.includes('src="/uni.js?v=227"'),'The UNI page loads its versioned module');
+const html=readFileSync(new URL('../uni.html',import.meta.url),'utf8');ok(html.includes('src="/uni.js?v=229"'),'The UNI page loads its versioned module');
 // Exercise the actual public handler, its JSON-safe results and its cache through
 // closed RPC transports. Concurrent visitors must not duplicate a full chain scan.
 const originalFetch=globalThis.fetch,originalNow=Date.now,apiFixtures=Object.fromEntries(['base','bnb'].map(key=>[key,uniFixture(key,{now:Math.floor(Date.now()/1000)})]));
@@ -99,7 +99,8 @@ const response=()=>({statusCode:0,headers:{},setHeader(k,v){this.headers[k]=v;},
 try{
   globalThis.fetch=async(url,options)=>{requests++;if(offline)return new Response('',{status:503});
     const fixture=Object.values(apiFixtures).find(f=>f.chain.rpcs.includes(url));if(!fixture)throw Error('Unexpected API source');
-    const body=JSON.parse(options.body);return Response.json({jsonrpc:'2.0',id:1,result:await fixture.rpc(body.method,body.params)});};
+    const body=JSON.parse(options.body),reply=async q=>({jsonrpc:'2.0',id:q.id,result:await fixture.rpc(q.method,q.params)});
+    return Response.json(Array.isArray(body)?await Promise.all(body.map(reply)):await reply(body));};
   const a=response(),b=response();await Promise.all([uniHandler({method:'GET',query:{rpc:'https://untrusted.example'}},a),uniHandler({method:'GET'},b)]);
   eq(a.statusCode,200,'The real handler returns a healthy reading');eq(a.body.pools.length,2,'The handler combines independently verified networks');eq(a.body,b.body,'Concurrent visitors share one observation');
   ok(a.headers['cache-control'].includes('s-maxage=30'),'Fresh readings receive the bounded public cache');
