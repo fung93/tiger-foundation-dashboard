@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/lpcards.css?v=196">
 <link rel="stylesheet" href="/lpbook.css">
-<link rel="stylesheet" href="/vkat.css?v=232">
+<link rel="stylesheet" href="/vkat.css?v=237">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/katana.css?v=227">
 <script src="/i18n-zh.js?v=227"></script>
@@ -65,20 +65,20 @@
       <div class="card overview-card"><div class="metric-label">Your avKAT</div><div class="overview-value">—</div><div class="metric-sub">Wallet + lending collateral</div></div>
     </div>
     <noscript><div class="card">Turn on JavaScript to read Katana network data.</div></noscript>
-    <section class="revenue-section" aria-labelledby="revenueTitle">
-      <div class="revenue-heading"><h2 id="revenueTitle">Katana income sources</h2><span class="revenue-status" id="revenueStatus" role="status">Loading</span></div>
-      <div class="card revenue-table-card">
-        <p class="revenue-period-note" id="revenuePeriod">USD totals over completed reporting days.</p>
-        <p class="revenue-scroll-hint">Scroll to see all periods →</p>
-        <div class="revenue-table-wrap" role="region" aria-label="Katana income by reporting period" tabindex="0"><table class="revenue-table"><thead><tr><th scope="col">Income source</th><th scope="col">1D</th><th scope="col">7D</th><th scope="col">21D</th><th scope="col">30D</th></tr></thead><tbody id="revenueRows"><tr><td colspan="5" class="revenue-empty">Checking the four revenue sources…</td></tr></tbody><tfoot id="revenueTotals"></tfoot></table></div>
-        <details class="revenue-details"><summary>Data sources</summary><div id="revenueEvidence"></div></details>
+    <section id="compoundHistory" data-i18n-skip aria-labelledby="compoundTitle">
+      <h2 id="compoundTitle">Daily avKAT compounding</h2>
+      <div class="card compound-card">
+        <table class="compound-table">
+          <thead><tr><th scope="col" id="compoundDate">Date · MYT</th><th scope="col" id="compoundAmount">KAT reinvested in the vault</th></tr></thead>
+          <tbody id="compoundRows"></tbody>
+        </table>
+        <p id="compoundStatus" role="status">Loading…</p>
       </div>
-      <p class="revenue-health" id="revenueHealth" role="status"></p>
     </section>
   </section>
 </main>
-<script type="module" src="/vkat.js?v=225"></script>
-<script type="module" src="/katana-revenue.js?v=197"></script>
+<script type="module" src="/vkat.js?v=237"></script>
+<script type="module" src="/avkat-daily.js?v=237"></script>
 <script src="/agent-launcher.js" defer></script>
 </body>
 </html>

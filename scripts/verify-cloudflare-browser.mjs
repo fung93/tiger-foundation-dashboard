@@ -38,8 +38,8 @@ try{
     if(path==='/strategy.html')return document.querySelector('#strategyStamp .st')?.textContent==='LIVE'
       &&document.querySelector('#strategy .recent button:enabled,#strategy .pool-empty')!==null;
     if(path==='/vkat.html')return document.querySelector('#vkatStamp')?.dataset.state==='live'
-      &&!document.querySelector('a[href="/kat.html"]')&&document.querySelectorAll('#revenueRows tr').length===4
-      &&!['Loading','STALE'].includes(document.getElementById('revenueStatus')?.textContent);
+      &&!document.querySelector('a[href="/kat.html"]')&&document.querySelectorAll('#compoundRows tr').length===7
+      &&document.getElementById('compoundHistory')?.dataset.state==='ready';
     return document.querySelector('#stamp .st')?.textContent==='LIVE'
       &&['uniCapital','uniWorth','uniPnl'].every(id=>/^[-+]?\$[\d,]/.test(document.getElementById(id)?.textContent||''));
    },path,{timeout:65000}).catch(()=>{});
@@ -113,11 +113,11 @@ try{
     }
     if(path==='/vkat.html'){
      const cards=[...document.querySelectorAll('#network .overview-value,#personalAvkat .overview-value')];
-     const incomeRows=document.querySelectorAll('#revenueRows tr').length;
-     const incomeStatus=document.getElementById('revenueStatus')?.textContent;
-     return {live:document.getElementById('vkatStamp')?.dataset.state==='live',incomeRows,incomeStatus,
+     const compoundDays=document.querySelectorAll('#compoundRows tr').length;
+     const compoundStatus=document.getElementById('compoundHistory')?.dataset.state;
+     return {live:document.getElementById('vkatStamp')?.dataset.state==='live',compoundDays,compoundStatus,
        rendered:!document.querySelector('#lending,#strategy,a[href="/kat.html"]')&&cards.length===4&&cards.every(card=>/^[0-9]/.test(card.textContent.trim()))
-         &&incomeRows===4&&!['Loading','STALE'].includes(incomeStatus),healthWarning:!!document.querySelector('#vkatHealth.on')};
+         &&compoundDays===7&&compoundStatus==='ready'&&!document.querySelector('#revenueRows'),healthWarning:!!document.querySelector('#vkatHealth.on')};
     }
     const money=id=>/^[-+]?\$[\d,]/.test(document.getElementById(id)?.textContent||'');
     const logo=document.querySelector('.uni-watermark'),cards=[...document.querySelectorAll('main .card,main .lpw')];
@@ -137,13 +137,17 @@ try{
     return header.getBoundingClientRect().top===0&&box.top>=0&&box.bottom<=row.bottom+1&&Math.abs(box.right-row.right)<1;
    });
    if(path==='/'||path==='/lp.html'){
-    const calendar=page.locator('[data-earnings-calendar] button');
+    const calendar=page.locator((path==='/'?'#earnCard ':'')+'[data-earnings-calendar] button');
     state.earningsCalendar=await calendar.isVisible();
-    if(state.earningsCalendar&&path==='/lp.html'){
+    if(state.earningsCalendar){
+     const period=await page.locator('#earnLabel').allTextContents();
      await calendar.click({timeout:5000});
      state.earningsCalendar=await page.locator('.pl-dialog[open] .pl-calendar button[aria-pressed="true"]')
        .waitFor({timeout:16000}).then(()=>true,()=>false);
+     const options=await page.locator('.pl-dialog [name=series] option').evaluateAll(opts=>opts.map(o=>o.value));
+     state.earningsCalendar&&=options.join(',')==='change,wallet,defi,paid'&&!await page.locator('.pl-dialog input').count();
      await page.keyboard.press('Escape');
+     state.earningsCalendar&&=period.join('')===(await page.locator('#earnLabel').allTextContents()).join('');
     }
     state.rendered&&=state.earningsCalendar;
    }

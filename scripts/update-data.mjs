@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {recordCalendarDay} from '../earnings-core.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -2431,6 +2432,7 @@ const entry = {
 };
 const i = hist.data.findIndex((e) => e.date === today);
 if (i >= 0) hist.data[i] = entry; else hist.data.push(entry);
+if (vault) recordCalendarDay(hist, data);
 writeFileSync(histPath, JSON.stringify(hist, null, 2) + '\n');
 
 console.log(`Updated: total $${grandAll} | Katana $${katTotal} (wallet $${katWalletUsd}, LP $${katLpUsd}, Morpho $${morphoNet}, Merkl $${merkl.total_usd}) | Solana $${solTotal} | Robinhood $${round2(rhTotal)} (wallet $${round2(rh.walletUsd)}, LP $${round2(rhLpUsd)}) | Arc $${arcTotal} (wallet $${arcWalletUsd}, LP $${arcLpUsd}, Merkl $${arcMerkl.total_usd})`);

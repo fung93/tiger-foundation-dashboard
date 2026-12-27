@@ -1,6 +1,6 @@
 # LP Guide and earnings calendar
 
-All amounts use USD. Saved estimates and funding confirmations stay in this browser.
+LP Guide and calendar values use USD. Saved estimates stay in this browser.
 
 ## LP Guide
 
@@ -15,6 +15,23 @@ Choose a pool, starting asset and price range. The six periods are 1, 3, 6, 12 a
 
 ## Earnings calendar
 
-Open the calendar from Portfolio or LP Book. The daily breakdown includes the latest open LP mark, realised principal at close, sampled accrued tokens, fees paid, rewards claimed and Morpho interest. Accrual and payment are separate views of fees. Do not sum them. Interest requires unchanged shares between readings. Historical supply shares were unavailable before this feature. Missing values appear as a dash.
+On Portfolio, use the calendar icon on the Average Value Change card. The card itself still cycles through periods. LP Book has a labelled button. Select a day for exact amounts.
 
-Portfolio change includes the vault. To see investment P&L, enter external deposits less withdrawals over the displayed interval, using zero when there were none. Transfers between tracked wallets are internal. The return divides the adjusted change by opening value. Confirmations are tied to the exact two readings. Replacing a reading requires a new confirmation.
+| Measure | Calculation |
+| --- | --- |
+| Total value change | Latest combined balance on that MYT date minus the previous day's balance. It includes deposits, withdrawals and market moves. |
+| Wallet value | Liquid balances in the main portfolio and Tiger Vault. |
+| DeFi position value | The rest of the combined balance, including LPs, net lending, locks and rewards still in positions. |
+| LP fees collected | Trading fees valued at collection. Katana incentives and returned LP principal are excluded. |
+
+Collected fees already enter wallet balances. Adding the receipt to the balance change would count the transfer twice. LP Book supplies trading receipts for Katana, Robinhood and Base. The separate claims record supplies Arc and older trades. The same chain and day are never counted from both sources. Missing readings show a dash.
+
+The calendar keeps the latest complete snapshot for each Malaysian date in `history.json` under `calendar`. The existing UTC chart stays separate. `scripts/calendar-archive.mjs` reconstructs the additional series from versioned data snapshots. It skips missing and carried-forward vault readings.
+
+## Daily avKAT compounding
+
+The vKAT page shows KAT reinvested in the entire avKAT vault over seven MYT dates. Today is cumulative through the confirmed block displayed below the table. Deposits, withdrawals and vault share transfers do not count.
+
+The [Katana MCP contract reference](https://github.com/katana-network/katana-ai/blob/main/packages/katana-mcp/src/tools/analytics/contract-reference.ts) identifies the vault and compound strategy. The server matches each vault reward event to an equal KAT transfer to escrow and increase in the strategy's lock in the same transaction and block. Two block headers establish the one-second timestamp interval across the week. It sums integer KAT units before rounding for display.
+
+Katana MCP provides [transaction lookups](https://github.com/katana-network/katana-ai/blob/main/packages/katana-mcp/src/tools/analytics/tx-lookup.ts) individually. The server retrieves up to eight uncached calls per refresh, starting with one per day. Only public vault transaction hashes go to MCP. The amount in a successful transaction must match the destination, block and on-chain event. The remaining amounts use the matched vault and strategy logs. The source line includes MCP only when a lookup supplied a verified amount. The public reader has no access to private agent state or account tools.

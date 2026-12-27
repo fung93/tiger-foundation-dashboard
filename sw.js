@@ -25,13 +25,13 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v236';  /* LP Guide horizons, range comparisons and earnings calendar. */
+var CACHE_VERSION = 'tiger-v237';  /* Simpler daily earnings and avKAT compounding. */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
 var SHELL_ASSETS = [
-  '/earnings-calendar.js?v=236', '/planner.css?v=236', '/planner-kit.mjs', '/planner-math.mjs',
-  '/earnings-core.mjs', '/planner-guide.mjs',
+  '/earnings-calendar.js?v=237', '/planner.css?v=237', '/planner-kit.mjs', '/planner-math.mjs',
+  '/earnings-core.mjs?v=237', '/planner-guide.mjs',
   '/agent.html',
   '/agent.css',
   '/agent.js',
@@ -91,11 +91,10 @@ var SHELL_ASSETS = [
   '/uni-strategy-core.mjs?v=189',
   /* Network totals, avKAT holdings and Katana revenue */
   '/vkat.html',
-  '/vkat.css?v=232',
-  '/katana-revenue.js?v=197',
-  '/katana-revenue-core.mjs?v=197',
-  '/vkat.js?v=225',
-  '/vkat-core.mjs?v=221',
+  '/vkat.css?v=237',
+  '/avkat-daily.js?v=237',
+  '/vkat.js?v=237',
+  '/vkat-core.mjs?v=237',
   '/morpho-core.mjs',
   '/morpho-core.mjs?v=182',
   '/icons/lp-192.png',

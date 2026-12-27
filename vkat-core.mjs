@@ -175,3 +175,12 @@ export function validateLedger(f) {
   for (const [id, c] of Object.entries(f.campaigns)) if (!/^0x[0-9a-f]{64}$/.test(id) || !Array.isArray(c) || c.length !== 2 || !Number.isSafeInteger(c[0]) || !Number.isSafeInteger(c[1]) || c[1] < c[0]) fail('bad campaign ' + id);
   return f;
 }
+
+/* Seven consecutive MYT dates ending at the last confirmed block. */
+export function validCompounds(v,now=Date.now(),maxAge=900){
+  return v?.schemaVersion==='avkat-compounds-v1'&&Number.isSafeInteger(v.at)&&v.at>0&&
+    v.at<=now/1000+30&&now/1000-v.at<=maxAge&&Array.isArray(v.days)&&v.days.length===7&&
+    v.days.every((d,i)=>d?.date===new Date((v.at+28800-i*86400)*1000).toISOString().slice(0,10)&&
+      Number.isInteger(d.count)&&d.count>=0&&d.count<1000&&Number.isInteger(d.mcp)&&d.mcp>=0&&d.mcp<=d.count&&
+      Number.isFinite(d.kat)&&d.kat>=0&&(d.count===0)===(d.kat===0))&&v.days.some(d=>d.count>0);
+}

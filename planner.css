@@ -84,3 +84,18 @@ body:has(.pl-dialog[open]){overflow:hidden}
   .pl-calendar button{font-size:10px;min-height:46px;border-radius:6px}
   .pl-calendar b{font-size:clamp(8px,2.4vw,11px)}
 }
+/* Compact history trigger on Portfolio, labelled launch button on LP Book. */
+#earnCard{position:relative}
+#earnCard [data-earnings-calendar]{position:absolute;top:8px;right:9px;margin:0;z-index:1}
+#earnCard .pl-btn{padding:0;width:38px;min-height:38px;border:0;border-radius:50%}
+#earnCard .pl-btn svg{width:20px;height:20px}
+#earnCard .pl-btn span:empty{display:none}
+#earnCard #earnLabel{padding-right:30px}
+.pl-dialog #pl-day .pl-title{margin-top:15px;font-size:13px}
+.pl-dialog #pl-day .pl-line{padding:6px 0}
+.pl-dialog .pl-calendar b{letter-spacing:-.02em}
+@media(max-width:560px){
+  .pl-dialog .pl-calendar button{min-height:41px;gap:2px;padding:4px 0}
+  .pl-dialog .pl-calendar b{font-size:clamp(8px,2.55vw,12px)}
+  .pl-dialog .pl-body>.pl-field{margin:10px 0}
+}

@@ -1,5 +1,5 @@
 /* Live Katana network totals and personal avKAT at the same pinned block. */
-import {validVkatHoldings,freshVkatHoldings} from './vkat-core.mjs?v=221';
+import {validVkatHoldings,freshVkatHoldings} from './vkat-core.mjs?v=237';
 const $=id=>document.getElementById(id),MYT='Asia/Kuala_Lumpur';
 const fmt=(n,dp=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:dp,maximumFractionDigits:dp}):'—';
 const big=n=>!Number.isFinite(n)?'—':n>=1e9?fmt(n/1e9)+'B':n>=1e6?fmt(n/1e6)+'M':fmt(n,0);

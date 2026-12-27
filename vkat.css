@@ -54,27 +54,21 @@
 .vote-plot .plot-scroll.on svg{margin-left:-46px}
 .vote-plot .plot-scroll svg{display:block;width:auto;height:100%;overflow:visible}
 .vote-plot .plot-yaxis{position:absolute;left:0;top:0;height:100%;width:46px;pointer-events:none}
-.revenue-section{margin-top:38px;min-width:0}
-.revenue-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px}
-.revenue-heading h2{font-family:'Instrument Serif',serif;font-size:clamp(25px,3vw,34px);font-weight:400;letter-spacing:-.02em;margin:0}
-.revenue-status{flex-shrink:0;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--gold);border:1px solid var(--line);border-radius:99px;padding:7px 10px}
-.revenue-status.stale{color:var(--muted)}
-.revenue-table-card{padding:20px;min-width:0}
-.revenue-period-note{font-size:11px;color:var(--muted);line-height:1.6;margin:0 0 14px}
-.revenue-table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
-.revenue-table-wrap:focus-visible{outline:1px solid var(--gold);outline-offset:4px}
-.revenue-scroll-hint{display:none;font-size:11px;color:var(--muted);margin:0 0 12px}
-.revenue-table{width:100%;min-width:520px;border-collapse:collapse;font-size:12px;table-layout:fixed}
-.revenue-table th,.revenue-table td{padding:15px 8px;text-align:right;border-bottom:1px solid var(--line);vertical-align:top}
-.revenue-table th:first-child{width:24%;text-align:left;padding-left:0}
-.revenue-table thead th{font-size:10px;letter-spacing:.06em;font-weight:400;color:var(--muted)}
-.revenue-table tbody th{font-weight:500}
-.revenue-table b{font-size:13px;font-weight:500;white-space:nowrap}
-.revenue-table small{display:block;color:var(--muted);font-size:10px;line-height:1.55;font-weight:400;margin-top:5px;overflow-wrap:anywhere}
-.revenue-table tfoot th,.revenue-table tfoot td{border-bottom:0;padding-top:18px}
-.revenue-details{margin-top:16px;font-size:11px;color:var(--muted);line-height:1.65}
-.revenue-details summary{cursor:pointer;color:var(--text)}
-.revenue-details a{color:var(--gold)}
-.revenue-empty{color:var(--muted);text-align:left!important}
-.revenue-health{font-size:11px;color:var(--muted);line-height:1.7;margin:14px 0 0}
-@media(max-width:600px){.revenue-section{margin-top:30px}.revenue-heading{align-items:flex-start;gap:10px}.revenue-heading h2{font-size:26px}.revenue-status{font-size:9px;padding:6px 8px}.revenue-table-card{padding:17px 15px}.revenue-scroll-hint{display:block}}
+#compoundHistory{margin-top:30px}
+#compoundTitle{font:400 clamp(25px,3vw,34px)/1.15 var(--serif,Georgia,serif);letter-spacing:-.02em;margin:0 0 15px}
+.compound-card{padding:6px 22px 14px;min-width:0}
+.compound-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.compound-table :is(th,td){font-weight:400;text-align:right;padding:14px 0;border-bottom:1px solid var(--line)}
+.compound-table th:first-child{text-align:left;width:31%}
+.compound-table thead th,#compoundStatus{font-size:11px;color:var(--dim)}
+.compound-table tbody th{color:var(--text)}
+.compound-table td{position:relative}
+.compound-table td::before{content:"";position:absolute;left:0;top:calc(50% - 2px);height:4px;border-radius:4px;background:var(--gold);width:calc((100% - 108px)*var(--share-ratio));opacity:.72}
+#compoundStatus{margin:14px 0 0;line-height:1.45}
+@media(max-width:540px){
+  .compound-card{padding:3px 13px 12px}
+  .compound-table{font-size:12px}
+  .compound-table th:first-child{width:34%}
+  .compound-table td::before{width:calc((100% - 88px)*var(--share-ratio))}
+  #compoundStatus{font-size:10px}
+}

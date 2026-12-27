@@ -12,6 +12,7 @@ import {publicReadFetch,peerHealth,safeRpcMessage} from './_read-context.mjs';
    ========================================================================== */
 import { CFG, multi, rpc, keccakHex, currentBlock } from './_core.mjs';
 import {MARKETS,MORPHO,RPCS} from '../morpho-core.mjs';
+import {liveCompounds,VAULT as AVKAT} from './_avkat-compounds.mjs';
 import {collectKatanaRevenue} from './_katana-revenue.mjs';
 import {createLiveCache,fetchJSON,requestOrigin} from './_live-cache.mjs';
 import { CHAIN, freshVkatHoldings, VOTER, VKAT_NFT, ESCROW, KAT, WALLETS, VOTE_TOPIC, RESET_TOPIC, epochOf, epochStart, voteClose, voteFromLog,
@@ -173,7 +174,6 @@ async function readLocks(block='latest',batch=multi) {
    the KAT behind it and its rate (convertToAssets of one avKAT), now and a week back (archive,
    a block a second). avKAT's KAT is itself one vKAT lock, its compound strategy's, so it is
    part of the total locked. */
-const AVKAT = '0x7231dbacdfc968e07656d12389ab20de82fbfceb';
 async function readNetwork(head,batch=multi) {
   const one = pad((10n ** 18n).toString(16)).slice(2);
   const calls = [{ to: ESCROW, data: sel('totalLocked()') }, { to: VKAT_NFT, data: sel('totalSupply()') }, { to: KAT, data: sel('totalSupply()') },
@@ -255,6 +255,16 @@ export default async function handler(req, res) {
   res.setHeader('cache-control', 's-maxage=60, stale-while-revalidate=60');
   res.setHeader('content-type', 'application/json; charset=utf-8');
   const query=req.query||Object.fromEntries(new URL(req.url||'/','https://dashboard.invalid').searchParams);
+  if(query.view==='compounding'){
+    try{
+      const view=await liveCompounds();
+      res.setHeader('cache-control','s-maxage=300, stale-while-revalidate=30');
+      return res.status(200).end(JSON.stringify(view));
+    }catch{
+      res.setHeader('cache-control','no-store');
+      return res.status(502).end(JSON.stringify({error:'Could not verify avKAT compounding.'}));
+    }
+  }
   if(query.view==='revenue'){
     try{const origin=requestOrigin(req);res.setHeader('cache-control','s-maxage=300, stale-while-revalidate=30');
       return res.status(200).end(JSON.stringify(await readRevenueCached(origin,()=>readRevenue(origin,req.snapshotFetch))));

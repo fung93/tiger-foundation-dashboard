@@ -5,7 +5,7 @@ import {PERIODS,poolKey,forecastUni} from '../uni-forecast.mjs';
 import {buildUniFeeHistory,uniDefaultInput,uniEstimate} from '../uni-core.mjs';
 import {capturePrediction,savedPredictions} from '../uni-predictions.mjs';
 import {candidatePositions,compareRanges,inventory} from '../planner-math.mjs';
-import {earningsDays,mytDate,investmentReturn} from '../earnings-core.mjs';
+import {earningsDays,mytDate,recordCalendarDay} from '../earnings-core.mjs';
 import {priceAtTick} from '../strategy-core.mjs';
 
 let checks=0;
@@ -13,7 +13,7 @@ const ok=(v,label)=>{assert.ok(v,label);checks++;};
 const eq=(v,e,label)=>{assert.deepEqual(v,e,label);checks++;};
 const near=(v,e,label)=>ok(Number.isFinite(v)&&Math.abs(v-e)<Math.max(1e-8,1e-10*Math.abs(e)),label+' · '+v+' vs '+e);
 const read=name=>JSON.parse(readFileSync(new URL('../'+name+'.json',import.meta.url)));
-const book=read('lpbook'),loans=read('morpho-history');
+const book=read('lpbook');
 const market=read('uni-pool-history'),history=buildUniFeeHistory(book);
 const pools=read('uni-pools').pools;
 const p=read('scripts/fixtures/uni-apr-history').entries[0].pool;
@@ -95,36 +95,29 @@ for(const pool of pools){
 const midnight=Date.parse('2026-12-25T16:00:00Z')/1000;
 eq(mytDate(midnight-1),'2026-12-25','Last second on MYT day');
 eq(mytDate(midnight),'2026-12-26','MYT midnight');
-const snapshots=values=>({data:values.map(([i,total_usd,vault_usd])=>({
-  timestamp:new Date((midnight+i*86400)*1000).toISOString(),total_usd,vault_usd}))});
-const days=earningsDays(null,null,snapshots([[0,100,50],[1,125,50],[2,150,25],[4,100,20],[5,100,null]]));
+const portfolio={},tsFor=i=>new Date(1000*(midnight+i*86400)).toISOString();
+const addDay=(i,wallet,total,liquid=15,vaultTotal=50,age=0)=>recordCalendarDay(portfolio,{
+  last_updated:tsFor(i),onchain_usd:wallet,total_usd:total,
+  vault:{at:tsFor(i-age),complete:true,wallet_usd:liquid,total_usd:vaultTotal}});
+addDay(0,25,100);addDay(1,28,100);addDay(1.1,30,100);addDay(1.05,27,99);
+addDay(2,50,110);addDay(3,0,33,0,50,1);addDay(4,10,100);
+const proofs={version:9,started:{ts:midnight},runs:[{ts:midnight+5*86400}],positions:{
+  k:{chain:'katana',claims:[{ts:midnight,usd:100}],trading_claims:[{ts:midnight,usd:1}]},
+  b:{chain:'base',claims:[{ts:midnight+86400,usd:5},{ts:midnight+2*86400,usd:null}]}}};
+const fees={tz:'UTC+8',lp_fees:{days:{'2026-12-26':{katana:1,arc:2},'2026-12-27':{robinhood:2}}}};
+const days=earningsDays(proofs,fees,portfolio);
+eq(days.get('2026-12-26').paid,3,'Separate Arc fees without duplicated Katana fees or incentives');
 const d=days.get('2026-12-27');
-eq(d.change,25,'Portfolio includes the vault');
-eq(investmentReturn(d,{}),null,'No inference about external deposits');
-eq(investmentReturn(d,{[d.flowKey]:10}),{gain:15,rate:.1},'Exclude deposits');
-near(investmentReturn(d,{[d.flowKey]:-10}).gain,35,'Add back withdrawals');
-eq(days.get('2026-12-28').change,0,'Transfer to or from the vault is neutral');
-eq(days.get('2026-12-30').change,undefined,'Missing day');
-eq(days.get('2026-12-31').change,undefined,'Missing vault');
-const sample=(ts,debt,supply,shares='1000000')=>({ts,markets:[{id:'m',loan_token:'A',loan_decimals:0,loan_usd:2,raw:{
-  debt:String(debt),borrow_shares:shares,supply_shares:shares,total_supply_assets:String(supply),total_supply_shares:'0'}}]});
-const first=sample(midnight,10,30),last=sample(midnight+86400,12,34);
-const mday=(a,b)=>earningsDays(null,{markets:[{id:'m'}],samples:[a,b]},null).get(mytDate(b.ts));
-near(mday(first,last).supplyUsd,8,'Lender interest at end price');
-near(mday(first,last).borrowUsd,4,'Borrower interest at end price');
-eq(mday(first,sample(last.ts,100,30,'2000000')).borrowUsd,null,'Borrowing is not interest');
-eq(mday(first,sample(last.ts+86400,100,30)).borrowUsd,null,'Do not bridge interest gaps');
-delete first.markets[0].raw.supply_shares;
-eq(mday(first,last).supplyUsd,null,'No invented historical lending interest');
-const proof={version:9,positions:{x:{key:'x',t0:'A',t1:'B',status:'closed',opened_ts:midnight-86400,closed_ts:last.ts,
-  frozen:{fee_tokens:{A:5},pnl_usd:-11},claims:[{ts:last.ts,usd:4}]}},fee_series:[
-    {ts:first.ts,pp:{x:-5},pos:{x:{A:3}}},{ts:last.ts,pp:{},pos:{}}]};
-const paid=earningsDays(proof,null,null).get('2026-12-27');
-eq(paid.accrued,{A:2},'Only the increase in cumulative fees at close');
-eq(paid.paid,4,'Claim is separate from accrual');
-eq(paid.open,0,'Closed position leaves the open book');
-eq(paid.realized,-11,'Only principal P&L at close');
-proof.fee_series[0].pp={};
-eq(earningsDays(proof,null,null).get('2026-12-26').open,null,'Missing mark cannot look like zero');
-const archive=earningsDays(book,loans,read('history'));
+eq(d.wallet,45,'Both liquid balances at last reading');
+eq(d.defi,105,'Remaining positions including the vault');
+eq(d.change,0,'Collection from DeFi into wallet cannot inflate value');
+eq(d.paid,7,'Include older chain receipts when LP Book has no entry');
+eq(days.get('2026-12-28').change,10,'Net portfolio change');
+eq(days.get('2026-12-28').paid,null,'Unpriced collection');
+eq(days.get('2026-12-29'),undefined,'Stale vault reading');
+eq(days.get('2026-12-30').change,undefined,'Never bridge a missing day');
+eq(days.get('2026-12-30').paid,0,'No fees in a covered day');
+eq(earningsDays(null,null,portfolio).get('2026-12-27').paid,undefined,'Unavailable receipt history');
+const archive=earningsDays(book,read('claims'),read('history'));
+ok(archive.size>0,'Rebuilt calendar has recorded dates');
 console.log('LP Guide and earnings calendar: '+checks+' assertions passed. '+stats.length+' pool/period replays and '+archive.size+' MYT dates.');

@@ -12,15 +12,8 @@ export const note=copy=>'<p class="pl-note">'+copy+'</p>';
 export const field=(name,label,value='',min=0,step='any')=>'<label class="pl-field">'+label+
   '<input name="'+name+'" inputmode="decimal" type="number" step="'+step+'"'+(min===null?'':' min="'+min+'"')+' value="'+esc(value)+'"></label>';
 export const input=(el,name)=>el.querySelector('[name="'+name+'"]')?.valueAsNumber;
-export function load(name){
-  try{const v=JSON.parse(localStorage.getItem('tf_planner_'+name)||'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}catch{return {};}
-}
-export function save(name,values){
-  try{localStorage.setItem('tf_planner_'+name,JSON.stringify(values));return true;}catch{return false;}
-}
 export const action=(key,label)=>'<button type="button" class="pl-btn" data-action="'+key+'">'+label+'</button>';
 export const title=copy=>'<h3 class="pl-title">'+copy+'</h3>';
 export const option=(key,copy)=>'<option value="'+esc(key)+'">'+esc(copy)+'</option>';
-export const pick=(name,label,options)=>'<label class="pl-field">'+label+'<select name="'+name+'">'+options+'</select></label>';
 export const periods=hours=>hours===168?'7D':hours+'H';
 export const langText=(en,cn)=>'<span data-i18n-skip><span class="pl-en">'+en+'</span><span class="pl-zh">'+cn+'</span></span>';

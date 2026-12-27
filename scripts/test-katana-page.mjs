@@ -15,7 +15,9 @@ for(const [key,route] of Object.entries(routes)){
     assert.equal(targets.includes(other),key===other);
     assert.equal(page.includes('src="/'+other+'.js?'),key===other,'Only the open page polls its reader');
   }
-  assert.equal(page.includes('src="/katana-revenue.js?'),key==='vkat');
+  assert.doesNotMatch(page,/katana-revenue.js|Katana income sources|revenueRows/);
+  assert.equal(page.includes('src="/avkat-daily.js?'),key==='vkat');
+  assert.equal(targets.includes('compoundRows'),key==='vkat');
   if(key!=='lending'){
     assert(home.includes('href="/'+route+'"'));
     assert(page.includes('class="katana-back" href="/katana.html"'));
