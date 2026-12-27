@@ -108,16 +108,40 @@ const fees={tz:'UTC+8',lp_fees:{days:{'2026-12-26':{katana:1,arc:2},'2026-12-27'
 const days=earningsDays(proofs,fees,portfolio);
 eq(days.get('2026-12-26').paid,3,'Separate Arc fees without duplicated Katana fees or incentives');
 const d=days.get('2026-12-27');
-eq(d.wallet,45,'Both liquid balances at last reading');
-eq(d.defi,105,'Remaining positions including the vault');
+eq(d.wallet,5,'Daily wallet change from the last complete pair');
+eq(d.defi,-5,'Offsetting DeFi movement includes the vault');
 eq(d.change,0,'Collection from DeFi into wallet cannot inflate value');
 eq(d.paid,7,'Include older chain receipts when LP Book has no entry');
 eq(days.get('2026-12-28').change,10,'Net portfolio change');
+eq(days.get('2026-12-28').wallet,20,'Compare to the prior balance, never to a prior delta');
+eq(days.get('2026-12-28').defi,-10,'A decline is signed');
+eq(days.get('2026-12-26').wallet,undefined,'First day has no baseline');
+eq(days.get('2026-12-30').defi,undefined,'No position delta across a gap');
+eq(portfolio.calendar['2026-12-27'].wallet,45,'Saved balances remain unchanged');
+const reduced={};
+for(const [n,w,d] of [[0,7.77,15.11],[1,5.74,16.11],[2,5.74,16.11]]){
+  recordCalendarDay(reduced,{last_updated:tsFor(n),onchain_usd:w,total_usd:w+d,
+    vault:{at:tsFor(n),complete:true,wallet_usd:0,total_usd:0}});
+}
+const decline=earningsDays(null,null,reduced);
+eq(decline.get('2026-12-27').wallet,-2.03,'A wallet loss is negative');
+eq(decline.get('2026-12-27').defi,1,'A position gain is positive');
+eq(decline.get('2026-12-27').change,-1.03,'Daily amounts add up to the cent');
+eq(decline.get('2026-12-28').wallet,0,'No movement is a real zero');
 eq(days.get('2026-12-28').paid,null,'Unpriced collection');
 eq(days.get('2026-12-29'),undefined,'Stale vault reading');
 eq(days.get('2026-12-30').change,undefined,'Never bridge a missing day');
 eq(days.get('2026-12-30').paid,0,'No fees in a covered day');
 eq(earningsDays(null,null,portfolio).get('2026-12-27').paid,undefined,'Unavailable receipt history');
-const archive=earningsDays(book,read('claims'),read('history'));
+const saved=read('history'),archive=earningsDays(book,read('claims'),saved);
 ok(archive.size>0,'Rebuilt calendar has recorded dates');
+for(const [date,s] of Object.entries(saved.calendar)){
+  const prior=saved.calendar[new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10)];
+  if(!prior)continue;
+  const day=archive.get(date);
+  for(const field of ['wallet','defi']){
+    eq(Math.round(day[field]*100),Math.round(s[field]*100)-Math.round(prior[field]*100),date+' '+field+' change in cents');
+  }
+  eq(Math.round(day.change*100),Math.round((s.wallet+s.defi)*100)-Math.round((prior.wallet+prior.defi)*100),date+' total in cents');
+}
 console.log('LP Guide and earnings calendar: '+checks+' assertions passed. '+stats.length+' pool/period replays and '+archive.size+' MYT dates.');

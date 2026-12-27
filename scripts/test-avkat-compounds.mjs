@@ -1,7 +1,7 @@
 /* Closed transport. Exercise only the reviewed Katana reference & transaction tools. */
 import assert from 'node:assert/strict';
-import {readCompounds,dailyCompounds,VAULT,STRATEGY,COMPOUND,LOCK,TRANSFER,DEPOSIT} from '../api/_avkat-compounds.mjs';
-import {validCompounds,KAT,ESCROW} from '../vkat-core.mjs';
+import {katDayPrices,readCompounds,dailyCompounds,VAULT,STRATEGY,COMPOUND,LOCK,TRANSFER,DEPOSIT} from '../api/_avkat-compounds.mjs';
+import {compoundTotals,validCompounds,KAT,ESCROW} from '../vkat-core.mjs';
 import {probe} from './verify-cloudflare.mjs';
 const at=Date.parse('2026-12-27T16:00:10Z')/1000,end=50000000,hex=n=>'0x'+n.toString(16);
 const word=n=>n.toString(16).padStart(64,'0'),unit=10n**18n;
@@ -50,14 +50,50 @@ const client=(wrong=false)=>async(url,opts)=>{
  return respond({hash:l.transactionHash,to:VAULT,network:'mainnet',status:'success',blockNumber,
   receipt:{blockNumber},input:{data:'0xf14faf6f'+(wrong?word(999):l.data.slice(2))}});
 };
-const cache=new Map(),read=async(fetcher=client())=>dailyCompounds({rpc,cache,now:at,fetcher});
+const point={head:at,block:end};
+const slot=scale=>'0x'+word((1n<<96n)*BigInt(scale))+'0'.repeat(384);
+const callsBySource=[];
+const prices=await katDayPrices(point,async(url,opts)=>{
+  const batch=JSON.parse(opts.body);
+  callsBySource.push(batch.map(c=>c.id));
+  assert.equal(batch[0].method,'eth_chainId');
+  assert.equal(opts.redirect,'manual');
+  for(const {id,method,params} of batch.slice(1)){
+    assert.equal(method,'eth_call');
+    assert.equal(params[0].data,'0x3850c7bd');
+    assert.equal(params[1],hex(id===1?end:end-11-(id-2)*86400),'Reads the close at 23:59:59 MYT');
+  }
+  return Response.json(batch.map(({id})=>({id,result:id===0?hex(747474):
+    id===2&&callsBySource.length===1?'0x':slot(id===1?1000000:500000)})).reverse());
+});
+assert.deepEqual(callsBySource,[[0,1,2,3,4,5,6,7],[0,2]],'Retry missing quotes only');
+assert.deepEqual(prices,[1,4,4,4,4,4,4],'Match prices to days by request ID');
+for(const bad of [
+  [{id:0,result:hex(1)},{id:1,result:slot(1000000)}],
+  [{id:0,result:hex(747474)},{id:1,result:slot(0)}],
+  [{id:0,result:hex(747474)},{id:1,result:slot(1)},{id:1,result:slot(2)}],
+]){
+  assert.deepEqual(await katDayPrices(point,async()=>Response.json(bad)),Array(7).fill(null));
+}
+const cache=new Map(),read=async(fetcher=client())=>dailyCompounds({rpc,cache,now:at,fetcher,
+ priceSource:async anchor=>{assert.deepEqual(anchor,point);return prices;}});
 const sample=await read();
 assert.equal(validCompounds(sample,at*1000),true);
 assert.equal(validCompounds(sample,(at+901)*1000),false);
-assert.deepEqual(sample.days[0],{date:'2026-12-28',kat:3,count:2,mcp:2});
+assert.deepEqual(sample.days[0],{date:'2026-12-28',kat:3,usd:3,count:2,mcp:2});
 assert.equal(sample.days[1].kat,3,'One second before midnight is the previous day');
 assert.equal(sample.days[2].kat,4);
 assert.equal(sample.days[3].kat,0);
+assert.equal(sample.days[1].usd,12);
+assert.equal(sample.days[3].usd,0);
+assert.deepEqual(compoundTotals(sample.days),{kat:15,usd:51},'Sum each day at its own price');
+const outage=await dailyCompounds({rpc,cache,now:at,fetcher:client(),priceSource:async()=>{throw Error('no quotes');}});
+assert.equal(validCompounds(outage,at*1000),true);
+assert.deepEqual(compoundTotals(outage.days),{kat:15,usd:null},'Show amounts through a price outage');
+assert.equal(outage.days[0].usd,null);
+assert.equal(validCompounds({...sample,days:sample.days.map(d=>({...d,usd:-1}))},at*1000),false);
+assert.equal(compoundTotals(sample.days.map((d,i)=>i===2?{...d,usd:null}:d)).usd,null,'Never present a partial USD total');
+
 assert.equal(calls,5);
 assert.deepEqual(await read(),sample);assert.equal(calls,5,'Re-use only matching hashes and raw amounts');
 cache.clear();

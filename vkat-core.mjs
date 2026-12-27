@@ -182,5 +182,15 @@ export function validCompounds(v,now=Date.now(),maxAge=900){
     v.at<=now/1000+30&&now/1000-v.at<=maxAge&&Array.isArray(v.days)&&v.days.length===7&&
     v.days.every((d,i)=>d?.date===new Date((v.at+28800-i*86400)*1000).toISOString().slice(0,10)&&
       Number.isInteger(d.count)&&d.count>=0&&d.count<1000&&Number.isInteger(d.mcp)&&d.mcp>=0&&d.mcp<=d.count&&
-      Number.isFinite(d.kat)&&d.kat>=0&&(d.count===0)===(d.kat===0))&&v.days.some(d=>d.count>0);
+      Number.isFinite(d.kat)&&d.kat>=0&&(d.count===0)===(d.kat===0)&&
+      (d.usd==null||Number.isFinite(d.usd)&&d.usd>=0&&(d.kat===0)===(d.usd===0)))&&v.days.some(d=>d.count>0);
+}
+
+// Sum the seven individual USD valuations before rounding. Never reprice
+// the entire week at today's quote or display an incomplete subtotal.
+export function compoundTotals(days){
+  const kat=days.reduce((sum,d)=>sum+d.kat,0);
+  const usd=days.length===7&&days.every(d=>Number.isFinite(d.usd))
+    ?days.reduce((sum,d)=>sum+d.usd,0):null;
+  return {kat,usd};
 }

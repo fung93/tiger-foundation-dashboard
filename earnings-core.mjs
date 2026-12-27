@@ -58,14 +58,21 @@ function feeDays(book,claims){
 }
 
 export function earningsDays(book,claims,history){
-  const days=new Map(),fees=feeDays(book,claims);
+  const readings=new Map(),days=new Map(),fees=feeDays(book,claims);
   for(const [date,s] of Object.entries(history?.calendar||{})){
     if(!Number.isFinite(s?.ts)||s.ts<=0||s.ts>1e11||mytDate(s.ts)!==date||!amount(s.wallet)||!amount(s.defi))continue;
-    days.set(date,{ts:s.ts,wallet:s.wallet,defi:s.defi});
+    readings.set(date,s);
   }
-  for(const [date,day] of days){
-    const prev=days.get(mytDate(day.ts-DAY));
-    if(prev)day.change=cents((day.wallet+day.defi)-(prev.wallet+prev.defi));
+  // Never replace a balance with its delta while computing the following day.
+  // Keep a missing comparison distinct from a verified zero movement.
+  for(const [date,s] of readings){
+    const prev=readings.get(mytDate(s.ts-DAY)),day={ts:s.ts};
+    if(prev){
+      day.wallet=cents(s.wallet-prev.wallet);
+      day.defi=cents(s.defi-prev.defi);
+      day.change=cents(day.wallet+day.defi);
+    }
+    days.set(date,day);
   }
   for(const [date,paid] of fees){
     if(!days.has(date)&&!(paid>0))continue;

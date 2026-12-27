@@ -1,5 +1,5 @@
 /* Live Katana network totals and personal avKAT at the same pinned block. */
-import {validVkatHoldings,freshVkatHoldings} from './vkat-core.mjs?v=237';
+import {validVkatHoldings,freshVkatHoldings} from './vkat-core.mjs?v=238';
 const $=id=>document.getElementById(id),MYT='Asia/Kuala_Lumpur';
 const fmt=(n,dp=2)=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:dp,maximumFractionDigits:dp}):'—';
 const big=n=>!Number.isFinite(n)?'—':n>=1e9?fmt(n/1e9)+'B':n>=1e6?fmt(n/1e6)+'M':fmt(n,0);
@@ -9,12 +9,16 @@ let view=null,lastOk=false,busy=false,failed=false,retryTimer,attempt=0;
 function metric(cells,i,value,sub,unit=''){const box=cells[i].querySelector('.overview-value');box.textContent=value;
  if(unit){const span=document.createElement('span');span.className='unit';span.textContent=' '+unit;box.append(span);}cells[i].querySelector('.metric-sub').textContent=sub;}
 function render(){
+ $('avkatUsdLabel').textContent=window.TFI18n?.getLanguage()==='zh-CN'?'总价值':'Total value';
  if(view){const n=view.network,c=$('network').children;
   metric(c,0,big(n.locked),'$'+big(n.locked*view.kat_usd)+' · '+share(n.locked/n.kat_supply)+' of all KAT · '+fmt(n.locks,0)+' locks','KAT');
   metric(c,1,big(n.avkat_supply),'Backed by '+big(n.avkat_kat)+' KAT · '+share(n.avkat_kat/n.locked)+' of network vKAT','avKAT');
   const change=n.avkat_rate_7d>0?(n.avkat_rate/n.avkat_rate_7d-1)*100:null;
   metric(c,2,fmt(n.avkat_rate,4),'KAT per avKAT'+(change===null?'':' · '+(change>=0?'+':'')+fmt(change)+'% in 7 days'));
   const h=view.holdings.avkat;
+  // Wallet and collateral are the same shares valued at the same block.
+  const value=h.amount*n.avkat_rate*view.kat_usd;
+  $('avkatUsd').textContent=Number.isFinite(value)?'$'+fmt(value):'—';
   metric($('personalAvkat').children,0,fmt(h.amount),'Wallet '+fmt(h.wallet_amount)+' · Lending collateral '+fmt(h.collateral_amount),'avKAT');
  }
  const health=$('vkatHealth');

@@ -45,7 +45,7 @@ async function refresh(response){
 answers.push(html());await import('../vkat.js');await settle();
 assert.equal(calls.length,1);
 assert.equal(calls[0].options.cache,'no-store');assert.equal(calls[0].options.redirect,'error');
-assert.equal(shown(),'7.00 avKAT');assert.equal(status(),'stale');assert.equal(writes,0);
+assert.equal(element('avkatUsd').textContent,'$0.09');assert.equal(shown(),'7.00 avKAT');assert.equal(status(),'stale');assert.equal(writes,0);
 assert.match(message(),/Last verified reading/);
 const original=new Date((ts-72*3600)*1000).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 assert.ok(message().includes(original),'Use the original block time even if a different cache time is supplied');
@@ -53,7 +53,7 @@ await fire(2500,new Response('<!DOCTYPE html>',{headers:{'content-type':'applica
 assert.match(calls.at(-1).url,/view=holdings&t=\d+/);
 assert.doesNotMatch(message(),/Unexpected token|DOCTYPE|JSON/i);assert.equal(writes,0);
 await fire(10000,Response.json(reading(300,ts-1)));
-assert.equal(shown(),'3.00 avKAT');assert.equal(status(),'live');assert.equal(message(),'');
+assert.equal(element('avkatUsd').textContent,'$0.04');assert.equal(shown(),'3.00 avKAT');assert.equal(status(),'live');assert.equal(message(),'');
 assert.equal(writes,1);assert.equal(timers.size,0);
 const invalid=reading(301,ts);invalid.holdings.avkat.collateral_amount=null;
 for(const response of [Response.json(reading(301,ts-500)),Response.json(reading(299,ts-1)),Response.json(reading(301,ts+400)),Response.json(invalid),

@@ -2,6 +2,7 @@
    transactions, but no day totals. Index only vault reward events, match
    them to the strategy's lock increase, and obtain amounts from tx_lookup.
    A matching pair of logs also covers older or temporarily unindexed calls. */
+import {KATANA_USD_POOLS} from './_katana-config.mjs';
 import {KAT,ESCROW} from '../vkat-core.mjs';
 import {katanaSession} from './_katana-mcp-client.mjs';
 import {publicReadFetch} from './_read-context.mjs';
@@ -86,7 +87,7 @@ export async function readCompounds(rpc,now){
   }
   // A blank result from one provider must not turn into a week of invented zeros.
   if(!rows.length)throw Error('No verified compounds');
-  return {head:head.ts,rows:rows.sort((a,b)=>b.h-a.h)};
+  return {head:head.ts,block:end,rows:rows.sort((a,b)=>b.h-a.h)};
 }
 
 const verified=new Map();
@@ -128,8 +129,45 @@ async function enrich(rows,cache,fetcher,controller){
   }
 }
 
-export async function dailyCompounds({rpc,now=Math.floor(Date.now()/1000),fetcher=publicReadFetch,cache=verified,timeout=8500}={}){
-  const {head,rows}=await readCompounds(rpc,now);
+// Read the same vbUSDC/KAT pool as the holdings card. Both boundary
+// headers proved one block per second. Yesterday closes one block before
+// today's MYT midnight, even if the last compound was hours earlier.
+export async function katDayPrices({head,block},fetcher=publicReadFetch){
+  const midnight=Math.floor((head+OFFSET)/DAY)*DAY-OFFSET;
+  const calls=Array.from({length:7},(_,i)=>{
+    const ts=i===0?head:midnight-(i-1)*DAY-1;
+    return {jsonrpc:'2.0',id:i+1,method:'eth_call',params:[
+      {to:KATANA_USD_POOLS[KAT],data:'0x3850c7bd'},hex(block-(head-ts))]};
+  });
+  const prices=Array(7).fill(null);
+  for(const host of ['rpc.katanarpc.com','747474.rpc.thirdweb.com']){
+    const pending=calls.filter(c=>prices[c.id-1]===null);
+    if(!pending.length)break;
+    try{
+      const batch=[{jsonrpc:'2.0',id:0,method:'eth_chainId',params:[]},...pending];
+      const res=await fetcher('https://'+host,{method:'POST',redirect:'manual',
+        headers:{'content-type':'application/json'},body:JSON.stringify(batch),signal:AbortSignal.timeout(3000)});
+      if(!res.ok||res.redirected)continue;
+      const result=await res.json();
+      if(!Array.isArray(result)||result.length>batch.length)continue;
+      const replies=new Map(result.map(r=>[r.id,r]));
+      if(replies.size!==result.length||replies.get(0)?.error||number(replies.get(0)?.result)!==747474)continue;
+      for(const {id} of pending){
+        const row=replies.get(id),raw=row?.result;
+        if(row?.error||typeof raw!=='string'||!/^0x[0-9a-f]{448}$/i.test(raw))continue;
+        const sqrt=BigInt(raw.slice(0,66));
+        if(sqrt<=0n||sqrt>=(1n<<160n))continue;
+        const ratio=Number(sqrt)/2**96;
+        prices[id-1]=1e12/(ratio*ratio);
+      }
+    }catch{/* A quote outage must not hide the verified KAT amounts. */}
+  }
+  return prices;
+}
+
+export async function dailyCompounds({rpc,now=Math.floor(Date.now()/1000),fetcher=publicReadFetch,cache=verified,timeout=8500,priceSource}={}){
+  const {head,block,rows}=await readCompounds(rpc,now);
+  const quotes=Promise.resolve().then(()=>priceSource?.({head,block})).catch(()=>null);
   const active=new Set(rows.map(r=>r.hash));
   for(const key of cache.keys())if(!active.has(key))cache.delete(key);
   if(rows.some(r=>cache.get(r.hash)!=='indirect'&&cache.get(r.hash)!==r.raw)){
@@ -137,6 +175,7 @@ export async function dailyCompounds({rpc,now=Math.floor(Date.now()/1000),fetche
     try{await enrich(rows,cache,fetcher,controller);}catch{/* Matched chain events remain usable without MCP. */}
     finally{clearTimeout(timer);}
   }
+  const prices=await quotes;
   const days=Array.from({length:7},(_,i)=>{
     const key=date(head-i*DAY),events=rows.filter(r=>r.date===key);
     let raw=0n,mcp=0;
@@ -145,7 +184,9 @@ export async function dailyCompounds({rpc,now=Math.floor(Date.now()/1000),fetche
       if(fromMcp===e.raw){raw+=fromMcp;mcp++;}
       else raw+=e.raw;
     }
-    return {date:key,kat:Number(raw)/1e18,count:events.length,mcp};
+    const kat=Number(raw)/1e18,price=prices?.[i];
+    const usd=kat===0?0:Number.isFinite(price)&&price>0?kat*price:null;
+    return {date:key,kat,usd,count:events.length,mcp};
   });
   return {schemaVersion:'avkat-compounds-v1',at:head,days};
 }
@@ -165,7 +206,7 @@ export function liveCompounds(){
         if(body?.id!==1||body.error||body.result==null)throw Error('Katana read failed');
         return body.result;
       };
-      try{return await dailyCompounds({rpc});}catch{/* Retry a complete interval on a different provider. */}
+      try{return await dailyCompounds({rpc,priceSource:katDayPrices});}catch{/* Retry a complete interval on a different provider. */}
     }
     throw Error('Compounding history unavailable');
   });

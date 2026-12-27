@@ -1,5 +1,5 @@
 /* Load the recorded ledgers only when the calendar is opened. */
-import {earningsDays,mytDate} from './earnings-core.mjs?v=237';
+import {earningsDays,mytDate} from './earnings-core.mjs?v=238';
 import {t,money,line,stamp,signed,action,option,title,note,zh} from './planner-kit.mjs';
 
 const mount=document.querySelector('[data-earnings-calendar]');
@@ -58,8 +58,8 @@ dialog.addEventListener('click',e=>{
 
 function renderCalendar(root,{days,missing}){
   const keys=[...days.keys()].sort(),today=mytDate(Date.now()/1000);
-  const labels={change:t('Total value change','总价值变动'),wallet:t('Wallet value','钱包价值'),
-    defi:t('DeFi position value','DeFi 仓位价值'),paid:t('LP fees collected','已领取 LP 手续费')};
+  const labels={change:t('Total value change','总价值变动'),wallet:t('Wallet change','钱包价值变动'),
+    defi:t('DeFi position change','DeFi 仓位价值变动'),paid:t('LP fees collected','已领取 LP 手续费')};
   let selected=keys.filter(k=>k<=today&&days.get(k).ts).at(-1)||keys.at(-1);
   let month=selected.slice(0,7),mode='change';
   root.innerHTML='<div class="pl-month">'+action('prev','‹')+'<strong></strong>'+action('next','›')+'</div>'+
@@ -78,11 +78,11 @@ function renderCalendar(root,{days,missing}){
     html+='<i></i>'.repeat((date.getUTCDay()+6)%7);
     for(let i=1;i<=count;i++){
       const key=month+'-'+String(i).padStart(2,'0'),d=days.get(key);
-      const value=d?.[mode],showSign=mode==='change';
+      const value=d?.[mode];
       const compact=Number.isFinite(value)?value.toLocaleString('en-US',{notation:'compact',
-        maximumSignificantDigits:3,signDisplay:showSign?'exceptZero':'auto'}):'—';
-      html+='<button type="button" data-day="'+key+'" aria-label="'+key+' '+money(value)+'" aria-pressed="'+(key===selected)+'"'+
-        (!d?' disabled':'')+'><span>'+i+'</span><b class="'+(showSign&&value>0?'pl-up':showSign&&value<0?'pl-down':'')+'">'+compact+'</b></button>';
+        maximumSignificantDigits:3,signDisplay:'exceptZero'}):'—';
+      html+='<button type="button" data-day="'+key+'" aria-label="'+key+' '+(value>0?'+':'')+money(value)+'" aria-pressed="'+(key===selected)+'"'+
+        (!d?' disabled':'')+'><span>'+i+'</span><b class="'+(value>0?'pl-up':value<0?'pl-down':'')+'">'+compact+'</b></button>';
     }
     grid.innerHTML=html;
   };
@@ -90,8 +90,8 @@ function renderCalendar(root,{days,missing}){
     const el=root.querySelector('#pl-day'),d=days.get(selected);
     if(!d){el.innerHTML=note(t('No recorded days in this month.','本月暂无记录。'));return;}
     el.innerHTML=title(d.ts?stamp(d.ts):selected+' · MYT')+
-      line(labels.change,signed(d.change))+line(labels.wallet,money(d.wallet))+
-      line(labels.defi,money(d.defi))+line(labels.paid,money(d.paid));
+      line(labels.change,signed(d.change))+line(labels.wallet,signed(d.wallet))+
+      line(labels.defi,signed(d.defi))+line(labels.paid,signed(d.paid));
   };
   const navigate=by=>{
     const d=new Date(month+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+by);

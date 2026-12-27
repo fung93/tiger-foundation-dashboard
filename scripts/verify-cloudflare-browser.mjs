@@ -114,10 +114,13 @@ try{
     if(path==='/vkat.html'){
      const cards=[...document.querySelectorAll('#network .overview-value,#personalAvkat .overview-value')];
      const compoundDays=document.querySelectorAll('#compoundRows tr').length;
+     const priced=el=>/^\$[\d,]+\.\d{2}$/.test(el?.textContent.trim()||'');
+     const pricedDays=[...document.querySelectorAll('#compoundRows td:nth-child(3)')].filter(priced).length;
+     const hasValues=priced(document.getElementById('avkatUsd'))&&priced(document.getElementById('compoundTotalUsd'));
      const compoundStatus=document.getElementById('compoundHistory')?.dataset.state;
-     return {live:document.getElementById('vkatStamp')?.dataset.state==='live',compoundDays,compoundStatus,
+     return {live:document.getElementById('vkatStamp')?.dataset.state==='live',compoundDays,compoundStatus,pricedDays,hasValues,
        rendered:!document.querySelector('#lending,#strategy,a[href="/kat.html"]')&&cards.length===4&&cards.every(card=>/^[0-9]/.test(card.textContent.trim()))
-         &&compoundDays===7&&compoundStatus==='ready'&&!document.querySelector('#revenueRows'),healthWarning:!!document.querySelector('#vkatHealth.on')};
+         &&compoundDays===7&&pricedDays===7&&hasValues&&compoundStatus==='ready'&&!document.querySelector('#revenueRows'),healthWarning:!!document.querySelector('#vkatHealth.on')};
     }
     const money=id=>/^[-+]?\$[\d,]/.test(document.getElementById(id)?.textContent||'');
     const logo=document.querySelector('.uni-watermark'),cards=[...document.querySelectorAll('main .card,main .lpw')];
@@ -146,6 +149,9 @@ try{
        .waitFor({timeout:16000}).then(()=>true,()=>false);
      const options=await page.locator('.pl-dialog [name=series] option').evaluateAll(opts=>opts.map(o=>o.value));
      state.earningsCalendar&&=options.join(',')==='change,wallet,defi,paid'&&!await page.locator('.pl-dialog input').count();
+     const signedChanges=await page.locator('#pl-day .pl-line').evaluateAll(rows=>rows.length===4&&
+       rows.every(row=>/^([+-]\$[\d,.]+|\$0\.00|—)$/.test(row.lastElementChild?.textContent.trim()||'')));
+     state.earningsCalendar&&=signedChanges;
      await page.keyboard.press('Escape');
      state.earningsCalendar&&=period.join('')===(await page.locator('#earnLabel').allTextContents()).join('');
     }

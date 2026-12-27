@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/lpcards.css?v=196">
 <link rel="stylesheet" href="/lpbook.css">
-<link rel="stylesheet" href="/vkat.css?v=237">
+<link rel="stylesheet" href="/vkat.css?v=238">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/katana.css?v=227">
 <script src="/i18n-zh.js?v=227"></script>
@@ -62,23 +62,33 @@
       <div class="card overview-card"><div class="metric-label">avKAT / KAT</div><div class="overview-value">—</div><div class="metric-sub">&nbsp;</div></div>
     </div>
     <div class="kat-overview avkat-overview" id="personalAvkat" aria-live="polite">
-      <div class="card overview-card"><div class="metric-label">Your avKAT</div><div class="overview-value">—</div><div class="metric-sub">Wallet + lending collateral</div></div>
+      <div class="card overview-card">
+        <div class="avkat-values">
+          <div><div class="metric-label">Your avKAT</div><div class="overview-value">—</div></div>
+          <div data-i18n-skip><div class="metric-label" id="avkatUsdLabel">Total value</div><div id="avkatUsd">—</div></div>
+        </div>
+        <div class="metric-sub">Wallet + lending collateral</div>
+      </div>
     </div>
     <noscript><div class="card">Turn on JavaScript to read Katana network data.</div></noscript>
     <section id="compoundHistory" data-i18n-skip aria-labelledby="compoundTitle">
       <h2 id="compoundTitle">Daily avKAT compounding</h2>
       <div class="card compound-card">
         <table class="compound-table">
-          <thead><tr><th scope="col" id="compoundDate">Date · MYT</th><th scope="col" id="compoundAmount">KAT reinvested in the vault</th></tr></thead>
+          <thead><tr><th scope="col" id="compoundDate">Date · MYT</th><th scope="col" id="compoundAmount">Vault total (KAT)</th><th scope="col" id="compoundUsd">Value (USD)</th></tr></thead>
           <tbody id="compoundRows"></tbody>
+          <tfoot id="compoundTotal" hidden><tr>
+            <th scope="row" id="compoundTotalLabel">7-day total</th>
+            <td id="compoundTotalKat">—</td><td id="compoundTotalUsd">—</td>
+          </tr></tfoot>
         </table>
         <p id="compoundStatus" role="status">Loading…</p>
       </div>
     </section>
   </section>
 </main>
-<script type="module" src="/vkat.js?v=237"></script>
-<script type="module" src="/avkat-daily.js?v=237"></script>
+<script type="module" src="/vkat.js?v=238"></script>
+<script type="module" src="/avkat-daily.js?v=238"></script>
 <script src="/agent-launcher.js" defer></script>
 </body>
 </html>
