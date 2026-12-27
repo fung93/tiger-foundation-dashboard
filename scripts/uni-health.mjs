@@ -37,11 +37,33 @@ export function uniHealth(kind,book){
  return result;
 }
 
+// Use the verified source times, not the workflow start or last attempt.
+// Recheck after the queue has checked out the latest main branch.
+export function uniRefreshDue(kind,book,now=Date.now()){
+ if(!['pools','trades'].includes(kind))throw Error('Choose pools or trades');
+ if(!uniHealth(kind,book).ok)return true;
+ const stale=ts=>!Number.isSafeInteger(ts)||ts*1000>now||now-ts*1000>=45*60000;
+ if(kind==='trades')return ['base','bnb'].some(key=>stale(book.chains[key].ts));
+ return book.chains.some(c=>c.remainingPoolBlocks>0)||book.pools.some(p=>
+   p.retained||stale(p.at)||p.tradingWindow?.toTs!==p.at||p.feeWindow?.toTs!==p.at||
+   p.feeWindow.toBlock!==p.block||p.tradingWindow.fromTs!==p.feeWindow.fromTs||
+   !book.chains.some(c=>c.key===p.chain&&c.block===p.block&&c.at===p.at));
+}
+
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
  const kind=process.argv[2];
- if(!['trades','strategy','pools'].includes(kind))throw Error('Unknown UNI collector');
- const book=JSON.parse(await readFile(new URL('../uni-'+kind+'.json',import.meta.url),'utf8'));
- const result=uniHealth(kind,book);
- console.log(JSON.stringify(result));
- if(!result.ok)process.exitCode=1;
+ const saved=async name=>JSON.parse(await readFile(new URL('../uni-'+name+'.json',import.meta.url),'utf8'));
+ if(kind==='due'){
+  for(const name of ['pools','trades']){
+   let due=true;
+   try{due=uniRefreshDue(name,await saved(name));}
+   catch{/* Let the independent writer validate the file and report the error. */}
+   console.log(name+'='+due);
+  }
+ }else{
+  if(!['trades','strategy','pools'].includes(kind))throw Error('Unknown UNI collector');
+  const result=uniHealth(kind,await saved(kind));
+  console.log(JSON.stringify(result));
+  if(!result.ok)process.exitCode=1;
+ }
 }

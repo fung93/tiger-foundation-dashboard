@@ -1,5 +1,6 @@
 name: Update UNI trade history
 on:
+  workflow_call:
   workflow_dispatch:
   # Resume an interrupted wallet scan when the independent pool job finishes.
   workflow_run:
@@ -32,7 +33,7 @@ jobs:
           node-version: 20
       - name: Record confirmed on-chain UNI swaps
         env:
-          UNI_POOL_WAKE: ${{ github.event_name == 'workflow_run' }}
+          UNI_POOL_WAKE: ${{ github.event_name == 'workflow_run' || github.event_name == 'schedule' }}
         run: node scripts/uni-trades.mjs
       - name: Save independent UNI trade ledger
         run: |

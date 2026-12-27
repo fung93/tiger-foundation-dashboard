@@ -1,6 +1,7 @@
 name: Update UNI pool readings
 
 on:
+  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: '31 * * * *'
@@ -37,6 +38,8 @@ jobs:
           node-version: 20
       - name: Read public UNI pools
         id: pools
+        env:
+          UNI_SCHEDULED: ${{ github.event_name == 'schedule' }}
         run: node scripts/uni-pools.mjs
       - name: Record verified pool ticks, liquidity and fee growth
         run: node scripts/uni-pool-history.mjs

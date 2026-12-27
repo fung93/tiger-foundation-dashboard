@@ -28,6 +28,9 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      pools: ${{ steps.uni.outputs.pools }}
+      trades: ${{ steps.uni.outputs.trades }}
     steps:
       # A previous run may have saved a newer checkpoint while this run waited.
       - uses: actions/checkout@v4
@@ -60,6 +63,11 @@ jobs:
         with:
           node-version: 20
 
+      - name: Check for overdue UNI readings on the dashboard schedule
+        id: uni
+        if: github.event_name == 'schedule'
+        run: node scripts/uni-health.mjs due >> "$GITHUB_OUTPUT"
+
       - name: Pull on-chain data
         if: steps.due.outputs.go == 'true'
         run: node scripts/update-data.mjs
@@ -86,3 +94,14 @@ jobs:
       # report the incomplete reading instead of a misleading green workflow.
       - name: Verify saved LP history coverage
         run: node scripts/lpbook-health.mjs
+
+  # Only a direct scheduled wake may start the fallback. A collector
+  # completion cannot trigger another round. Reuse the normal writer queues.
+  uni-pools:
+    needs: update
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.update.outputs.pools == 'true' }}
+    uses: ./.github/workflows/update-uni-pools.yml
+  uni-wallet:
+    needs: [update, uni-pools]
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.update.outputs.trades == 'true' }}
+    uses: ./.github/workflows/update-uni-trades.yml

@@ -5,12 +5,17 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {readUniPools} from '../api/_uni-reader.mjs';
 import {decodePoolCheckpoint,encodePoolCheckpoint} from '../api/_uni-pool-checkpoint.mjs';
 import {validateUniSnapshot,mergeUniSnapshots} from '../uni-core.mjs';
+import {uniRefreshDue} from './uni-health.mjs';
 
-export async function updateUniPools(root,{read=readUniPools,now=Date.now,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+export async function updateUniPools(root,{read=readUniPools,now=Date.now,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)),scheduled=false}={}){
   const file=resolve(root,'uni-pools.json'),checkpoint=resolve(root,'uni-bnb-logs.json'),baseFile=resolve(root,'uni-base-logs.json');
   const saved=validateUniSnapshot(JSON.parse(readFileSync(file,'utf8')));
   const poolLogCache=existsSync(checkpoint)?decodePoolCheckpoint(JSON.parse(readFileSync(checkpoint,'utf8'))):new Map();
   const basePoolLogCache=existsSync(baseFile)?decodePoolCheckpoint(JSON.parse(readFileSync(baseFile,'utf8')),8453):new Map();
+  if(scheduled&&!uniRefreshDue('pools',saved,now())&&saved.pools.every(p=>{
+    const entry=(p.chain==='base'?basePoolLogCache:poolLogCache).get(p.pool);
+    return entry?.end===p.block&&entry.tip.hash===p.blockHash;
+  }))return saved;
   // Allow a second pass after a slow initial day scan. Leave time for
   // validating and saving the snapshot before the workflow timeout.
   const deadline=now()+390000;
@@ -41,4 +46,4 @@ export async function updateUniPools(root,{read=readUniPools,now=Date.now,sleep=
   return merged;
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)
-  await updateUniPools(resolve(dirname(fileURLToPath(import.meta.url)),'..'));
+  await updateUniPools(resolve(dirname(fileURLToPath(import.meta.url)),'..'),{scheduled:process.env.UNI_SCHEDULED==='true'});

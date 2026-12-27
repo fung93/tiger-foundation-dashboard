@@ -28,6 +28,19 @@ const strategy = workflow('uni-strategy');
 assert.ok(strategy.includes('workflows: [Update UNI trade history, Update UNI pool readings]'));
 assert.ok(strategy.includes("UNI_POOL_WAKE: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Update UNI pool readings' }}"));
 
+const dashboard=workflow('data');
+assert.ok(dashboard.includes("id: uni\n        if: github.event_name == 'schedule'\n        run: node scripts/uni-health.mjs due"));
+for(const kind of ['trades','pools']){
+  const collector=workflow('uni-'+kind);
+  assert.match(collector,/^  workflow_call:$/m);
+  assert.ok(collector.includes("github.event_name == 'schedule'"));
+  assert.ok(dashboard.includes(kind+": ${{ steps.uni.outputs."+kind+" }}"));
+  assert.ok(dashboard.includes("!cancelled() && github.event_name == 'schedule' && needs.update.outputs."+kind+
+    " == 'true' }}\n    uses: ./.github/workflows/update-uni-"+kind+".yml"),
+    'Only scheduled dashboard jobs may reuse the '+kind+' writer');
+}
+assert.ok(dashboard.includes('uni-wallet:\n    needs: [update, uni-pools]'));
+
 // Exercise only the real due step against temporary checkpoints. Never start a writer.
 const steps = jobSteps(workflow('data'));
 const due = steps.find(step => step.includes('\n        id: due\n'));

@@ -4,6 +4,8 @@ import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {updateUniTrades} from './uni-trades.mjs';
+import {updateUniPools} from './uni-pools.mjs';
+import {uniRefreshDue} from './uni-health.mjs';
 import {uniFixture} from './fixtures/uni.mjs';
 import {uniTradeFixture,H,hex} from './fixtures/uni-trades.mjs';
 import {emptyUniTradeBook,readUniTradeFeed} from '../api/_uni-trades.mjs';
@@ -21,6 +23,37 @@ const stored=new Map(),edge={
 };
 const f=uniFixture('base',{now:Math.floor(Date.now()/1000),swapCount:2}),head=1000000;
 const pool=await readUniChain(f.chain,f);
+// The dashboard schedule can request a backup refresh. A regular
+// writer may already have filled the gap while that request was queued.
+const other=uniFixture('bnb',{now:f.now}),chains=[pool,await readUniChain(other.chain,other)];
+const book={schemaVersion:1,checkedAt:f.now,chains,pools:chains.flatMap(c=>c.pools)};
+assert.equal(uniRefreshDue('pools',book,(f.now+2699)*1000),false);
+assert.equal(uniRefreshDue('pools',book,(f.now+2700)*1000),true);
+assert.equal(uniRefreshDue('pools',book,(f.now-1)*1000),true);
+for(const change of [
+ s=>s.chains[1].status='partial',s=>s.pools[0].tradingWindow.toTs--,
+ s=>s.pools[1].feeHistoryRetained=true,s=>s.chains[0].block--,s=>s.pools.pop(),
+ s=>s.pools[0].feeWindow.toBlock--,s=>s.pools[1].tradingWindow.fromTs--,
+ s=>s.chains[0].remainingPoolBlocks=1,s=>s.pools[1].retained=true
+]){
+ const incomplete=structuredClone(book);change(incomplete);
+ assert.ok(uniRefreshDue('pools',incomplete,f.now*1000));
+}
+const queued=mkdtempSync(join(tmpdir(),'uni-overdue-'));
+try{
+ writeFileSync(join(queued,'uni-pools.json'),JSON.stringify(book));
+ const run=(age,scheduled=true)=>updateUniPools(queued,{scheduled,now:()=>(f.now+age)*1000,
+  read:async()=>{throw Error('Pool refresh started');}});
+ await assert.rejects(run(20),/Pool refresh started/,'A missing log cache must be rebuilt');
+ for(const p of book.pools){
+  const tip={ts:p.at,number:p.block,hash:p.blockHash};
+  const cache=new Map([[p.pool,{from:p.feeWindow.fromBlock+1,end:p.block,tip,logs:[p.chain==='base'?f.swap:other.swap]}]]);
+  writeFileSync(join(queued,'uni-'+p.chain+'-logs.json'),JSON.stringify(encodePoolCheckpoint(cache,p.chainId)));
+ }
+ assert.deepEqual(await run(20),JSON.parse(JSON.stringify(book)));
+ await assert.rejects(run(2700),/Pool refresh started/);
+ await assert.rejects(run(20,false),/Pool refresh started/,'A direct release or manual check always runs');
+}finally{rmSync(queued,{recursive:true,force:true});}
 const baseProbe=()=>probe('/api/uni?chain=base',{fetcher:async()=>Response.json({chains:[pool],pools:pool.pools})});
 assert.equal((await baseProbe()).ok,true);
 pool.pools[0].tradingRetained=true;
@@ -86,6 +119,7 @@ try{
   }});
  };
  assert.equal((await wake(100)).complete,true);
+ assert.equal((await wake(2699)).complete,true);
  assert.equal(attempts,0);
  await assert.rejects(wake(2700),/New scan started/);
  saved.chains.bnb.head++;

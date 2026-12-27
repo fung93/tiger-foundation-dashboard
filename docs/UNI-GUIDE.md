@@ -10,6 +10,12 @@ A day spans roughly 432,000 Base blocks or 192,000 BNB Chain blocks.
 Each network has its own rolling 24-hour history. After a restart, the
 guide reads only the blocks after the last verified interval when available.
 
+- If the hourly pool or wallet schedule runs late, the existing dashboard
+  schedule also checks both readings. A failed check, incomplete coverage
+  or a source time at least 45 minutes old makes the corresponding update
+  due. Only direct scheduled dashboard runs can request the backup.
+  Each writer checks the latest main branch again after waiting in its
+  normal queue. Manual runs and code releases always refresh.
 - The scheduled job writes compact, public Swap and SetFeeProtocol events
   to `uni-base-logs.json` and `uni-bnb-logs.json`. Each entry records
   a contiguous block interval, including empty blocks, and its pinned chain

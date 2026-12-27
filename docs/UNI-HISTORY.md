@@ -10,9 +10,11 @@ The displayed cost basis still comes from the verified strategy receipts.
 
 The scheduled BNB reader verifies both transfer directions in intervals of
 at most 5,000 blocks. Calls are paced, with smaller requests on narrow
-providers and a cooldown after a quota failure. A completed pool job also
-checks whether the wallet ledger needs a refresh, skipping healthy readings
-under 45 minutes old. Historical inventory backfill has a separate time limit.
+providers and a cooldown after a quota failure. A completed pool job and
+the dashboard schedule also check whether the wallet ledger needs a refresh.
+Scheduled updates skip healthy readings under 45 minutes old. Each run
+checks the latest saved ledger after waiting for any previous writer.
+Historical inventory backfill has a separate time limit.
 
 Regional caches keep completed intervals for up to one day. The cache key
 includes the network and saved ledger digest. The reader rechecks the prior
