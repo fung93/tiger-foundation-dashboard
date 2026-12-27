@@ -1,7 +1,7 @@
 /* UNI guide: deterministic Uniswap V3 position maths. No network or wallet access. */
 import {snapRange,liquidityForCapital,edgeOutcome,tickAtPrice,priceAtTick} from './strategy-core.mjs';
 import {uniEstimatedFeeRate} from './uni-fee-model.mjs?v=231';
-import {forecastUni} from './uni-forecast.mjs';
+import {forecastUni} from './uni-forecast.mjs?v=236';
 export {buildUniFeeHistory} from './uni-fee-model.mjs?v=231';
 
 export const UNI_MODES=['uni','stable','balanced'];
@@ -41,7 +41,7 @@ function uniDepositRange(pool,input){
   const prices=[priceAtTick(lo,pool),priceAtTick(hi,pool)].sort((a,b)=>a-b);
   return {tickLower:lo,tickUpper:hi,lowerPrice:prices[0],upperPrice:prices[1]};
 }
-export function uniEstimate(pool,input,{now=pool.at,history=null,market=null}={}){
+export function uniEstimate(pool,input,{now=pool.at,history=null,market=null,hours=24}={}){
   if(!UNI_MODES.includes(input.mode))return {error:'Choose how you want to deposit first.'};
   if(!(input.amount>0)||!Number.isFinite(input.amount))return {error:'Enter an amount greater than zero.'};
   if(![input.lowerPrice,input.upperPrice].every(n=>Number.isFinite(n)&&n>0))return {error:'Enter a minimum and maximum price greater than zero.'};
@@ -57,7 +57,7 @@ export function uniEstimate(pool,input,{now=pool.at,history=null,market=null}={}
   // Recorded growth excludes protocol fees. Dilution accounts for the new deposit.
   const dilution=pool.activeLiquidity>0?pool.activeLiquidity/(pool.activeLiquidity+pos.liquidity):null;
   const rate=verified?uniEstimatedFeeRate(pool,history,{now}):null;
-  const forecast=verified&&market?forecastUni(pool,market,{now,range,liquidity:pos.liquidity,capital,rate,dilution}):null;
+  const forecast=verified&&market?forecastUni(pool,market,{now,range,liquidity:pos.liquidity,capital,rate,dilution,hours}):null;
   const projected=forecast?.activeFeesPerDay??(verified&&dilution!==null?pos.liquidity*dilution*rate.perLiquidityDay:null);
   const activeFeesPerDay=Number.isFinite(projected)?projected:null,activeApr=activeFeesPerDay===null?null:activeFeesPerDay*365/capital;
   // Keep earnings at the current price separate: outside the range they are

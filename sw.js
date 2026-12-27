@@ -25,11 +25,13 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v235';  /* Roll both LP histories forward and pace wallet checks. */
+var CACHE_VERSION = 'tiger-v236';  /* LP Guide horizons, range comparisons and earnings calendar. */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
 var SHELL_ASSETS = [
+  '/earnings-calendar.js?v=236', '/planner.css?v=236', '/planner-kit.mjs', '/planner-math.mjs',
+  '/earnings-core.mjs', '/planner-guide.mjs',
   '/agent.html',
   '/agent.css',
   '/agent.js',
@@ -74,12 +76,12 @@ var SHELL_ASSETS = [
   '/uni.html',
   '/uni.css?v=231',
   '/icons/uni-mark.svg',
-  '/uni.js?v=235',
-  '/uni-core.mjs?v=231',
+  '/uni.js?v=236',
+  '/uni-core.mjs?v=236',
   '/uni-fee-model.mjs?v=231',
-  '/uni-forecast.mjs',
-  '/uni-predictions.mjs',
-  '/uni-zh.js?v=231',
+  '/uni-forecast.mjs?v=236',
+  '/uni-predictions.mjs?v=236',
+  '/uni-zh.js?v=236',
   '/uni-refresh.mjs?v=190',
   '/uni-trade.html',
   '/uni-trade.css?v=224',

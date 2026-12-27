@@ -18,9 +18,10 @@
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/uni-trade.css?v=224">
 <script src="/i18n-zh.js?v=227"></script>
-<script src="/uni-zh.js?v=231"></script>
+<script src="/uni-zh.js?v=236"></script>
 <script src="/i18n.js?v=227"></script>
 <link rel="stylesheet" href="/i18n.css?v=227">
+<link rel="stylesheet" href="/planner.css?v=236">
 </head>
 <body class="themed-page">
 <header class="tf-status-header"><div class="hdr-inner">
@@ -48,12 +49,12 @@
     <button class="uni-link" id="clearSaved" type="button" hidden>Clear saved estimates</button>
   </details>
   <details class="uni-method"><summary>How the estimates work</summary><p>These are Uniswap V3 pools discovered from the official factories. Supported stablecoins are USDC, USDT, DAI and USDbC where available. Other exchanges and V4 pools are not included.</p><p>Pool volume counts each swap input once over a complete recent day, marked at the reading’s UNI price. Pool fee totals estimate LP fees from swap inputs and the protocol fee split in effect for each swap; tiny per-swap rounding differences can remain. The recorded fee/volume period is shown separately from the current TVL reading.</p><p>Your estimate prefers recorded fee-growth counters. If archive access fails, a conservative estimate uses verified swaps without a liquidity-boundary crossing; trades with unknown liquidity are excluded. Usable recorded readings remain available for up to eight hours, with their original time shown. They are labeled Recorded rather than Live.</p>
-  <p>While in range shows a full day of active fees. The guide weights the latest 24 hours at 50%, the past 7 days at 30% and the past 30 days at 20%. Sparse windows get less weight. Prior verified LP earnings and pool history can temper a high rate. Weak current rates and conservative swap readings are protected.</p>
+  <p>While in range assumes the position earns fees for the entire selected period. The guide weights the latest 24 hours at 50%, the past 7 days at 30% and the past 30 days at 20%. Sparse windows get less weight. Prior verified LP earnings and pool history can temper a high rate. Weak current rates and conservative swap readings are protected.</p>
   <p>To estimate dilution from your deposit, the guide uses current liquidity and past active liquidity sampled inside your range. These snapshots miss changes between readings. Outside your range, current earnings are zero.</p>
-  <p>The next 24 hours replay past daily price moves from the current tick. The guide interpolates between readings, skips gaps over 12 hours and requires three sampled days. Expected fees reflect average time in range. Conservative and optimistic scenarios use the 20th and 80th percentiles of historical fee and timing combinations. Actual fees can fall outside these estimates.</p>
+  <p>Each forecast replays past price moves of the selected duration from the current price. The guide interpolates between readings, skips gaps longer than 2–12 hours depending on the duration and requires at least three different starting dates. Expected fees reflect average time in range. Conservative and optimistic scenarios use the 20th and 80th percentiles of historical fee and timing combinations. Actual fees can fall outside these estimates.</p>
   <p>APR annualizes one day of fees on the initial deposit, without compounding or transaction costs. The pool header shows the recorded pool-wide APR.</p><p>You can set both prices for any starting asset. Uniswap rounds your range to usable prices. Below the range you hold UNI, inside it you hold both tokens, and above it you hold the stablecoin. The guide estimates any conversion at the displayed price and excludes swap costs and slippage.</p><p>Prices are quoted in the paired stablecoin per UNI; dollar values use token prices at the reading and assume that stablecoin is worth $1. BNB Chain uses Binance-Peg tokens; Base USDT is a bridged token. Edge P&amp;L compares position value at the chosen boundary with its value at deposit, excluding fees, gas and swaps. A lower boundary does not cap losses if UNI falls further.</p></details>
 </main>
 <span class="uni-watermark" aria-hidden="true"></span>
-<script type="module" src="/uni.js?v=235"></script>
+<script type="module" src="/uni.js?v=236"></script>
 </body>
 </html>

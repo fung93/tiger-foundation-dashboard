@@ -163,7 +163,7 @@ export async function readMorpho({ block = 'latest', wallet = WALLET, ...rpcOpti
       loan_usd: loanUsd, collateral_price_usd: colUsd, avkat_rate: avkatRate,
       liquidity_amount: units(liquidityRaw, p.m.loan_decimals), oracle: p.oracle, interest_accrued: true,
       ...(katUsd === null || colUsd === null ? { valuation_error: 'Market USD price could not be read; token health remains available' } : {}),
-      raw: { collateral: String(p.collateral), borrow_shares: String(p.shares), debt: String(debtRaw), oracle_price: String(priceRaw),
+      raw: { collateral: String(p.collateral), supply_shares: String(p.supplyShares), borrow_shares: String(p.shares), debt: String(debtRaw), oracle_price: String(priceRaw),
         lltv: String(p.lltvRaw), liquidation_debt: String(liqRaw), total_borrow_assets: String(tBA), total_borrow_shares: String(tBS),
         total_supply_assets: String(tSA), total_supply_shares: String(tSS), liquidity: String(liquidityRaw) },
     };

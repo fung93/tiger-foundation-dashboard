@@ -73,6 +73,15 @@ try{
        return cards.some(card=>{
          if(!card.classList.contains('open'))card.querySelector('.pool-head').click();
          card.querySelector('input[value="balanced"]').click();
+         // A short history can legitimately have no path-based forecast yet.
+         // Check selection and the conditional fee estimate at every duration.
+         if(!card.querySelector('.pl-compare:not([hidden]) summary'))return false;
+         for(const hours of [1,3,6,12,168,24]){
+           const button=card.querySelector('[data-hours="'+hours+'"]');
+           if(!button)return false;
+           button.click();
+           if(button.getAttribute('aria-pressed')!=='true'||!card.querySelectorAll('.uni-result-value')[2]?.textContent.includes('$'))return false;
+         }
          const scenarios=[...card.querySelectorAll('.uni-scenario')];
          return scenarios.length===3&&scenarios.every(row=>row.textContent.includes('%')&&row.textContent.includes('$'));
        });
@@ -127,6 +136,17 @@ try{
     const box=clock.getBoundingClientRect(),row=header.querySelector('.hdr-inner').getBoundingClientRect();
     return header.getBoundingClientRect().top===0&&box.top>=0&&box.bottom<=row.bottom+1&&Math.abs(box.right-row.right)<1;
    });
+   if(path==='/'||path==='/lp.html'){
+    const calendar=page.locator('[data-earnings-calendar] button');
+    state.earningsCalendar=await calendar.isVisible();
+    if(state.earningsCalendar&&path==='/lp.html'){
+     await calendar.click({timeout:5000});
+     state.earningsCalendar=await page.locator('.pl-dialog[open] .pl-calendar button[aria-pressed="true"]')
+       .waitFor({timeout:16000}).then(()=>true,()=>false);
+     await page.keyboard.press('Escape');
+    }
+    state.rendered&&=state.earningsCalendar;
+   }
    if(path==='/vkat.html'){
     const removed=await context.request.get(WEBSITE+'/kat.html',{maxRedirects:0,timeout:15000});
     state.katTradesRemoved=[404,410].includes(removed.status());

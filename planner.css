@@ -1,0 +1,86 @@
+/* Shared, compact analysis controls. Keep the existing account header untouched. */
+[data-earnings-calendar],.pl-dialog,.pl-compare,.pl-periods,.pl-scenario-note,.pl-period-label{
+  --pl-gold:var(--gold,#d6b97b);--pl-line:var(--line,var(--border,#282724));
+  --pl-text:var(--text,#f2f0eb);--pl-muted:color-mix(in srgb,var(--pl-text) 64%,transparent);
+  --pl-tint:color-mix(in srgb,var(--pl-gold) 8%,transparent);
+  font:400 13px/1.5 var(--sans,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums;
+  color:var(--pl-text);letter-spacing:normal;text-transform:none;text-align:left;min-width:0;
+}
+.pl-zh,html[lang="zh-CN"] .pl-en{display:none}
+html[lang="zh-CN"] .pl-zh{display:inline}
+[data-earnings-calendar]{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 18px}
+[data-earnings-calendar]:empty{display:none}
+.pl-btn,.pl-periods button,.pl-head button,.pl-calendar button{
+  appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  border:1px solid var(--pl-line);border-radius:10px;background:transparent;color:var(--pl-text);
+  font:500 12px/1.25 var(--sans,Inter,system-ui,sans-serif);min-height:39px;margin:0;
+  padding:8px 13px;text-align:center;cursor:pointer;letter-spacing:normal;text-transform:none;
+}
+.pl-btn svg{color:var(--pl-gold);flex:none}
+.pl-btn:hover,.pl-dialog button:hover,.pl-periods button:hover,.pl-periods [aria-pressed=true],.pl-dialog button[aria-pressed=true]{
+  border-color:color-mix(in srgb,var(--pl-gold) 66%,transparent);color:var(--pl-gold);background:var(--pl-tint)}
+:is(.pl-dialog,.pl-compare,[data-earnings-calendar],.pl-periods) :focus-visible{outline:2px solid var(--pl-gold);outline-offset:2px}
+.pl-dialog{position:fixed;inset:0;width:min(660px,calc(100% - 26px));max-width:unset;box-sizing:border-box;
+  max-height:88vh;max-height:88dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  color-scheme:dark;margin:auto;padding:0;background:var(--card,#0e0e0f);border:1px solid var(--pl-line);
+  box-shadow:0 30px 105px #000b;border-radius:20px;isolation:isolate}
+.pl-dialog:not([open]),.pl-compare[hidden],.pl-fields[hidden]{display:none}
+.pl-dialog::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(6px)}
+body:has(.pl-dialog[open]){overflow:hidden}
+.pl-head,.pl-month{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pl-head{position:sticky;top:0;background:var(--card,#0e0e0f);padding:16px 24px;border-bottom:1px solid var(--pl-line);z-index:3}
+.pl-head h2{color:var(--pl-text);font:400 30px/1.1 var(--serif,Georgia,serif);letter-spacing:-.02em;text-transform:none;margin:0}
+.pl-head button{border-radius:50%;width:40px;height:40px;padding:0;font-size:22px;font-weight:300;flex:none}
+.pl-body{padding:21px 24px 24px}
+.pl-note,.pl-results .pl-note{margin:12px 0 0;line-height:1.65;color:var(--pl-muted);font-size:12px;overflow-wrap:anywhere}
+.pl-note:first-child{margin-top:0}
+.pl-note:empty{display:none}
+.pl-title{font:500 15px/1.45 var(--sans,Inter,sans-serif);color:var(--pl-gold);margin:24px 0 7px;letter-spacing:0}
+.pl-period-label{margin:20px 0 6px;color:var(--pl-muted);font-size:12px}
+.pl-periods{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.pl-periods button{padding:7px 0}
+.pl-scenario-note{margin-top:15px;border-top:1px solid var(--pl-line);padding-top:13px;font-size:12px}
+.pl-scenario-note .pl-note{margin-top:4px}
+.pl-compare{margin-top:18px;padding:0 15px;border:1px solid var(--pl-line);border-radius:12px}
+.pl-compare[open]{padding-bottom:16px}
+.pl-compare summary{cursor:pointer;color:var(--pl-gold);font-size:13px;font-weight:500;padding:14px 0}
+.pl-compare .pl-fields{margin:0 0 12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.pl-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:14px;margin:16px 0}
+.pl-field,.pl-compare .pl-field{display:flex;flex-direction:column;min-width:0;color:var(--pl-muted);font-size:12px;line-height:1.4;gap:6px;margin:0}
+.pl-body>.pl-field{margin:14px 0}
+.pl-field input,.pl-field select,.pl-compare .pl-field :is(input,select){
+  width:100%;min-width:0;border:1px solid color-mix(in srgb,var(--pl-text) 16%,transparent);
+  background:var(--bg,#070708);color:var(--pl-text);color-scheme:dark;font:400 15px/1.2 var(--sans,Inter,sans-serif);
+  min-height:44px;box-sizing:border-box;margin:0;border-radius:9px;padding:10px 11px;text-overflow:ellipsis}
+.pl-line,.pl-matrix>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--pl-line)}
+.pl-line>span,.pl-matrix>div>span{color:var(--pl-muted)}
+.pl-line b,.pl-matrix b{font-weight:500;text-align:right;overflow-wrap:anywhere}
+.pl-matrix>div{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px}
+.pl-matrix>div:first-child{color:var(--pl-gold)}
+.pl-up{color:var(--up,var(--green,#6fcf97))}
+.pl-down{color:var(--down,var(--red,#e0796d))}
+.pl-callout{padding:12px 16px;border:1px solid var(--pl-line);border-radius:10px;color:var(--pl-gold);background:var(--pl-tint);margin:14px 0;overflow-wrap:anywhere}
+.pl-month strong{font-size:17px;font-weight:500}
+.pl-month button{font-size:19px}
+.pl-dialog button:disabled{opacity:.34;pointer-events:none}
+.pl-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center;margin-top:16px}
+.pl-calendar>span{font-size:11px;color:var(--pl-muted)}
+.pl-calendar button{flex-direction:column;padding:6px 0;gap:4px;min-height:56px;min-width:0;font-size:11px}
+.pl-calendar b{font-weight:500}
+.pl-calendar button>span{color:var(--pl-muted)}
+@media(max-width:560px){
+  [data-earnings-calendar]{gap:6px;justify-content:flex-start;margin:10px 0 14px}
+  .pl-btn{padding:9px 10px;min-height:42px;font-size:11px;gap:5px}
+  .pl-periods{gap:4px}
+  .pl-compare .pl-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .pl-compare label:first-child{grid-column:1/-1}
+  .pl-compare{padding-left:10px;padding-right:10px}
+  .pl-body,.pl-head{padding:14px}
+  .pl-head h2{font-size:25px}
+  .pl-fields{gap:10px}
+  .pl-field input,.pl-field select,.pl-compare .pl-field :is(input,select){font-size:16px}
+  .pl-line,.pl-matrix{font-size:12px}
+  .pl-calendar{gap:2px}
+  .pl-calendar button{font-size:10px;min-height:46px;border-radius:6px}
+  .pl-calendar b{font-size:clamp(8px,2.4vw,11px)}
+}

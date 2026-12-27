@@ -1,6 +1,6 @@
 // Calculator forecasts stay on this browser. They never condition a new
 // estimate or enter LP Book. Compare only against independently settled LPs.
-import {observationKey,poolKey} from './uni-forecast.mjs';
+import {observationKey,poolKey,PERIODS} from './uni-forecast.mjs?v=236';
 
 const DAY=86400;
 export const STORAGE_KEY='tf_uni_predictions_v1',MAX_SAVED=100;
@@ -10,7 +10,7 @@ function valid(f){
     &&[f.at,f.block].every(v=>Number.isSafeInteger(v)&&v>0)
     &&Number.isInteger(f.lo)&&Number.isInteger(f.hi)&&f.lo>=-887272&&f.hi<=887272&&f.lo<f.hi
     &&[f.capital,f.usd0,f.usd1,f.lowerPrice,f.upperPrice].every(positive)&&f.lowerPrice<f.upperPrice
-    &&Number.isFinite(f.daily)&&f.daily>=0;
+    &&Number.isFinite(f.daily)&&f.daily>=0&&PERIODS.includes(f.hours??24);
 }
 export function savedPredictions(json,now){
   const list=JSON.parse(json||'[]');
@@ -20,7 +20,7 @@ export function capturePrediction(pool,result,at){
   if(!result?.forecast?.expected||pool.at>at||at-pool.at>8*3600)return null;
   const {tickLower:lo,tickUpper:hi,lowerPrice,upperPrice}=result.range;
   const f={key:poolKey(pool),at,block:pool.block,lo,hi,lowerPrice,upperPrice,capital:result.capitalUsd,
-    usd0:pool.token0.usd,usd1:pool.token1.usd,daily:result.forecast.expected.daily};
+    usd0:pool.token0.usd,usd1:pool.token1.usd,daily:result.forecast.expected.daily,hours:result.forecast.hours??24};
   return valid(f)?f:null;
 }
 
