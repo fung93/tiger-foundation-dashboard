@@ -1,3 +1,4 @@
+import {publicReadStats} from './_read-context.mjs';
 import {CFG,pad} from './_core.mjs';
 import {UNI_CHAINS} from './_uni-config.mjs';
 import {createUniTransferBatch} from './_uni-transfers.mjs';
@@ -38,11 +39,25 @@ export async function scanUniFlows(book,chain,rpc,tip,{job=false,maxWindows=32,r
  for(let done=0;state.transferCursor<tip.number&&done<maxWindows;){
   // Leave a margin for the last archive interval. Resume on the next wake.
   if(paced&&!recent&&done>0&&Date.now()+5000>=until)break;
+  if(recent&&chain.key==='bnb'&&done>0){
+   const stats=publicReadStats();
+   // Yield a verified prefix while there is still room to store it. Keep
+   // receipt verification atomic once the next interval starts.
+   if(Date.now()+1200>=until||stats&&stats.limit-stats.used<5)break;
+  }
   // Commit each recent interval before starting another. A later timeout
   // must not discard an already verified prefix on either network.
   const windows=Array.from({length:Math.min(recent||chain.key==='bnb'?1:20,maxWindows-done,Math.ceil((tip.number-state.transferCursor)/windowBlocks))},(_,i)=>({from:state.transferCursor+1+i*windowBlocks,to:Math.min(tip.number,state.transferCursor+(i+1)*windowBlocks)}));
-  const filters=windows.flatMap(w=>[1,2].map(side=>{const topics=[TRANSFER,null,null];topics[side]=owners.map(o=>'0x'+pad(o));return {address:chain.uni.address,topics,fromBlock:hex(w.from),toBlock:hex(w.to)};})),results=await read(filters);
-  if(!Array.isArray(results)||results.length!==filters.length)throw Error('Incomplete UNI transfer interval');
+  const filters=windows.flatMap(w=>[1,2].map(side=>{const topics=[TRANSFER,null,null];topics[side]=owners.map(o=>'0x'+pad(o));return {address:chain.uni.address,topics,fromBlock:hex(w.from),toBlock:hex(w.to)};}));
+  const result=await read(filters);
+  let results=result;
+  if(!Array.isArray(result)&&recent&&chain.key==='bnb'&&windows.length===1&&Number.isSafeInteger(result?.through)){
+   const w=windows[0];
+   if(result.through<w.from||result.through>w.to)throw Error('Invalid UNI transfer interval');
+   w.to=result.through;
+   results=result.rows;
+  }
+  if(!Array.isArray(results)||results.length!==filters.length||!results.every(Array.isArray))throw Error('Incomplete UNI transfer interval');
   for(let index=0;index<windows.length;index++){
    const w=windows[index],logs=[...results[index*2],...results[index*2+1]],flows=[],trades=[];
    for(const l of logs){const n=Number(BigInt(l.blockNumber));if(l.removed||l.address?.toLowerCase()!==chain.uni.address||!hash(l.transactionHash)||!hash(l.blockHash)||n<w.from||n>w.to||l.topics?.[0]!==TRANSFER||l.topics.length!==3||!l.topics.slice(1).some(t=>owners.includes('0x'+t.slice(-40).toLowerCase())))throw Error('Unverified UNI transfer log');}

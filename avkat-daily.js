@@ -13,7 +13,7 @@ function render(){
   $('compoundAmount').textContent=t('Vault total (KAT)','金库合计 (KAT)');
   $('compoundUsd').textContent=t('Value (USD)','价值 (USD)');
   $('compoundTotalLabel').textContent=t('7-day total','7 天合计');
-  const fresh=validCompounds(reading);
+  const fresh=validCompounds(reading)&&!reading.saved;
   section.dataset.state=failed||!fresh?(reading?'saved':failed?'unavailable':'loading'):'ready';
   if(!reading){
     status.textContent=failed?t('Retrying…','正在重试…'):t('Loading…','加载中…');
@@ -48,11 +48,11 @@ async function refresh(){
     const response=await fetch('/api/vkat?view=compounding',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(24000)});
     if(!response.ok||!/^application\/json\b/i.test(response.headers.get('content-type')||''))throw Error();
     const next=await response.json();
-    if(!validCompounds(next)||reading&&next.at<reading.at)throw Error();
-    reading=next;failed=false;
+    if(!validCompounds(next,Date.now(),next.saved===true?86400:900)||reading&&next.at<reading.at)throw Error();
+    reading=next;failed=next.saved===true;
     try{localStorage.setItem(KEY,JSON.stringify(reading));}catch{}
   }catch{failed=true;}
-  finally{busy=false;render();timer=setTimeout(refresh,failed?30000:300000);}
+  finally{busy=false;render();timer=setTimeout(refresh,failed?30000:reading.days.some(d=>!Number.isFinite(d.usd))?60000:240000);}
 }
 try{
   const saved=JSON.parse(localStorage.getItem(KEY));

@@ -22,6 +22,24 @@ block hash and validates receipt coverage before reporting a current result.
 Run `node scripts/test-uni-rolling-history.mjs` to test restoration after
 provider limits, a Worker restart and a changed block hash.
 
+### Live BNB transfer checks
+
+The live BNB reader requests each transfer direction separately for a
+short gap, covering up to 5,000 blocks at a time. For a longer gap it
+can send a batch covering 20,000 blocks in smaller queries. If the peer
+rejects the batch or caps the range, the reader switches to individual
+queries and reduces the interval during the same refresh. A peer
+that rejects a wallet list can receive each of the two tracked addresses
+separately. If a provider throttles the reader, it respects the cooldown
+and tries a different provider.
+
+Both directions must cover the same interval on a peer with the expected
+chain and block hash. The reader verifies receipts before advancing past
+any transfer. If a later window fails, the next check resumes at the first
+unverified block. A partial scan keeps its remaining block count.
+`scripts/test-uni-wallet-window.mjs` replays the observed 9,352 and 12,381
+block gaps and a 50,000 block backlog under the Worker request limit.
+
 ## Earlier table implementation
 
 The owner reports that UNI trade history remains syncing and explicitly requests

@@ -12,7 +12,8 @@ import {publicReadFetch,peerHealth,safeRpcMessage} from './_read-context.mjs';
    ========================================================================== */
 import { CFG, multi, rpc, keccakHex, currentBlock } from './_core.mjs';
 import {MARKETS,MORPHO,RPCS} from '../morpho-core.mjs';
-import {liveCompounds,VAULT as AVKAT} from './_avkat-compounds.mjs';
+import {VAULT as AVKAT} from './_avkat-compounds.mjs';
+import {liveCompounds} from './_avkat-history.mjs';
 import {collectKatanaRevenue} from './_katana-revenue.mjs';
 import {createLiveCache,fetchJSON,requestOrigin} from './_live-cache.mjs';
 import { CHAIN, freshVkatHoldings, VOTER, VKAT_NFT, ESCROW, KAT, WALLETS, VOTE_TOPIC, RESET_TOPIC, epochOf, epochStart, voteClose, voteFromLog,
@@ -257,8 +258,8 @@ export default async function handler(req, res) {
   const query=req.query||Object.fromEntries(new URL(req.url||'/','https://dashboard.invalid').searchParams);
   if(query.view==='compounding'){
     try{
-      const view=await liveCompounds();
-      res.setHeader('cache-control','s-maxage=300, stale-while-revalidate=30');
+      const view=await liveCompounds({origin:requestOrigin(req),snapshotFetch:req.snapshotFetch});
+      res.setHeader('cache-control',view.saved||view.days.some(d=>!Number.isFinite(d.usd))?'no-store':'s-maxage=240, stale-while-revalidate=30');
       return res.status(200).end(JSON.stringify(view));
     }catch{
       res.setHeader('cache-control','no-store');

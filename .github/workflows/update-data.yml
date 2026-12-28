@@ -76,12 +76,16 @@ jobs:
         if: steps.due.outputs.go != 'true' && steps.due.outputs.lp == 'true'
         run: node scripts/lpbook.mjs
 
+      - name: Save verified public avKAT events for new dashboard sessions
+        if: steps.due.outputs.go == 'true' || (github.event_name != 'workflow_dispatch' && steps.due.outputs.lp == 'true')
+        run: node scripts/avkat-events.mjs || echo "::warning::Keeping the last verified avKAT snapshot"
+
       - name: Commit and push if changed
         if: steps.due.outputs.go == 'true' || steps.due.outputs.lp == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.json history.json claims.json positions.json lpbook.json morpho-history.json strategy-ranges.json kat-trades.json vkat-votes.json katana-revenue.json
+          git add avkat-events.json data.json history.json claims.json positions.json lpbook.json morpho-history.json strategy-ranges.json kat-trades.json vkat-votes.json katana-revenue.json
           if git diff --staged --quiet; then
             echo "No changes"
           else

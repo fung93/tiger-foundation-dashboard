@@ -41,3 +41,18 @@ The USD column uses the KAT/vbUSDC pool price at 23:59:59 MYT for completed days
 The [Katana MCP contract reference](https://github.com/katana-network/katana-ai/blob/main/packages/katana-mcp/src/tools/analytics/contract-reference.ts) identifies the vault and compound strategy. The server matches each vault reward event to an equal KAT transfer to escrow and increase in the strategy's lock in the same transaction and block. Two block headers establish the one-second timestamp interval across the week. It sums integer KAT units before rounding for display.
 
 Katana MCP provides [transaction lookups](https://github.com/katana-network/katana-ai/blob/main/packages/katana-mcp/src/tools/analytics/tx-lookup.ts) individually. The server retrieves up to eight uncached calls per refresh, starting with one per day. Only public vault transaction hashes go to MCP. The amount in a successful transaction must match the destination, block and on-chain event. The remaining amounts use the matched vault and strategy logs. The source line includes MCP only when a lookup supplied a verified amount. The public reader has no access to private agent state or account tools.
+
+### Recovery after a Katana provider failure
+
+The dashboard job saves the verified public vault events and prices in
+`avkat-events.json`. An LP-only manual run leaves this file alone. A failed
+refresh retains the last verified file. The live reader can start with that
+file or a newer regional cache entry. It checks the saved block hash and
+timestamp before adding new events and dropping days outside the MYT week.
+
+The main RPC supports a full week. Thirdweb allows 1,000 blocks per request
+and dRPC allows 100. The reader uses the smaller limits on those providers
+and can save a verified part of a long gap for the next refresh. The page
+marks an unfinished reading as saved, shows its original time and retries
+after 30 seconds. Saved readings expire after 24 hours. Only final daily
+closing prices carry forward. Today's quote is read again at the new block.

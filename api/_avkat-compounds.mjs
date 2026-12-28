@@ -6,7 +6,6 @@ import {KATANA_USD_POOLS} from './_katana-config.mjs';
 import {KAT,ESCROW} from '../vkat-core.mjs';
 import {katanaSession} from './_katana-mcp-client.mjs';
 import {publicReadFetch} from './_read-context.mjs';
-import {createLiveCache} from './_live-cache.mjs';
 
 export const VAULT='0x7231dbacdfc968e07656d12389ab20de82fbfceb';
 export const STRATEGY='0x60233d1c150f9c08d886906d597aa79a205b0463';
@@ -27,26 +26,39 @@ function number(s){
 
 // One exact MYT week including today so far. The two boundary headers prove
 // one-second spacing throughout (Katana block timestamps strictly increase).
-export async function readCompounds(rpc,now){
+export async function readCompounds(rpc,now,previous){
   if(number(await rpc('eth_chainId',[]))!==747474)throw Error('Wrong network');
-  const end=number(await rpc('eth_blockNumber',[]))-30;
+  const tip=number(await rpc('eth_blockNumber',[]))-30;
+  if(previous&&tip<previous.block)throw Error('Source behind checkpoint');
+  // When the archive is unavailable, a capped peer can still advance the
+  // saved interval. Never describe that older endpoint as a current read.
+  const limit=rpc.maxSpan&&rpc.maxGroups?rpc.maxSpan*rpc.maxGroups:7*DAY;
+  const end=previous?Math.min(tip,previous.block+limit):tip;
+  const partial=end<tip;
   const block=async n=>{
     const b=await rpc('eth_getBlockByNumber',[hex(n),false]);
     if(number(b?.number)!==n||!validHash(b.hash))throw Error('Missing boundary');
     return {ts:number(b.timestamp),hash:b.hash};
   };
   const head=await block(end);
-  if(now-head.ts>300||head.ts>now+30)throw Error('Stale block');
+  if(now-head.ts>(partial?DAY:300)||head.ts>now+30)throw Error('Stale block');
   const startTs=Math.floor((head.ts+OFFSET)/DAY)*DAY-OFFSET-6*DAY;
   const start=end-(head.ts-startTs);
   if((await block(start)).ts!==startTs)throw Error('Unverified day boundary');
-  const logs=async(address,topics,fields=topics.length)=>{
-    const rows=await rpc('eth_getLogs',[{address,topics,fromBlock:hex(start),toBlock:hex(end)}]);
+  // A saved interval is usable only on the same fork. The old end block
+  // proves continuity, even when the newest interval contains no rewards.
+  const prior=previous&&previous.block>=start&&previous.block<=end?previous:null;
+  if(prior){
+    const anchor=await block(prior.block);
+    if(anchor.hash!==prior.hash||anchor.ts!==prior.head)throw Error('Compound checkpoint changed');
+  }
+  const from=prior?prior.block+1:start;
+  const logs=(rows,address,topics,fields=topics.length)=>{
     if(!Array.isArray(rows)||rows.length>=1000)throw Error('Incomplete events');
     const seen=new Map();
     for(const l of rows){
       const h=number(l.blockNumber),ts=startTs+h-start;
-      if(h<start||h>end||l.address?.toLowerCase()!==address||!validHash(l.transactionHash)||!validHash(l.blockHash)||
+      if(h<from||h>end||l.address?.toLowerCase()!==address||!validHash(l.transactionHash)||!validHash(l.blockHash)||
         l.removed||l.blockTimestamp!=null&&l.blockTimestamp!=='0x0'&&number(l.blockTimestamp)!==ts||!Array.isArray(l.topics)||
         l.topics.length!==fields||topics.some((t,i)=>l.topics[i]?.toLowerCase()!==t)||
         !(address===KAT||topics[0]===COMPOUND?/^0x[0-9a-f]{64}$/i:/^0x[0-9a-f]{128}$/i).test(l.data))throw Error('Malformed compound log');
@@ -58,10 +70,23 @@ export async function readCompounds(rpc,now){
     }
     return [...seen.values()];
   };
-  const [vault,locks,transfers,deposits]=await Promise.all([
-    logs(VAULT,[COMPOUND]),logs(STRATEGY,[LOCK,topic(VAULT)]),
-    logs(KAT,[TRANSFER,topic(STRATEGY),topic(ESCROW)]),logs(VAULT,[DEPOSIT],3)
-  ]);
+  const filters=[[VAULT,[COMPOUND]],[STRATEGY,[LOCK,topic(VAULT)]],
+    [KAT,[TRANSFER,topic(STRATEGY),topic(ESCROW)]],[VAULT,[DEPOSIT],3]];
+  const groups=filters.map(()=>[]);
+  const span=rpc.maxSpan||DAY*7;
+  if(end-from+1>span*(rpc.maxGroups||1))throw Error('Compound interval too wide for source');
+  for(let a=from;a<=end;a+=span){
+    const b=Math.min(a+span-1,end);
+    const queries=filters.map(([address,topics])=>({address,topics,fromBlock:hex(a),toBlock:hex(b)}));
+    const part=rpc.logBatch?await rpc.logBatch(queries):await Promise.all(queries.map(f=>rpc('eth_getLogs',[f])));
+    if(!Array.isArray(part)||part.length!==filters.length)throw Error('Incomplete compound interval');
+    for(const [i,filter] of filters.entries()){
+      const batch=logs(part[i],...filter);
+      if(batch.some(l=>l.h<a||l.h>b))throw Error('Compound outside requested interval');
+      groups[i].push(...batch);
+    }
+  }
+  const [vault,locks,transfers,deposits]=groups;
   if((await block(end)).hash!==head.hash)throw Error('Block changed');
   // Every fresh lock must have a matching KAT transfer, and originate in a
   // compound or a user deposit. Converting an existing lock emits a deposit
@@ -85,9 +110,14 @@ export async function readCompounds(rpc,now){
   for(const [id,n] of held){
     if(sent.get(id)!==n||n>(compounded.get(id)||0)+(funded.get(id)||0))throw Error('Missing vault event');
   }
+  if(prior)for(const event of prior.rows){
+    if(event.h<start)continue;
+    if(transactions.has(event.hash))throw Error('Repeated compound');
+    rows.push(event);
+  }
   // A blank result from one provider must not turn into a week of invented zeros.
   if(!rows.length)throw Error('No verified compounds');
-  return {head:head.ts,block:end,rows:rows.sort((a,b)=>b.h-a.h)};
+  return {head:head.ts,block:end,hash:head.hash,partial,rows:rows.sort((a,b)=>b.h-a.h)};
 }
 
 const verified=new Map();
@@ -132,23 +162,37 @@ async function enrich(rows,cache,fetcher,controller){
 // Read the same vbUSDC/KAT pool as the holdings card. Both boundary
 // headers proved one block per second. Yesterday closes one block before
 // today's MYT midnight, even if the last compound was hours earlier.
-export async function katDayPrices({head,block},fetcher=publicReadFetch){
+export async function katDayPrices({head,block},fetcher=publicReadFetch,closed=new Map()){
   const midnight=Math.floor((head+OFFSET)/DAY)*DAY-OFFSET;
   const calls=Array.from({length:7},(_,i)=>{
     const ts=i===0?head:midnight-(i-1)*DAY-1;
     return {jsonrpc:'2.0',id:i+1,method:'eth_call',params:[
       {to:KATANA_USD_POOLS[KAT],data:'0x3850c7bd'},hex(block-(head-ts))]};
   });
-  const prices=Array(7).fill(null);
-  for(const host of ['rpc.katanarpc.com','747474.rpc.thirdweb.com']){
+  const prices=calls.map((_,i)=>i?closed.get(date(head-i*DAY))??null:null);
+  for(const host of ['rpc.katanarpc.com','747474.rpc.thirdweb.com','katana.drpc.org']){
     const pending=calls.filter(c=>prices[c.id-1]===null);
     if(!pending.length)break;
     try{
       const batch=[{jsonrpc:'2.0',id:0,method:'eth_chainId',params:[]},...pending];
-      const res=await fetcher('https://'+host,{method:'POST',redirect:'manual',
-        headers:{'content-type':'application/json'},body:JSON.stringify(batch),signal:AbortSignal.timeout(3000)});
-      if(!res.ok||res.redirected)continue;
-      const result=await res.json();
+      const signal=AbortSignal.timeout(1800);
+      const read=async body=>{
+        const res=await fetcher('https://'+host,{method:'POST',redirect:'manual',
+          headers:{'content-type':'application/json'},body:JSON.stringify(body),signal});
+        if(!res.ok||res.redirected)throw Error('Katana price unavailable');
+        return res.json();
+      };
+      let result;
+      if(host==='katana.drpc.org'){
+        // dRPC rejects batch envelopes on the free plan.
+        const id=await read(batch[0]);
+        if(id?.id!==0||id.error||number(id.result)!==747474)continue;
+        result=[id];
+        for(const call of pending){
+          try{const quote=await read(call);if(quote?.id===call.id)result.push(quote);}
+          catch{break;}
+        }
+      }else result=await read(batch);
       if(!Array.isArray(result)||result.length>batch.length)continue;
       const replies=new Map(result.map(r=>[r.id,r]));
       if(replies.size!==result.length||replies.get(0)?.error||number(replies.get(0)?.result)!==747474)continue;
@@ -166,11 +210,14 @@ export async function katDayPrices({head,block},fetcher=publicReadFetch){
 }
 
 export async function dailyCompounds({rpc,now=Math.floor(Date.now()/1000),fetcher=publicReadFetch,cache=verified,timeout=8500,priceSource}={}){
-  const {head,block,rows}=await readCompounds(rpc,now);
+  return summarizeCompounds(await readCompounds(rpc,now),{fetcher,cache,timeout,priceSource});
+}
+
+export async function summarizeCompounds({head,block,rows},{fetcher=publicReadFetch,cache=verified,timeout=8500,priceSource,includeMcp=true}={}){
   const quotes=Promise.resolve().then(()=>priceSource?.({head,block})).catch(()=>null);
   const active=new Set(rows.map(r=>r.hash));
   for(const key of cache.keys())if(!active.has(key))cache.delete(key);
-  if(rows.some(r=>cache.get(r.hash)!=='indirect'&&cache.get(r.hash)!==r.raw)){
+  if(includeMcp&&rows.some(r=>cache.get(r.hash)!=='indirect'&&cache.get(r.hash)!==r.raw)){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
     try{await enrich(rows,cache,fetcher,controller);}catch{/* Matched chain events remain usable without MCP. */}
     finally{clearTimeout(timer);}
@@ -189,25 +236,4 @@ export async function dailyCompounds({rpc,now=Math.floor(Date.now()/1000),fetche
     return {date:key,kat,usd,count:events.length,mcp};
   });
   return {schemaVersion:'avkat-compounds-v1',at:head,days};
-}
-
-const cached=createLiveCache({ttlMs:300000,maxEntries:1});
-export function liveCompounds(){
-  return cached('mainnet',async()=>{
-    const deadline=Date.now()+11000;
-    for(const host of ['rpc.katanarpc.com','katana.drpc.org','747474.rpc.thirdweb.com']){
-      if(Date.now()>=deadline)break;
-      const rpc=async(method,params)=>{
-        const res=await publicReadFetch('https://'+host,{method:'POST',headers:{'content-type':'application/json'},
-          body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),redirect:'manual',
-          signal:AbortSignal.timeout(Math.max(1,Math.min(4500,deadline-Date.now())))});
-        if(!res.ok)throw Error('Katana unavailable');
-        const body=await res.json();
-        if(body?.id!==1||body.error||body.result==null)throw Error('Katana read failed');
-        return body.result;
-      };
-      try{return await dailyCompounds({rpc,priceSource:katDayPrices});}catch{/* Retry a complete interval on a different provider. */}
-    }
-    throw Error('Compounding history unavailable');
-  });
 }

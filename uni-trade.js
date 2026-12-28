@@ -314,10 +314,12 @@ async function refreshWalletHistory(){
   if(value?.schemaVersion!=='uni-trade-feed-v1'||value.scope?.[0]!==poll.chain||!Number.isSafeInteger(left)||left<0)
    throw Error('Incomplete wallet coverage');
   const current=coverage.current&&left===0&&!value.errors?.[poll.chain]&&!value.errors?.[poll.chain+'_cost'];
-  const progress=left>0&&left<poll.left;
+  // A later window may time out after earlier intervals were committed.
+  // Resume a moving cursor promptly, but back off when it stops moving.
+  const progress=left>0&&left<poll.left&&(Number.isFinite(poll.left)||!value.errors?.[poll.chain]);
   poll.left=current?Infinity:left;
   if(current)poll.failures=0;
-  else if(progress&&!value.errors?.[poll.chain]){poll.failures=0;delay=10000;}
+  else if(progress){poll.failures=0;delay=10000;}
   else throw Error('Wallet history pending');
  }catch{
   poll.failures=Math.min(3,poll.failures+1);

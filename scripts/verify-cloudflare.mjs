@@ -53,7 +53,7 @@ export const CHECKS=[
     &&Array.isArray(v.fee_pools)&&v.fee_pools.length>0&&new Set(v.fee_pools.map(p=>p.pairKey)).size===v.expected_pair_count
     &&v.fee_pools.every(p=>p.status==='fresh'&&[7,14,21,30].every(d=>p.recent?.[d]?.complete===true))],
   ['/api/vkat?view=holdings',freshVkatHoldings],
-  ['/api/vkat?view=compounding',v=>validCompounds(v)],
+  ['/api/vkat?view=compounding',v=>validCompounds(v)&&!v.saved&&v.days.every(d=>Number.isFinite(d.usd))],
   ['/api/vkat?view=revenue',v=>v.schemaVersion==='katana-revenue-v1'&&['complete','partial'].includes(v.status)
     &&Array.isArray(v.sources)&&v.sources.length===4&&['swap','perps','vault_bridge','sequencer'].every(id=>
       v.sources.some(s=>s.id===id&&Number.isInteger(s.periods?.[30]?.coveredDays)))

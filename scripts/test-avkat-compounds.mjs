@@ -121,6 +121,10 @@ vault.push({...vault[0],data:'0x'+word(2)});
 await assert.rejects(readCompounds(rpc,at),/Conflicting/);vault.pop();
 const now=Math.floor(Date.now()/1000);
 const current={...sample,at:now,days:sample.days.map((d,i)=>({...d,date:new Date((now+28800-i*86400)*1000).toISOString().slice(0,10)}))};
+for(const incomplete of [{...current,saved:true},{...current,days:current.days.map(d=>({...d,usd:null}))}]){
+ const check=await probe('/api/vkat?view=compounding',{fetcher:async()=>Response.json(incomplete)});
+ assert.equal(check.ok,false,'A saved or unpriced view cannot pass live verification');
+}
 const result=await probe('/api/vkat?view=compounding',{fetcher:async()=>Response.json(current)});
 assert.equal(result.ok,true);assert.equal(result.mcpMatches,5);assert.equal(result.compoundDays,7);
 assert.equal(validCompounds({...current,days:current.days.slice(1)}),false);

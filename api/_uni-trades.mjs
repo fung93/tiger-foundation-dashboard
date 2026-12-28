@@ -379,12 +379,12 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
 }
 /* The lightweight feed only needs new verified UNI fills. It must not wait for
    wallet-wide nonce searches, price discovery or an old inventory backfill. */
-export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,onlyChains=Object.keys(UNI_CHAINS),maxRecentWindows=onlyChains.length===1?6:4,budgetMs=onlyChains.length===1?14000:6500,windowSizes={},now=Date.now}={}){
+export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,onlyChains=Object.keys(UNI_CHAINS),maxRecentWindows,budgetMs=onlyChains.length===1?14000:6500,windowSizes={},now=Date.now}={}){
  if(!Array.isArray(onlyChains)||!onlyChains.length||onlyChains.some(key=>!Object.hasOwn(UNI_CHAINS,key))||new Set(onlyChains).size!==onlyChains.length)throw Error('Choose configured UNI networks');
  validUniTradeBook(input);const book=clone(input),errors={},checked={},nextWindowSizes={},at=Math.floor(now()/1000);
  await Promise.all(onlyChains.map(key=>UNI_CHAINS[key]).map(async chain=>{
-  // A scoped check can cover 120,000 blocks in six checkpoints. Each
-  // 20,000-block checkpoint is two directions x four 5,000-block queries.
+  // Live BNB reads can commit shorter consecutive ranges when a peer
+  // changes its limit. Keep both the time and subrequest budgets bounded.
   const scoped=onlyChains.length===1,cap=scoped?20000:chain.key==='bnb'?25000:50000;
   let windowBlocks=Math.min(cap,windowSizes[chain.key]||(scoped?cap:5000));
   nextWindowSizes[chain.key]=windowBlocks;
@@ -395,9 +395,11 @@ export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,on
    const minBlock=Math.max(state.head,state.cursor,state.recentCursor||0,state.transferCursor||0);
    const tip=await readCurrentUniTip(rpc,at,minBlock),head=tip.number;
    state.head=head;state.ts=tip.ts;
-   const paceWallet=chain.key==='bnb'&&(windowBlocks<=5000||head-state.recentCursor<=15000||!!book.errors?.bnb);
-   if(paceWallet)windowBlocks=Math.min(windowBlocks,5000);
-   const read=readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):createUniTransferBatch(chain,{recentTip:tip,paceWallet,timeoutMs:Math.max(1,deadline-Date.now()),requestTimeoutMs:scoped?1800:900,maxRequests:400,preferHealthy:true});
+   const adaptiveWallet=scoped&&chain.key==='bnb'&&!rpcFactory&&!readTransferBatch;
+   const shortTail=chain.key==='bnb'&&(windowBlocks<=5000||head-state.recentCursor<=15000||!!book.errors?.bnb);
+   if(shortTail)windowBlocks=Math.min(windowBlocks,5000);
+   const maxWindows=maxRecentWindows??(scoped?(chain.key==='bnb'&&!shortTail?12:6):4);
+   const read=readTransferBatch?filters=>readTransferBatch(chain,filters):rpcFactory?filters=>Promise.all(filters.map(f=>rpc('eth_getLogs',[f]))):createUniTransferBatch(chain,{recentTip:tip,paceWallet:shortTail,adaptiveWallet,timeoutMs:Math.max(1,deadline-Date.now()),requestTimeoutMs:scoped?1800:900,maxRequests:400,preferHealthy:true});
    // A rejected batch must not force the next poll to attempt the same
    // oversized interval forever. Only resize log reads, never receipt proofs.
    const readBatch=async filters=>{
@@ -405,11 +407,11 @@ export async function advanceUniTradeFeed(input,{rpcFactory,readTransferBatch,on
      if(uniLogRangeError(error)||/HTTP (400|413)/.test(error.message))
       nextWindowSizes[chain.key]=Math.max(1,Math.floor(windowBlocks/4));
      else if(/reading limit|budget|timed out|HTTP (403|429)|rate.?limit|quota|capacity|too many requests/i.test(error.message))
-      nextWindowSizes[chain.key]=Math.min(windowBlocks,paceWallet?1000:5000);
+      nextWindowSizes[chain.key]=Math.min(windowBlocks,shortTail?1000:5000);
      throw error;
     }
    };
-   await scanUniFlows(book,chain,rpc,tip,{recent:true,verifyInventory:false,windowBlocks,maxWindows:maxRecentWindows,deadlineMs:deadline,readBatch,provePool:poolProof,readReturnPrice:async()=>null});
+   await scanUniFlows(book,chain,rpc,tip,{recent:true,verifyInventory:false,windowBlocks,maxWindows,deadlineMs:deadline,readBatch,provePool:poolProof,readReturnPrice:async()=>null});
    if(await retryCosts(book,chain,rpc,2,deadline)) errors[chain.key+'_cost']='UNI trade cost awaiting receipt verification';
    if(state.recentCursor===head){
     state.tradeCheckAt=tip.ts;checked[chain.key]=true;nextWindowSizes[chain.key]=cap;
