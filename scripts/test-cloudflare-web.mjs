@@ -78,31 +78,35 @@ try {
   } });
   eq((await cacheFailure.fetch(req('/api/uni'), env)).status, 200, 'A cache outage cannot prevent a live reading');
   const token = 'a'.repeat(64), relayCalls = [];
-  const privateEnv = { ...env, AGENT_WORKER_URL: 'https://agent.fixture.test', AGENT_GATEWAY_SECRET: 'fixture-private-gateway-secret',
-    AGENT_SERVICE: { async fetch(url, options) {
-      relayCalls.push({ url, options });
+  const privateEnv = { ...env, AGENT_WORKER_URL: 'https://retired.test', AGENT_GATEWAY_SECRET: 'old-secret',
+    INVESTOR_SERVICE: { async fetch(request) {
+      relayCalls.push(request);
       return Response.json({ authenticated: true }, { headers: {
-        'set-cookie': 'tiger_agent_session=' + token + '; HttpOnly; Secure; SameSite=Strict; Path=/api',
+        'set-cookie': 'tiger_investor=' + token + '; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=60',
       } });
     } },
   };
   for (let i = 0; i < 2; i++) {
-    const answer = await worker.fetch(req('/api/agent', { method: 'POST', body: '{"action":"status"}', headers: {
-      'content-type': 'application/json', origin: 'https://web.test', cookie: 'tiger_agent_session=' + token,
+    const answer = await worker.fetch(req('/api/agent-investor', { method: 'POST', body: '{"action":"status"}', headers: {
+      'content-type': 'application/json', origin: 'https://web.test', cookie: 'tiger_agent_session=' + token + '; tiger_investor=' + token,
+      'x-agent-gateway-secret':'ignored', authorization:'Bearer ignore',
     } }), privateEnv);
-    eq(answer.status, 200, 'The owner status reaches the existing agent service');
+    eq(answer.status, 200, 'The owner status reaches the new investor service');
     ok(answer.headers.get('cache-control').includes('private, no-store'), 'Private replies are never cached');
     ok(answer.headers.get('set-cookie').includes('HttpOnly; Secure; SameSite=Strict'), 'Session protections survive the migration');
   }
   eq(relayCalls.length, 2, 'Each private status request reaches the service directly');
-  eq(relayCalls[0].options.headers.origin, 'https://web.test', 'The actual dashboard origin reaches existing authentication');
-  eq(relayCalls[0].options.headers['x-agent-gateway-secret'], privateEnv.AGENT_GATEWAY_SECRET, 'Only the server supplies the private gateway secret');
-  eq(relayCalls[0].options.redirect, 'manual', 'The Cloudflare relay uses its supported redirect policy');
-  const redirect = await worker.fetch(req('/api/agent'), { ...privateEnv, AGENT_SERVICE: {
+  eq(relayCalls[0].headers.get('origin'), 'https://web.test', 'The actual dashboard origin reaches authentication');
+  eq(relayCalls[0].headers.get('cookie'), 'tiger_investor=' + token, 'Old cookies are stripped');
+  for (const name of ['x-agent-gateway-secret','authorization']) eq(relayCalls[0].headers.get(name),null,'No legacy key');
+  eq(relayCalls[0].redirect, 'manual', 'No redirect');
+  const redirect = await worker.fetch(req('/api/agent-investor'), { ...privateEnv, INVESTOR_SERVICE: {
     fetch: async () => new Response(null, { status: 302, headers: { location: 'https://untrusted.test/' } }),
   } });
-  eq(redirect.status, 503, 'Private redirects are refused before any secret can be forwarded elsewhere');
-  eq((await worker.fetch(req('/api/agent'), env)).status, 503, 'Unconfigured agent settings leave a clear private-service response');
+  eq(redirect.status, 503, 'Private redirects are refused');
+  eq((await worker.fetch(req('/api/agent-investor'), env)).status, 503, 'Unconfigured binding fails closed');
+  for (const path of ['/api/agent','/api/agent-telegram','/api/agent-monitor'])
+    eq((await worker.fetch(req(path), privateEnv)).status,410,'Old agent routes retired');
 
   const assetReads = [], sourceWorker = createDashboardWorker({ handlers: new Map([['/api/lpbook', async (req, res) => {
     const origin = 'https://' + req.headers.host;

@@ -1,0 +1,161 @@
+// Closed list of investment operations, no legacy sessions or data imports.
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createInvestorStore } from './_agent-store.mjs';
+import { getAgentOrigin, httpError, json, publicError, readJson, requireSameOrigin, safeEqual } from './_agent-http.mjs';
+import { AUTO_SCHEMA, automaticInputs, saveAutomaticControls } from './_agent-auto-state.mjs';
+import { loadAgentContext } from './_agent-context.mjs';
+import { riskReview } from './_agent-opportunities.mjs';
+import { connected } from './_agent-openai.mjs';
+import { analystAction, runAnalyst } from './_agent-analyst.mjs';
+
+export const INVESTOR_PATH = '/api/agent-investor';
+const SESSION_TTL = 7 * 86400;
+const cookie = (res, token) => res.setHeader('set-cookie',
+  'tiger_investor=' + token + '; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=' + (token ? SESSION_TTL : 0));
+const sessionId = (key, token) => 'session:' + createHmac('sha256', key).update(token).digest('hex');
+const ownerKey = env => typeof env.INVESTOR_ACCESS_KEY === 'string' &&
+  env.INVESTOR_ACCESS_KEY.length >= 24 && env.INVESTOR_ACCESS_KEY.length <= 512 &&
+  !safeEqual(env.INVESTOR_ACCESS_KEY, env.INVESTOR_OPENAI_KEY);
+
+// Only these fields go to the calculators, never legacy provider credentials.
+function analysisEnv(env) {
+  return { AGENT_ORIGIN: env.INVESTOR_ORIGIN, AGENT_ANALYST_ENABLED: 'true',
+    OPENAI_API_KEY: env.INVESTOR_OPENAI_KEY };
+}
+function readiness(env) {
+  let origin = false;
+  try { origin = getAgentOrigin(analysisEnv(env)).startsWith('https://'); } catch {}
+  const storage = typeof env.INVESTOR_DB?.prepare === 'function' && typeof env.INVESTOR_DB?.batch === 'function';
+  const monitor = typeof env.INVESTOR_REVIEWS?.create === 'function';
+  return { origin, storage, monitor, owner: ownerKey(env), analyst: true, openaiKey: connected(analysisEnv(env)) };
+}
+// The release flag initializes only new state. A pause in D1 survives every
+// future deploy. Neither an old access key nor an old model key is accepted.
+async function initialize(env, store) {
+  const db = env.INVESTOR_DB;
+  await db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS investor_state (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL, expires_at INTEGER)').bind(),
+    db.prepare('CREATE INDEX IF NOT EXISTS investor_expiry ON investor_state(expires_at) WHERE expires_at IS NOT NULL').bind(),
+  ]);
+  await store.set('automation:controls', { schemaVersion: AUTO_SCHEMA, enabled: env.INVESTOR_START_ON_DEPLOY === 'true', revision: 1 }, { nx: true });
+}
+export function investorHandler(env, { clock = Date.now, fetcher = fetch, loadContext = loadAgentContext } = {}) {
+  return async (req, res) => {
+    try {
+      const available = readiness(env), configured = available.origin && available.storage && available.owner;
+      const publicState = { configured, authenticated: false, readiness: available };
+      if (req.method === 'GET') {
+        // This one expiring bit confirms a scheduled invocation has finished.
+        // Never read the private report, cookies or a wallet on this path.
+        available.recentTick = null;
+        if (available.storage) {
+          try {
+            const store = createInvestorStore(env.INVESTOR_DB, { now: clock });
+            available.recentTick = await store.get('service:tick') === true;
+          } catch { /* Initial startup can precede table creation. */ }
+        }
+        return json(res, 200, publicState);
+      }
+      if (req.method !== 'POST') return json(res, 405, { error: 'Use GET or POST.' });
+      if (!configured) return json(res, 503, { ...publicState, error: 'Complete the private investment service setup.' });
+      requireSameOrigin(req, analysisEnv(env));
+      const body = await readJson(req, 2048);
+      const store = createInvestorStore(env.INVESTOR_DB, { now: clock });
+      const token = req.headers?.cookie?.match(/(?:^|;\s*)tiger_investor=([0-9a-f]{64})(?:;|$)/)?.[1];
+      const key = token && sessionId(env.INVESTOR_ACCESS_KEY, token);
+      if (body.action === 'logout') {
+        cookie(res, '');
+        if (key) await store.del(key);
+        return json(res, 200, publicState);
+      }
+      if (body.action === 'login') {
+        await initialize(env, store);
+        const ip = String(req.socket?.remoteAddress || 'unknown').slice(0, 100);
+        if (await store.increment('login:' + createHash('sha256').update(ip).digest('hex'), 900) > 8)
+          throw httpError(429, 'Too many attempts. Wait 15 minutes before signing in.');
+        if (!safeEqual(body.accessKey, env.INVESTOR_ACCESS_KEY)) throw httpError(401, 'Check your investment access key.');
+        const next = randomBytes(32).toString('hex');
+        await store.set(sessionId(env.INVESTOR_ACCESS_KEY, next), true, { ttlSeconds: SESSION_TTL });
+        cookie(res, next);
+        return json(res, 200, { authenticated: true });
+      }
+      if (!key || !await store.get(key)) {
+        if (body.action === 'status') return json(res, 200, publicState);
+        throw httpError(401, 'Sign in to your investment agent.');
+      }
+      if (body.action === 'tracking')
+        await saveAutomaticControls(store, { enabled: body.enabled, expectedRevision: body.revision }, { now: clock() });
+      if (body.action === 'status' || body.action === 'tracking') {
+        const { controls, raw } = await automaticInputs(store, ['watch:last']);
+        return json(res, 200, { authenticated: true, watch: { controls, monitor: available.monitor, reading: raw['watch:last'] ?? null } });
+      }
+      if (body.action === 'analystStatus' || body.action === 'analystReview') {
+        const controls = await store.get('automation:controls');
+        if (!controls || (body.action === 'analystReview' && !controls.enabled))
+          throw httpError(409, 'Start monitoring before requesting a review.');
+        const result = await analystAction(body, { env: analysisEnv(env), store, clock, fetcher, loadContext,
+          revision: controls.revision });
+        return json(res, 200, result);
+      }
+      return json(res, 400, { error: 'Unknown investment request.' });
+    } catch (error) {
+      const safe = publicError(error);
+      return json(res, safe.status, { error: safe.message });
+    }
+  };
+}
+
+// Independent risk checks never use OpenAI. Only a separately dispatched,
+// current Workflow or an authenticated owner can initiate a paid review.
+export async function scheduledCheck(env, { clock = Date.now, fetcher = fetch, loadContext = loadAgentContext } = {}) {
+  const ready = readiness(env);
+  const firstStart = env.INVESTOR_START_ON_DEPLOY === 'true';
+  if (!ready.origin || !ready.storage || (!ready.owner && !firstStart)) return 'setup';
+  const db = env.INVESTOR_DB;
+  const store = createInvestorStore(db, { now: clock });
+  if (!await db.prepare("SELECT 1 AS ready FROM sqlite_master WHERE type='table' AND name='investor_state'").bind().first()) {
+    if (!firstStart) return 'inactive';
+    await initialize(env, store);
+  }
+  let initial = await automaticInputs(store);
+  if (firstStart && !initial.raw['automation:controls']) {
+    await initialize(env, store);
+    initial = await automaticInputs(store);
+  }
+  if (!initial.raw['automation:controls']?.enabled) return 'inactive';
+  const revision = initial.controls.revision, bucket = Math.floor(clock() / 300000);
+  if (await store.increment('watch:tick:' + bucket, 900) > 1) return 'duplicate';
+  let risk;
+  try {
+    const snapshot = await loadContext({ origin: env.INVESTOR_ORIGIN, tracking: true, fetcher, now: clock, timeoutMs: 12000 });
+    risk = riskReview(snapshot, initial.policy, initial.settings, clock());
+  } catch {
+    risk = { gate: 'incomplete', gaps: ['LP Book', 'Morpho'], loans: [] };
+  }
+  const owner = await store.lock('owner', 12);
+  if (!owner) return 'busy';
+  try {
+    const check = await automaticInputs(store, ['watch:last']);
+    if (check.controls.revision !== revision || !check.controls.enabled) return 'inactive';
+    if (check.raw['watch:last']?.bucket >= bucket) return 'superseded';
+    await owner.commit([
+      { key: 'watch:last', value: { bucket, revision, at: clock(), risk } },
+      { key: 'service:tick', value: true, ttlSeconds: 660 },
+    ]);
+  } finally { await owner.release(); }
+  if (!ready.monitor || !ready.owner) return 'risk_only';
+  const id = 'investor-' + bucket + '-' + revision;
+  await env.INVESTOR_REVIEWS.create({ id, params: { revision, bucket } });
+  return 'queued';
+}
+
+export async function scheduledReview(env, params, { clock = Date.now, fetcher = fetch, loadContext = loadAgentContext } = {}) {
+  const { revision, bucket } = params || {};
+  if (!ownerKey(env) || !Number.isSafeInteger(revision) || revision < 1 ||
+      !Number.isSafeInteger(bucket) || Math.floor(clock() / 300000) !== bucket) return 'expired';
+  const store = createInvestorStore(env.INVESTOR_DB, { now: clock });
+  const controls = await store.get('automation:controls');
+  if (!controls?.enabled || controls.revision !== revision) return 'inactive';
+  const result = await runAnalyst({ env: analysisEnv(env), store, fetcher, clock, loadContext, revision });
+  return result.status;
+}

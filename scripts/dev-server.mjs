@@ -8,7 +8,7 @@ import {uniStrategyReview,reviewBanner,REVIEW_SCENARIOS} from './fixtures/uni-st
 
 const DEFAULT_ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const API_NAMES=new Set(['lpbook','vault','fables','morpho','lp','strategy','uni','kat-trades','vkat','agent','agent-telegram','agent-monitor']);
-const AGENT_POSTS=new Set(['/api/agent','/api/agent-telegram','/api/agent-monitor']);
+const AGENT_POSTS=new Set(['/api/agent','/api/agent-telegram','/api/agent-monitor','/api/agent-investor']);
 const MIME={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
   '.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
   '.json':'application/json; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8',
@@ -61,6 +61,13 @@ export async function createPreviewServer({root=DEFAULT_ROOT,host='127.0.0.1',po
     }
     if(hidden(pathname)){send(response,403,'This path is not available in preview.');return;}
     try{
+      if(pathname==='/api/agent-investor'){
+        // A local preview has no private service binding. Never collect a real password here.
+        const post=request.method==='POST';
+        const status=post?{error:'Use the investment agent on the Cloudflare dashboard.'}:
+          {configured:false,authenticated:false,readiness:{origin:false,owner:false,storage:false,monitor:false,analyst:false}};
+        send(response,post?503:200,request.method==='HEAD'?undefined:JSON.stringify(status),MIME['.json']);return;
+      }
       // Explicit examples live only in this development server. Ordinary page/API
       // requests never fall back to fixture balances when a real source fails.
       if(pathname==='/__review/uni-strategy'){

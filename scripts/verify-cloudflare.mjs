@@ -26,7 +26,8 @@ const currentQuote=(v,key)=>{
 };
 const currentTrades=(v,key)=>v.scope?.length===1&&v.scope[0]===key&&v.coverage?.[key]?.current===true
   &&v.coverage[key].remainingBlocks===0&&!v.errors?.[key]&&pricedTrades(v,key);
-const agentStatus='/api/agent?action=status';
+const agentStatus='/api/agent-investor?action=status';
+const readinessFlag = value => typeof value === 'boolean' ? value : null;
 export const CHECKS=[
   [agentStatus,v=>v.configured===true&&v.authenticated===false&&v.readiness?.analyst===true],
   ['/lpbook.json',v=>Number.isSafeInteger(v.runs?.at(-1)?.ts)&&Date.now()-v.runs.at(-1).ts*1000>=-60000
@@ -112,8 +113,10 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=guideCh
     const requests=Number(response.headers.get('x-dashboard-upstream-requests'));
     return {path,status:response.status,ok,...(response.headers.has('x-dashboard-upstream-requests')&&Number.isInteger(requests)&&requests>=0&&requests<=46?{upstreamRequests:requests}:{}),...(!ok?{reason:response.ok&&!value?.error?(backlog?'history_backlog':'incomplete_reading'):failureCategory(value?.error||text)}:{}),
       ...(sourceAt!==null?{sourceAt}:{}),
-      ...(path===agentStatus?{analystAvailable:value?.readiness?.analyst===true,agentConfigured:value?.configured===true,
-        monitorConfigured:value?.readiness?.monitor===true}:{}),
+      ...(path===agentStatus?{analystAvailable:readinessFlag(value?.readiness?.analyst),
+        agentConfigured:readinessFlag(value?.configured),monitorConfigured:readinessFlag(value?.readiness?.monitor),
+        ownerConfigured:readinessFlag(value?.readiness?.owner),storageConfigured:readinessFlag(value?.readiness?.storage),
+        openaiKeyPresent:readinessFlag(value?.readiness?.openaiKey),recentTick:readinessFlag(value?.readiness?.recentTick)}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
       ...(Object.keys(remainingBlocks).length?{remainingBlocks}:{}),
       ...(Array.isArray(value?.health?.notes)&&value.health.notes.length?{noteCategories:[...new Set(value.health.notes.map(note=>failureCategory(String(note))))]}:{}),
@@ -185,6 +188,13 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   reportProbe(checks[0],{actions:false});
   let failed=!ready;
   for(const [path]of CHECKS){const result=await probeWithRecovery(path);checks.push(result);reportProbe(result,{actions:false});failed||=!result.ok;}
+  // The web release can finish before the private service or its first Cron tick.
+  const index=checks.findIndex(c=>c.path===agentStatus);
+  if(index>=0&&checks[index].recentTick!==true){
+    const refreshed=await probe(agentStatus);
+    if(refreshed.status===200||checks[index].status!==200)checks[index]=refreshed;
+    failed=checks.some(c=>!c.ok);
+  }
   reportProbe({ok:!failed,checks},{level:failed?'error':'notice'});
   if(failed)process.exitCode=1;
 }

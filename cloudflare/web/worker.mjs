@@ -8,7 +8,6 @@ import strategy from '../../api/strategy.mjs';
 import uni from '../../api/uni.mjs';
 import katTrades from '../../api/kat-trades.mjs';
 import vkat from '../../api/vkat.mjs';
-import { forwardAgentRequest } from '../../api/_agent-gateway.mjs';
 import { invokeNodeHandler } from '../http.mjs';
 import {withPublicReadContext,publicReadStats} from '../../api/_read-context.mjs';
 
@@ -17,7 +16,7 @@ const routes = new Map([
   ['/api/morpho', morpho], ['/api/lp', lp], ['/api/strategy', strategy],
   ['/api/uni', uni], ['/api/kat-trades', katTrades], ['/api/vkat', vkat],
 ]);
-const privateRoutes = new Set(['/api/agent', '/api/agent-telegram', '/api/agent-monitor']);
+const retiredRoutes = new Set(['/api/agent', '/api/agent-telegram', '/api/agent-monitor']);
 const snapshotPaths = new Set([
   '/data.json', '/history.json', '/claims.json', '/positions.json', '/lpbook.json',
   '/morpho-history.json', '/strategy-ranges.json', '/kat-trades.json', '/vkat-votes.json',
@@ -41,6 +40,36 @@ function error(status, message, headers = {}) {
   return Response.json({ error: message }, { status, headers: {
     'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers,
   } });
+}
+
+// Service binding only. No public fallback, shared gateway password, legacy
+// cookie, or client-selected upstream. Forward only the fields used for login.
+async function privateService(request, env) {
+  if (!['GET', 'POST'].includes(request.method)) return error(405, 'Use GET or POST.');
+  if (!env.INVESTOR_SERVICE?.fetch) return error(503, 'Connect the investment service binding.');
+  const headers = new Headers();
+  for (const name of ['origin', 'sec-fetch-site', 'content-type', 'content-length', 'cf-connecting-ip']) {
+    if (request.headers.has(name)) headers.set(name, request.headers.get(name));
+  }
+  const session = request.headers.get('cookie')?.split(';').map(s => s.trim())
+    .find(s => /^tiger_investor=[0-9a-f]{64}$/.test(s));
+  if (session) headers.set('cookie', session);
+  try {
+    const upstream = await env.INVESTOR_SERVICE.fetch(new Request(request, { headers, redirect: 'manual' }));
+    if (!upstream.headers.get('content-type')?.startsWith('application/json') ||
+        (upstream.status >= 300 && upstream.status < 400)) throw Error();
+    const reply = new Headers({
+      'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff', 'vary': 'Cookie, Origin',
+    });
+    const cookie = upstream.headers.get('set-cookie');
+    if (cookie && /^tiger_investor=(?:[a-f0-9]{64})?; HttpOnly; Secure; SameSite=Strict; Path=\/api; Max-Age=\d+$/.test(cookie))
+      reply.set('set-cookie', cookie);
+    if (upstream.status === 404) return error(503, 'Deploy the current private investment service.');
+    return new Response(upstream.body, { status: upstream.status, headers: reply });
+  } catch {
+    return error(503, 'The investment service is unavailable.');
+  }
 }
 
 function cacheRequest(request, env) {
@@ -70,30 +99,14 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
     async fetch(request, env, context) {
       const url = new URL(request.url);
       if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+      if (retiredRoutes.has(url.pathname)) return error(410, 'This agent has been retired.');
+      if (url.pathname === '/api/agent-investor') return privateService(request, env);
       const headers = new Headers(request.headers);
       // These are platform-owned values in the original Node deployment.
       headers.set('host', url.host);
       headers.set('x-forwarded-host', url.host);
       headers.set('x-forwarded-proto', url.protocol.slice(0, -1));
       const forwarded = new Request(request, { headers });
-      if (privateRoutes.has(url.pathname)) {
-        try {
-          return await invokeNodeHandler(async (req, res) => {
-            const fetcher = async (input, options) => {
-              const send = env.AGENT_SERVICE?.fetch
-                ? (target, init) => env.AGENT_SERVICE.fetch(target, init) : fetch;
-              const response = await send(input, { ...options, redirect: 'manual' });
-              if (response.status >= 300 && response.status < 400) throw Error('Agent redirect refused.');
-              return response;
-            };
-            if (!await forwardAgentRequest(req, res, { env, fetcher })) {
-              res.status(503).json({ error: 'The private agent connection has not been configured.' });
-            }
-          }, forwarded);
-        } catch (failure) {
-          return error(failure?.status || 503, failure?.expose ? failure.message : 'The agent is temporarily unavailable.');
-        }
-      }
       const handler = handlers.get(url.pathname);
       if (!handler) return error(404, 'API route not found.');
       if (!['GET', 'HEAD'].includes(request.method)) return error(405, 'Read-only endpoint.', { allow: 'GET, HEAD' });

@@ -19,9 +19,7 @@
   },
   "version_metadata": { "binding": "DEPLOYMENT" },
   "services": [
-    { "binding": "AGENT_SERVICE", "service": "tiger-foundation-dashboard" }
+    { "binding": "INVESTOR_SERVICE", "service": "tiger-foundation-dashboard" }
   ],
-  "vars": {
-    "AGENT_WORKER_URL": "https://tiger-foundation-dashboard.evalissol.workers.dev"
-  }
+  "vars": {}
 }

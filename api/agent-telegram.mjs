@@ -122,4 +122,7 @@ export function createTelegramHandler({ env = process.env, storeFactory = create
   };
 }
 
-export default createTelegramHandler();
+// Retired application. Named factories remain available to offline regression tests.
+export default function retired(_req, res) {
+  return json(res, 410, { error: 'This agent has been retired.' });
+}

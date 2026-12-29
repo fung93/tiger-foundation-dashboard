@@ -110,4 +110,7 @@ export function createAgentHandler({ env = process.env, storeFactory = createAge
     } catch (error) { const safe = publicError(error); return json(res, safe.status, { error: safe.message, errorCategory: agentErrorCategory(error) }); }
   };
 }
-export default createAgentHandler();
+// Retired application. Named factories remain available to offline regression tests.
+export default function retired(_req, res) {
+  return json(res, 410, { error: 'This agent has been retired.' });
+}

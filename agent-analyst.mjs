@@ -36,7 +36,7 @@ export function installAnalyst({request,authenticated,date}){
     const metric=(name,n)=>{const row=node('div','analyst-line','');row.append(node('span','',name),node('strong','',n));report.append(row);};
     if(!enabled||paused)note(box,t('Scheduled analysis is off.','自动分析已暂停。'));
     else if(!r)note(box,t('Review current lending risk and compare LP ranges across three chains.','查看当前借贷风险，比较三条链的 LP 区间。'));
-    if(!configured)note(box,t('Add OPENAI_API_KEY to the private Worker. Calculations work without it.','请在私有 Worker 配置 OPENAI_API_KEY。基础计算仍可使用。'));
+    if(!configured)note(box,t('Add INVESTOR_OPENAI_KEY to the private Worker. Calculations work without it.','请在私有 Worker 配置 INVESTOR_OPENAI_KEY。基础计算仍可使用。'));
     if(!r)return;
     if(fresh)timer=setTimeout(render,Math.min(90001,r.validUntil-Date.now()+5));
     const risk=r.risk;

@@ -1,3 +1,5 @@
+> **Historical agent instructions.** Follow [Fresh investment agent](INVESTOR.md) for the current dashboard. The old login, gateway, Workers AI chat and Telegram integration have been retired.
+
 # Free-plan dashboard and Telegram agent
 
 LP comparisons now detect open positions and fill live inputs automatically. See

@@ -1,3 +1,5 @@
+> **Historical agent instructions.** Follow [Fresh investment agent](INVESTOR.md) for the current dashboard. The old login, gateway, Workers AI chat and Telegram integration have been retired.
+
 # Activate the published agent
 
 The initial code release is `ad80012` on `main`, with subsequent activation fixes.

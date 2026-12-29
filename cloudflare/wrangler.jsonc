@@ -1,37 +1,24 @@
 {
-  // Cloudflare stays on Free. The analyst alone uses the private OPENAI_API_KEY
-  // secret and a separate bounded budget. Existing chat stays on Workers AI.
   "name": "tiger-foundation-dashboard",
   "main": "runtime.mjs",
   "compatibility_date": "2025-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
-  "keep_vars": true,
-  "ai": { "binding": "AI" },
-  "workflows": [{ "binding": "PORTFOLIO_REVIEWS", "name": "tiger-portfolio-review", "class_name": "PortfolioReviewWorkflow" }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": false,
+  "workflows": [
+    { "binding": "INVESTOR_REVIEWS", "name": "tiger-investment-reviews", "class_name": "InvestmentReview" }
+  ],
   "d1_databases": [
     {
-      "binding": "AGENT_DB",
+      "binding": "INVESTOR_DB",
       "database_name": "tiger-agent-private",
-      "database_id": "32405a9c-f592-4f18-88dd-fbdfb2f5db0c",
-      "migrations_dir": "migrations"
+      "database_id": "32405a9c-f592-4f18-88dd-fbdfb2f5db0c"
     }
   ],
   "vars": {
-    "AGENT_ORIGIN": "https://tiger-foundation-web.evalissol.workers.dev",
-    "AGENT_MODEL": "@cf/qwen/qwen3-30b-a3b-fp8",
-    "AGENT_INFERENCE_ENABLED": "true",
-    "AGENT_RESEARCH_ENABLED": "true",
-    "AGENT_STRATEGY_ENABLED": "true",
-    "AGENT_REVIEW_ENABLED": "false",
-    "AGENT_AUTOMATION_ENABLED": "true",
-    "AGENT_ANALYST_ENABLED": "true",
-    "AGENT_LEARNING_ENABLED": "true",
-    "AGENT_INVESTMENT_ENABLED": "true",
-    "AGENT_KATANA_MCP_ENABLED": "true",
-    "AGENT_DAILY_NEURON_LIMIT": "5000",
-    "AGENT_DAILY_MESSAGE_LIMIT": "40"
+    "INVESTOR_START_ON_DEPLOY": "true",
+    "INVESTOR_ORIGIN": "https://tiger-foundation-web.evalissol.workers.dev"
   },
-  // Risk checks every five minutes. Full observations adapt to quota.
   "triggers": { "crons": ["*/5 * * * *"] }
 }

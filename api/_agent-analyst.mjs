@@ -86,6 +86,12 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
     if(focus==='income')data.shortlist.sort((a,b)=>b.options[0].week-a.options[0].week);
     if(focus==='learning')data.shortlist.sort((a,b)=>b.prior-a.prior);
     const id=autoHash([slot,manual?Math.floor(started/60000):focus,policy.version,input.controls.revision,manual?focus:null]);
+    // The owner may have paused during the slow source reads. Check again
+    // before reserving any credit. The commit below also fences late replies.
+    if(revision!==undefined){
+      const controls=await store.get('automation:controls');
+      if(!controls?.enabled||controls.revision!==revision)return {status:'superseded'};
+    }
     const ai=await openAIReview({env,store,screen:data,focus,lessons:state.lessons,now,fetcher,requestId:id});
     if(ai.status==='duplicate')return {status:'duplicate'};
     const at=clock();

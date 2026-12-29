@@ -1,13 +1,10 @@
 import { WorkflowEntrypoint } from 'cloudflare:workers';
-import { executeReviewWorkflow } from '../api/_agent-review-workflow.mjs';
-import { executeAutomaticWorkflow } from '../api/_agent-auto-workflow.mjs';
+import { scheduledReview } from '../api/_investor.mjs';
 
-// Each callback is an independent Free-plan invocation (50 D1 queries, 10ms
-// CPU). Durable D1 checkpoints, not Workflow's three-day log retention, own the
-// journal. Only compact references are persisted in Workflow step results.
-export class PortfolioReviewWorkflow extends WorkflowEntrypoint {
+export class InvestmentReview extends WorkflowEntrypoint {
   async run(event, step) {
-    if(event.payload?.mode==='observe')return executeAutomaticWorkflow({env:this.env,params:event.payload,workflowId:event.instanceId,step});
-    return executeReviewWorkflow({ env: this.env, params: event.payload, workflowId: event.instanceId, step });
+    // Do not replay ambiguous paid calls. Only a status goes to Workflow logs.
+    return step.do('Review the investment schedule', { retries: { limit: 0, delay: '1 second' } },
+      async () => scheduledReview(this.env, event.payload));
   }
 }

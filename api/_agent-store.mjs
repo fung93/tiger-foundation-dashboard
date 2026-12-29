@@ -4,8 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 import { httpError } from './_agent-http.mjs';
 
-const PREFIX = 'tiger:agent:v1:';
-const TABLE = 'agent_state';
+
 // The database clock prevents a queued request from extending an expired lease.
 // The bound clock also makes expiry deterministic in local fixtures.
 const CLOCK = "MAX(?, CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER))";
@@ -19,7 +18,16 @@ export async function readAgentState(store, names) {
 }
 
 export function createAgentStore(env = process.env, { now = Date.now, timeoutMs = 8000 } = {}) {
-  const db = env.AGENT_DB;
+  return privateStore(env.AGENT_DB, 'agent_state', 'tiger:agent:v1:', now, timeoutMs);
+}
+
+// Only these two static constructors select SQL identifiers. No request, prompt
+// or deployment variable can redirect the investor into the retired agent table.
+export function createInvestorStore(db, { now = Date.now, timeoutMs = 8000 } = {}) {
+  return privateStore(db, 'investor_state', 'investor:v1:', now, timeoutMs);
+}
+
+function privateStore(db, TABLE, PREFIX, now, timeoutMs) {
   if (!db || typeof db.prepare !== 'function' || typeof db.batch !== 'function')
     throw httpError(503, 'Private agent storage has not been connected to the free worker yet.');
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw Error('Invalid private state timeout');
@@ -112,11 +120,13 @@ export function createAgentStore(env = process.env, { now = Date.now, timeoutMs 
   const leaseFences = new WeakMap();
   const store = {
     storageUsage: async () => {
-      const row = await first('SELECT rows_count,bytes_count FROM agent_storage_metrics WHERE id=1', []);
+      const row = await first(TABLE === 'investor_state'
+        ? 'SELECT COUNT(*) AS rows_count, COALESCE(SUM(length(CAST(value AS BLOB))),0) AS bytes_count FROM investor_state'
+        : 'SELECT rows_count,bytes_count FROM agent_storage_metrics WHERE id=1', []);
       if (!row || !Number.isSafeInteger(row.rows_count) || !Number.isSafeInteger(row.bytes_count)) throw httpError(503, STORAGE_ERROR);
       return { rows: row.rows_count, payloadBytes: row.bytes_count, softBudgetBytes: 100 * 1024 * 1024,
         status: row.bytes_count >= 80 * 1024 * 1024 ? 'review_required' : 'within_local_budget',
-        scope: 'agent_state payload only; database indexes, usage ledger and account quotas require Cloudflare metrics' };
+        scope: TABLE + ' payload only; database indexes, usage ledger and account quotas require Cloudflare metrics' };
     },
     get: async name => {
       const row = await first(`SELECT value FROM ${TABLE} WHERE key=? AND (expires_at IS NULL OR expires_at>${CLOCK})`, [key(name), clock()]);

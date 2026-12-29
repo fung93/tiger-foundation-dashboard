@@ -209,4 +209,7 @@ export function createMonitorHandler({ env = process.env, storeFactory = createA
   };
 }
 
-export default createMonitorHandler();
+// Retired application. Named factories remain available to offline regression tests.
+export default function retired(_req, res) {
+  return json(res, 410, { error: 'This agent has been retired.' });
+}

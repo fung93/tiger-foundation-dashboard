@@ -1,2 +1,2 @@
 export { default } from './worker.mjs';
-export { PortfolioReviewWorkflow } from './review-workflow.mjs';
+export { InvestmentReview } from './review-workflow.mjs';

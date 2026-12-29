@@ -9,7 +9,7 @@ import { createMonitorHandler } from '../api/agent-monitor.mjs';
 import { processAgentMessage } from '../api/_agent-service.mjs';
 import { respondAgent } from '../api/_agent-brain.mjs';
 import { forwardAgentRequest } from '../api/_agent-gateway.mjs';
-import { createAgentWorker } from '../cloudflare/worker.mjs';
+import { createAgentWorker } from './fixtures/retired-worker.mjs';
 import { loadAgentContext, calculateAgentLending } from '../api/_agent-context.mjs';
 import { renderAgentToolResult } from '../api/_agent-tools.mjs';
 

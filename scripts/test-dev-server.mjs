@@ -50,6 +50,11 @@ try{
   r=await http('/data.json?cache-bust=1');eq(JSON.parse(r.body).saved,42,'Static JSON reads ignore query strings');
   r=await http('/module.mjs',{method:'HEAD'});eq(r.status,200,'HEAD serves static metadata');eq(r.body,'','HEAD returns no body');eq(Number(r.headers['content-length']),22,'HEAD preserves file length');
   r=await http('/missing.json');eq(r.status,404,'Missing files fail clearly');
+  r=await http('/api/agent-investor?action=status');
+  eq(JSON.parse(r.body).configured,false,'Preview does not request a production password');
+  eq(r.headers['cache-control'],'no-store','No preview readiness caching');
+  r=await http('/api/agent-investor',{method:'POST'});
+  eq(r.status,503,'Preview has no production investor connection');
   r=await http('/%ZZ');eq(r.status,400,'Malformed escapes fail safely');
   for(const path of ['/.git/config','/.env','/%2e%2e/outside/secret.txt','/api/%2e%2e/data.json','/escape/secret.txt','/hidden-alias/config']){
     r=await http(path);eq(r.status,403,'Private or out-of-root paths are denied: '+path);

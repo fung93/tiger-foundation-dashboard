@@ -1,7 +1,7 @@
 /* Free Worker adapter and Cron boundaries, without Cloudflare or any provider. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createAgentWorker } from '../cloudflare/worker.mjs';
+import { createAgentWorker } from './fixtures/retired-worker.mjs';
 import { readJson, json } from '../api/_agent-http.mjs';
 
 let checks = 0;
@@ -109,13 +109,14 @@ try {
   check(reports.at(-1).includes('fixture-private-secret'), false, 'Cron failure reports are sanitized too');
 
   const config = JSON.parse(readFileSync(new URL('../cloudflare/wrangler.jsonc', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
-  check(config.ai.binding, 'AI', 'The deployed runtime uses the included Workers AI binding');
-  check(config.d1_databases[0].binding, 'AGENT_DB', 'Private state uses D1 rather than a paid Redis provider');
-  check(config.triggers.crons, ['*/5 * * * *'], 'The risk monitor has one five-minute schedule');
-  check(config.vars.AGENT_REVIEW_ENABLED,'false','Do not double-schedule the separate legacy runner');
-  for (const flag of ['AGENT_ANALYST_ENABLED', 'AGENT_AUTOMATION_ENABLED', 'AGENT_LEARNING_ENABLED']) {
-    check(config.vars[flag], 'true', 'The requested analyst, observations and learning share the existing Workflow');
-  }
+  check(config.ai, undefined, 'The current deployment contains no Workers AI binding');
+  check(config.d1_databases[0].binding, 'INVESTOR_DB', 'Private investor storage has a dedicated binding');
+  check(config.triggers.crons, ['*/5 * * * *'], 'One five-minute schedule');
+  check(config.workflows.map(w=>w.binding), ['INVESTOR_REVIEWS'], 'No legacy workflow dispatch');
+  check(config.workers_dev, false, 'The private service is binding-only');
+  check(config.preview_urls, false, 'Preview URLs are closed');
+  check(config.vars.INVESTOR_START_ON_DEPLOY, 'true', 'Start fresh risk monitoring at deployment');
+  check(Object.keys(config.vars).sort(), ['INVESTOR_ORIGIN','INVESTOR_START_ON_DEPLOY'], 'No legacy variables or credentials');
   check(config.compatibility_flags.includes('nodejs_compat'), true, 'The runtime supports the shared Node crypto primitives');
   check(config.vars.OPENAI_API_KEY, undefined, 'The configuration contains no paid AI provider credential');
   check(config.usage_model, undefined, 'No paid usage model is enabled by the config');
