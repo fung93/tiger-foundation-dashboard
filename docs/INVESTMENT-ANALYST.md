@@ -1,6 +1,15 @@
 # Investment analyst
 
-Open [Agent](https://tiger-foundation-web.evalissol.workers.dev/agent.html) and sign in. **Review now** requests a fresh review. **Compare pools & track results** separates closed LP Book outcomes from paper studies. Older reports keep their original date. Refresh before using them.
+Open [Agent](https://tiger-foundation-web.evalissol.workers.dev/agent.html) and sign in. **Insights → Review now** requests a fresh review. **Compare pools and ranges** shows the alternatives. **Learning** separates closed LP Book outcomes from paper studies. Older reports keep their original date. Refresh before using them.
+
+## Chat and your data
+
+- **Chat** sends your own words to OpenAI together with your saved notes and recent conversation. It keeps as many complete exchanges as fit in the request. You can ask a follow-up, challenge an assumption or change the subject.
+- For a personal question, OpenAI can request one read of the relevant dashboard sections. The private service validates the request, runs the dashboard calculations and returns dated figures for the model to explain. General investment questions can be answered directly. If OpenAI fails, Chat shows an error and keeps your draft. Insights and Risk still show the available calculations.
+- **Public research** asks OpenAI for a single web search using only the current question. This mode requires a completed search and HTTPS citations. Verify the source and publication date yourself. Each search requires choosing this mode again.
+- The private Worker keeps up to 12 recent exchanges in D1. It sends OpenAI requests with storage disabled. Provider processing and retention policies still apply. Never enter credentials. **Learning** stores goals, risk preferences, preferred ranges, decisions and outcomes you choose to save. They inform personal chat. Saved notes do not change automatic risk thresholds or train a model.
+- Personal answers can draw on the main account, Tiger Vault, wallet snapshots, Morpho, LP Book, LP Guide, UNI Hub, Katana Strategy, avKAT and the earnings calendar. A saved balance has its own date. Stress scenarios hold balances fixed and reprice covered positions. Missing assets make the result partial. Fee collections are reported separately so the same money is counted only once. Vault-wide compounding differs from individual gains.
+- **Risk** flags loans, positions outside their range, positions within 100 price ticks of an edge (about 1%) and drops of at least 20% in measured APR compared with an earlier observation of the same position. That comparison needs at least one hour, resets about daily and restarts when liquidity changes. The tab indicator also highlights a single pool with at least half of open LP principal. Alerts appear inside the agent.
 
 ## Connect OpenAI
 
@@ -8,14 +17,14 @@ Open [Agent](https://tiger-foundation-web.evalissol.workers.dev/agent.html) and 
 
 The analyst works in calculator mode without the secret. With fresh inputs, select **Review now** and look for **OpenAI reviewed** with a new timestamp. Check project usage separately in the OpenAI console. The public deployment probe checks the private service version and configuration only. A green probe cannot confirm a paid response.
 
-The dedicated analyst sends requests to OpenAI. It uses GPT-4.1 mini with structured output and storage disabled. Input includes rounded risk measures, counts of past outcomes and anonymous pool scenarios. Addresses, balances, chat text, transaction hashes and credentials stay out of the prompt. The model can select a supplied study or wait and flag a trade-off. The dashboard supplies every displayed number. No trade, signing or repayment tools are available.
+The scheduled and manual LP selector sends anonymous comparisons to OpenAI. It uses GPT-4.1 mini with structured output and storage disabled. Input includes rounded risk measures, counts of past outcomes and anonymous pool scenarios. Addresses, balances, chat text, transaction hashes and credentials stay out of the prompt. The model can select a supplied study or wait and flag a trade-off. The dashboard supplies every number in the review cards. No trade, signing or repayment tools are available.
 
 ## Timing and cost
 
 - The risk monitor is scheduled every five minutes. Source availability and scheduling may delay a reading.
 - The analyst checks four-hour windows, a daily review at or after 09:00 MYT and a Monday assessment. A scheduled review can cover both a time window and the daily assessment. Manual reviews are limited to four per Malaysian day.
-- The private D1 counter reserves $0.02 per attempt, including failures. After 500 attempts in a Malaysian calendar month the analyst stops sending OpenAI requests. Input is limited to 12,000 encoded bytes and output to 250 tokens. The $10 reserve is an application allowance. Actual charges depend on [OpenAI pricing](https://openai.com/api/pricing/) and can differ from the reserve. It cannot cap spending by other applications or prevent account-level auto-recharge.
-- **Pause monitoring** stops new checks and reviews. Removing `INVESTOR_OPENAI_KEY` keeps calculations available without OpenAI spending.
+- The private D1 counter reserves $0.02 per OpenAI request, including failures. A direct chat reply or an LP review uses one request. A dashboard lookup and subsequent reply use two ($0.04). A public search reserves $0.06. The shared allowance resets each Malaysian calendar month. Reviews are limited to 12,000 encoded request bytes and 250 output tokens. Each chat request is limited to 34,000 encoded bytes and 1,000 output tokens. The $10 reserve is an application allowance. Actual charges depend on [OpenAI pricing](https://openai.com/api/pricing/) and can differ from the reserve. It cannot cap spending by other applications or prevent account-level auto-recharge.
+- **Pause monitoring** stops new checks and reviews. The owner can still request an AI answer in Chat. Removing `INVESTOR_OPENAI_KEY` keeps calculations available without OpenAI spending.
 
 ## How to read the evidence
 
@@ -29,4 +38,4 @@ The closed-position replay looks at up to 100 recent closes. It compares the rec
 
 ## Offline checks
 
-Run `node scripts/test-investor.mjs` for fresh sign-in, isolated storage and scheduling, `node scripts/test-analyst-replay.mjs` for the closed ledger, `node scripts/test-analyst-paths.mjs` for historical pool paths and `node scripts/test-analyst.mjs` for D1, privacy, risk, budget and simulated OpenAI checks. These commands use no API credit.
+Run `node scripts/test-investor-chat.mjs` for privacy, calculations, live-source failures, search isolation and the shared allowance, `node scripts/test-investor.mjs` for fresh sign-in, isolated storage and scheduling, `node scripts/test-analyst-replay.mjs` for the closed ledger, `node scripts/test-analyst-paths.mjs` for historical pool paths and `node scripts/test-analyst.mjs` for D1, privacy, risk, budget and simulated OpenAI checks. These commands use no API credit.

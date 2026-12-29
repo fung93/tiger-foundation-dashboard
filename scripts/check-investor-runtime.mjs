@@ -41,6 +41,13 @@ try {
   assert.equal((await call('login',{accessKey})).authenticated,true);
   assert.ok(cookie.startsWith('tiger_investor='));
   assert.equal((await call('status')).watch.controls.enabled,true);
+  const id='1587a654-30ad-4457-8be0-948e675e61cc';
+  assert.equal((await call('saveMemory',{kind:'goal',text:'Preserve capital',id})).conversation.notes.length,1);
+  const reply = await call('ask',{id,mode:'personal',question:'What is my loan risk?'});
+  assert.equal(reply.conversation.issue,'key_missing');
+  assert.equal(reply.conversation.turns.length,0);
+  assert.equal((await call('clearChat')).conversation.notes.length,1);
+  assert.equal((await call('forget',{id})).conversation.notes.length,0);
   const worker = await mf.getWorker(config.name);
   assert.equal((await call('status')).watch.reading,null);
   assert.equal((await call('analystStatus')).analyst.latest,null);

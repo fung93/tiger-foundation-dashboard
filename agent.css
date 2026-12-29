@@ -40,3 +40,46 @@ html.tiger .agent-launch-button{background:#101827;color:#fbbf24;border-color:#a
 .agent-embedded .agent-page>header,.agent-embedded .agent-page>.menu-wrap{display:none}
 .agent-embedded .agent-content{padding:14px}
 @media(max-width:800px){.investor-grid{grid-template-columns:minmax(0,1fr)}.investor-grid[data-inactive=true] aside{order:-1}.investor-access{margin:18px auto}}
+
+/* One focused page works in the drawer and in the full dashboard. */
+.agent-page .agent-content{max-width:900px;padding-bottom:36px}
+.agent-page .investor-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+.agent-page .investor-grid[data-inactive=true] aside{order:0}
+.investor-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.investor-tabs button,.text-action{font:500 13px/1.5 Inter,system-ui,sans-serif;color:var(--dim);background:none;border:0;cursor:pointer;min-height:42px}
+.investor-tabs button{position:relative;flex:1;border-bottom:2px solid transparent;padding:0 3px}
+.investor-tabs button[aria-pressed=true]{color:var(--gold);border-bottom-color:var(--gold)}
+.investor-tabs .attention:after{content:"";display:inline-block;background:var(--gold);border-radius:100%;width:6px;height:6px;margin-left:4px;vertical-align:middle}
+.agent-content button:hover:not(.agent-primary),.text-action:hover,.chat-turn a{color:var(--gold)}
+.agent-content :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#askForm,#noteForm{padding:12px;margin-top:16px;background:var(--bg);border:1px solid var(--line);border-radius:14px}
+#askForm:focus-within,#noteForm:focus-within{border-color:var(--gold)}
+.agent-content textarea{font:400 16px/1.55 Inter,system-ui,sans-serif;display:block;resize:vertical;background:none;border:0;width:100%;min-height:64px;max-height:200px;color:var(--text);padding:3px;margin-bottom:10px}
+.agent-content textarea:focus-visible{outline:none}
+.agent-content form select{font:500 12px/1.5 Inter,sans-serif;min-height:38px;max-width:100%;border:0;background:var(--bg);color:var(--gold)}
+#sendQuestion{min-width:85px}
+#thread{max-height:clamp(240px,43dvh,590px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.chat-turn,.note-row{font:400 14px/1.65 Inter,system-ui,sans-serif;white-space:pre-wrap}
+.chat-turn{padding:14px 6px 10px 0}
+.chat-question{margin:0 0 14px auto;width:fit-content;max-width:91%;background:rgba(214,185,123,.09);padding:10px 16px;border-radius:14px 14px 3px 14px}
+.chat-turn .agent-help{margin:6px 0}
+.agent-page .chat-turn details{border:0;padding:10px 0}
+.chat-turn a{display:block;font-size:12px;margin-top:6px}
+.note-row{border-top:1px solid var(--line);padding:7px 0 12px}
+#chatBudget{margin:0}
+#chatNotice{margin:0;color:var(--gold)}
+#learningReport:not(:empty){border-top:1px solid var(--line);margin-top:24px}
+@media(max-width:420px){
+  .investor-tabs button{font-size:12px}
+  .agent-page .agent-content .card{padding:14px}
+  #askForm,#noteForm{padding:9px}
+  .investor-row{gap:6px}
+  #sendQuestion,#saveNote{min-width:64px;padding:9px}
+  .agent-content form select{min-width:0;flex-shrink:1}
+}
+@media(max-width:540px){
+  .agent-page .agent-content{padding-inline:14px}
+  .investor-head{margin:4px 0 14px;gap:6px}
+  .investor-head h2{font-size:clamp(24px,7.3vw,32px)}
+  #signOut{font-size:12px;min-height:38px;padding:7px 10px}
+}

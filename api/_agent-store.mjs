@@ -180,18 +180,19 @@ function privateStore(db, TABLE, PREFIX, now, timeoutMs) {
       const row = await first(`DELETE FROM ${TABLE} WHERE key=? AND (expires_at IS NULL OR expires_at>${CLOCK}) RETURNING value`, [key(name), clock()]);
       return decode(row?.value);
     },
-    increment: async (name, seconds) => {
+    increment: async (name, seconds, units = 1) => {
+      if (!Number.isSafeInteger(units) || units < 1 || units > 10) throw Error('Invalid counter units');
       const at = clock(), expiresAt = expiry(seconds, at);
       if (expiresAt === null) throw Error('A counter needs an expiry');
       const expired = `${TABLE}.expires_at IS NOT NULL AND ${TABLE}.expires_at<=${CLOCK}`;
       const results = await batch([
-        prepared(`INSERT INTO ${TABLE} (key,value,expires_at) VALUES (?,'1',?)
+        prepared(`INSERT INTO ${TABLE} (key,value,expires_at) VALUES (?,?,?)
           ON CONFLICT(key) DO UPDATE SET
-            value=CASE WHEN ${expired} THEN '1'
+            value=CASE WHEN ${expired} THEN excluded.value
               WHEN json_type(${TABLE}.value)<>'integer' OR CAST(${TABLE}.value AS INTEGER)<0 THEN json('invalid counter')
-              ELSE CAST(CAST(${TABLE}.value AS INTEGER)+1 AS TEXT) END,
+              ELSE CAST(CAST(${TABLE}.value AS INTEGER)+CAST(excluded.value AS INTEGER) AS TEXT) END,
             expires_at=CASE WHEN ${expired} THEN excluded.expires_at ELSE ${TABLE}.expires_at END
-          RETURNING value`, [key(name), expiresAt, at, at]),
+          RETURNING value`, [key(name), String(units), expiresAt, at, at]),
         // Bounded cleanup prevents expired request/session records accumulating.
         prepared(`DELETE FROM ${TABLE} WHERE key IN (SELECT key FROM ${TABLE}
           WHERE expires_at IS NOT NULL AND expires_at<=${CLOCK} ORDER BY expires_at LIMIT 32)`, [at]),

@@ -5,6 +5,7 @@ import vm from 'node:vm';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const html = read('agent.html');
+assert.doesNotMatch(html,/id="starters"|value="local"/);
 const element = () => ({
   textContent: '', disabled: false, hidden: false, dataset: {}, value: '', options: [{},{},{},{}],
   children: [], append(...items) { this.children.push(...items); },
@@ -31,14 +32,20 @@ const fetch = async (path, opts) => {
     count++;
     await new Promise(resolve => { finishReview = resolve; });
   }
-  const answer = action?.startsWith('analyst')
+  if (action==='ask') {
+    assert.equal(JSON.parse(opts.body).question,'Private draft');
+    return {ok:true,status:200,json:async()=>({conversation:{turns:[],notes:[],configured:true,issue:'limited'}})};
+  }
+  const answer = action==='conversation' ? {conversation:{turns:[],notes:[],configured:true,budget:{reservedUsd:0,monthlyUsd:10}}}
+    : action?.startsWith('analyst')
     ? { analyst:{enabled:true,configured:true,paused:!enabled,budget:{reservedUsd:0,monthlyUsd:10}} }
     : { authenticated,configured:true,watch:{controls:{revision:1,enabled},monitor:true,reading:null} };
   return {ok:true,status:200,json:async()=>answer};
 };
 const source = read('agent-analyst.mjs').replace('export function','function') + '\n' +
-  read('agent.js').replace(/^import .*$/m,'');
-vm.runInNewContext(source,{document,window,fetch,AbortSignal,setTimeout:()=>0,clearTimeout:()=>{}});
+  read('investor-chat.mjs').replace('export function','function') + '\n' +
+  read('agent.js').replace(/^import .*$/gm,'');
+vm.runInNewContext(source,{document,window,fetch,AbortSignal,crypto:{randomUUID:()=>"test-id"},setTimeout:()=>0,clearTimeout:()=>{}});
 const settle = () => new Promise(resolve=>setImmediate(resolve));
 await settle();
 assert.ok(!nodes.login.hidden && nodes.workspace.hidden);
@@ -47,6 +54,22 @@ nodes.login.listeners.submit({preventDefault(){}});
 await settle();
 assert.ok(!nodes.workspace.hidden && nodes.analystRun.disabled && !nodes.investorKey.value);
 assert.equal(count,0);
+assert(!nodes.chatPanel.hidden && nodes.agentAnalyst.hidden && nodes.learningPanel.hidden && nodes.riskPanel.hidden);
+nodes.question.value='Private draft';
+nodes.answerMode.value='web';
+nodes.answerMode.onchange();
+assert.equal(nodes.question.value,'');
+nodes.answerMode.value='personal';
+nodes.answerMode.onchange();
+assert.equal(nodes.question.value,'Private draft');
+const sending=nodes.askForm.listeners.submit({preventDefault(){}});
+assert(nodes.sendQuestion.disabled && nodes.thread.children.length===1);
+await sending;
+assert.equal(nodes.question.value,'Private draft');
+assert.equal(nodes.thread.children.length,0);
+assert.match(nodes.chatNotice.textContent,/usage limit/);
+nodes.tabRisk.onclick();
+assert(!nodes.riskPanel.hidden && nodes.chatPanel.hidden);
 await nodes.tracking.onclick();
 await settle();
 assert.equal(nodes.analystRun.disabled,false);
@@ -59,5 +82,6 @@ finishReview();
 await pending;
 assert.ok(nodes.workspace.hidden && !nodes.login.hidden && !nodes.analystBudget.textContent);
 assert.ok(!nodes.latest.children.length && !nodes.analystReport.children.length);
-assert.deepEqual(calls,[undefined,'status','login','status','analystStatus','tracking','analystStatus','analystReview','logout']);
+assert.ok(!nodes.question.value && !nodes.noteText.value && !nodes.thread.children.length);
+assert.deepEqual(calls,[undefined,'status','login','status','analystStatus','conversation','ask','tracking','analystStatus','conversation','analystReview','logout']);
 console.log('Fresh login, opt-in, explicit review and logout during a pending request passed.');

@@ -1,4 +1,5 @@
-import { installAnalyst } from '/agent-analyst.mjs?v=242';
+import { installAnalyst } from '/agent-analyst.mjs?v=244';
+import { installChat } from '/investor-chat.mjs?v=244';
 
 const $ = id => document.getElementById(id);
 const t = (en, zh) => document.documentElement.lang === 'zh-CN' ? zh : en;
@@ -9,6 +10,8 @@ const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('t
 let view = 'pending', watch = null, generation = 0, timer, busy = false, setup = null;
 const analyst = installAnalyst({ request, authenticated: () => view === 'private', date });
 
+const chat = installChat({ request, authenticated: () => view === 'private', date, analyst });
+
 function reset(next) {
   ++generation;
   clearTimeout(timer);
@@ -16,6 +19,7 @@ function reset(next) {
   busy = false;
   watch = null;
   analyst.clear();
+  chat.clear();
   $('investorKey').value = '';
   $('analystFocus').value = 'balanced';
   $('latest').replaceChildren();
@@ -58,6 +62,9 @@ function render() {
   $('watchState').textContent = !on ? t('Paused','已暂停') : !monitor ? t('Check workflow','请检查工作流') :
     !reading || reading.revision !== controls.revision ? t('Starting','启动中') :
     Date.now() - reading.at > 600000 ? t('Delayed','延迟') : t('Running','运行中');
+  const warning = on && reading?.revision === controls.revision && Date.now()-reading.at <= 600000 &&
+    (reading.risk.gate==='debt' || reading.alerts?.length || reading.risk.concentration >= 50);
+  $('tabRisk').classList.toggle('attention', !!warning);
   $('schedule').textContent = t('Checks risk every 5 minutes and reviews LP ideas about every 4 hours. Starting enables OpenAI usage when connected, with a $10 monthly app allowance.',
     '每 5 分钟检查风险，约每 4 小时评估 LP。启动后如已连接 OpenAI 将使用 API 额度，每月应用预留上限 10 美元。');
   $('latest').replaceChildren();
@@ -71,14 +78,23 @@ function render() {
     if (risk.loans.some(l => l.breach || l.stressBreach)) line(t('Review borrowing risk first.','请优先检查借贷风险。'));
     for (const loan of risk.loans) line(loan.market + t(' · Health ',' · 健康度 ') + loan.health.toFixed(3) +
       ' · LTV ' + loan.ltvPct.toFixed(2) + '%');
-    if (!risk.gaps.length) line(t('LPs outside range · ','区间外 LP · ') + risk.outside);
+    if (!risk.gaps.length) {
+      line(t('LPs outside range · ','区间外 LP · ') + risk.outside);
+      if (Number.isFinite(risk.concentration)) line(t('Largest pool · ','最大资金池 · ') + risk.concentration.toFixed(1) + t('% of LP principal','% 的 LP 本金'));
+      for (const a of reading.alerts || []) {
+        const text = a.kind === 'near' ? t('Within about 1% of a range boundary','距区间边界约 1% 以内') :
+          a.kind === 'outside' ? t('Outside range','区间外') :
+          'APR ' + a.before.toFixed(1) + '% → ' + a.after.toFixed(1) + '% · ' + date(a.at);
+        line(a.name + ' · ' + text);
+      }
+    }
   }
 }
 
 async function request(action, args = {}) {
   const epoch = generation;
   const response = await fetch(endpoint, { method:'POST', credentials:'same-origin', cache:'no-store',
-    headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action, ...args }), signal:AbortSignal.timeout(55000) });
+    headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action, ...args }), signal:AbortSignal.timeout(action==='ask'?70000:55000) });
   const data = await response.json().catch(() => null);
   if (epoch !== generation) throw Error('Closed');
   if (response.status === 401 && view === 'private') reset('login');
@@ -105,7 +121,7 @@ async function update(action = 'status', args = {}) {
     view = 'private';
     render();
     if (action === 'tracking') analyst.clear();
-    await analyst.load();
+    await Promise.all([analyst.load(),chat.load()]);
   } catch (e) {
     if (generation === ticket) $('notice').textContent = e.message;
   } finally {
@@ -153,7 +169,7 @@ window.addEventListener('pagehide', () => reset('pending'));
 window.addEventListener('pageshow', e => { if (e.persisted) connect(); });
 window.addEventListener('message', e => {
   if (e.origin === location.origin && e.source === window.parent && e.data?.type === 'tiger-agent-focus')
-    (view === 'login' ? $('investorKey') : $('tracking')).focus();
+    (view === 'login' ? $('investorKey') : $('question')).focus();
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && window.parent !== window)

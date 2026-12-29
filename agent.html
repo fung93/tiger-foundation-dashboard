@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/lpcards.css?v=196">
 <link rel="stylesheet" href="/lpbook.css">
 <link rel="stylesheet" href="/theme.css">
-<link rel="stylesheet" href="/agent.css?v=242">
+<link rel="stylesheet" href="/agent.css?v=244">
 <script src="/i18n-zh.js?v=227"></script>
 <script src="/i18n.js?v=227"></script>
 <link rel="stylesheet" href="/i18n.css?v=227">
@@ -53,7 +53,32 @@
     <button type="button" id="retry" class="agent-button" hidden>Check again</button>
   </section>
   <div class="investor-grid" id="workspace" hidden>
-    <section class="card" id="agentAnalyst">
+    <div class="investor-tabs" role="group" id="sections">
+      <button type="button" id="tabChat" aria-controls="chatPanel" aria-pressed="true">Chat</button>
+      <button type="button" id="tabInsights" aria-controls="agentAnalyst" aria-pressed="false">Insights</button>
+      <button type="button" id="tabRisk" aria-controls="riskPanel" aria-pressed="false">Risk</button>
+      <button type="button" id="tabLearning" aria-controls="learningPanel" aria-pressed="false">Learning</button>
+    </div>
+    <section class="card" id="chatPanel">
+      <div class="investor-row">
+        <h3 id="chatTitle">Ask about your investments</h3>
+        <button type="button" class="text-action" id="clearChat" hidden>Clear chat</button>
+      </div>
+      <div id="thread" role="log" aria-live="polite"></div>
+      <form id="askForm" autocomplete="off">
+        <textarea id="question" rows="3" maxlength="1200" required></textarea>
+        <div class="investor-row">
+          <select id="answerMode">
+            <option value="personal">Chat</option>
+            <option value="web">Public research</option>
+          </select>
+          <button type="submit" id="sendQuestion" class="agent-button agent-primary" disabled>Send</button>
+        </div>
+      </form>
+      <p class="agent-help" id="chatHelp"></p>
+      <div class="investor-row"><span class="agent-state" id="chatState"></span><span class="agent-help" id="chatBudget"></span></div>
+    </section>
+    <section class="card" id="agentAnalyst" hidden>
       <div class="investor-row"><h3 id="analystTitle">Investment analyst</h3><span class="agent-state" id="analystState"></span></div>
       <div id="analystSummary" aria-live="polite"></div>
       <div class="investor-actions">
@@ -67,7 +92,7 @@
       <details><summary id="analystMore">Compare pools &amp; track results</summary><div id="analystReport"></div></details>
       <p class="agent-help" id="analystBudget"></p>
     </section>
-    <aside class="card">
+    <aside class="card" id="riskPanel" hidden>
       <div class="investor-row"><h3 id="watchTitle">Risk monitor</h3><span id="watchState" class="agent-state"></span></div>
       <div id="latest" role="status"></div>
       <p class="agent-help" id="schedule"></p>
@@ -77,8 +102,26 @@
       </div>
       <p class="agent-help" id="scope"></p>
     </aside>
+    <section class="card" id="learningPanel" hidden>
+      <h3 id="learningTitle">What to remember</h3>
+      <p class="agent-help" id="memoryHelp"></p>
+      <div id="savedNotes"></div>
+      <form id="noteForm" autocomplete="off">
+        <textarea id="noteText" maxlength="220" rows="2" required></textarea>
+        <div class="investor-row">
+          <select id="noteKind">
+            <option value="goal">Goal</option><option value="risk">Risk tolerance</option>
+            <option value="range">Preferred range</option><option value="decision">Decision</option>
+            <option value="outcome">Outcome</option>
+          </select>
+          <button type="submit" class="agent-button agent-primary" id="saveNote">Remember</button>
+        </div>
+      </form>
+      <div id="learningReport"></div>
+    </section>
+    <p class="agent-help" id="chatNotice" role="status"></p>
   </div>
 </main>
-<script type="module" src="/agent.js?v=242"></script>
+<script type="module" src="/agent.js?v=244"></script>
 </body>
 </html>

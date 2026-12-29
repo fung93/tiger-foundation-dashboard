@@ -5,6 +5,8 @@ import { getAgentOrigin, httpError, json, publicError, readJson, requireSameOrig
 import { AUTO_SCHEMA, automaticInputs, saveAutomaticControls } from './_agent-auto-state.mjs';
 import { loadAgentContext } from './_agent-context.mjs';
 import { riskReview } from './_agent-opportunities.mjs';
+import { chatAction, connectionRecord, verifyChatOnce } from './_investor-chat.mjs';
+import { positionSignals } from './_investor-facts.mjs';
 import { connected } from './_agent-openai.mjs';
 import { analystAction, runAnalyst } from './_agent-analyst.mjs';
 
@@ -45,13 +47,19 @@ export function investorHandler(env, { clock = Date.now, fetcher = fetch, loadCo
       const available = readiness(env), configured = available.origin && available.storage && available.owner;
       const publicState = { configured, authenticated: false, readiness: available };
       if (req.method === 'GET') {
-        // This one expiring bit confirms a scheduled invocation has finished.
+        // Expiring readiness flags only. A configured key is not proof of a reply.
         // Never read the private report, cookies or a wallet on this path.
+        available.chat = true;
+        available.openaiVerified = null;
         available.recentTick = null;
         if (available.storage) {
           try {
             const store = createInvestorStore(env.INVESTOR_DB, { now: clock });
-            available.recentTick = await store.get('service:tick') === true;
+            const keys = ['service:tick'];
+            if (available.openaiKey && available.owner) keys.push(connectionRecord(analysisEnv(env)));
+            const [tick, connection] = await store.getMany(keys);
+            available.recentTick = tick === true;
+            if (connection) available.openaiVerified = connection === 'verified';
           } catch { /* Initial startup can precede table creation. */ }
         }
         return json(res, 200, publicState);
@@ -59,7 +67,7 @@ export function investorHandler(env, { clock = Date.now, fetcher = fetch, loadCo
       if (req.method !== 'POST') return json(res, 405, { error: 'Use GET or POST.' });
       if (!configured) return json(res, 503, { ...publicState, error: 'Complete the private investment service setup.' });
       requireSameOrigin(req, analysisEnv(env));
-      const body = await readJson(req, 2048);
+      const body = await readJson(req, 8192);
       const store = createInvestorStore(env.INVESTOR_DB, { now: clock });
       const token = req.headers?.cookie?.match(/(?:^|;\s*)tiger_investor=([0-9a-f]{64})(?:;|$)/)?.[1];
       const key = token && sessionId(env.INVESTOR_ACCESS_KEY, token);
@@ -82,6 +90,11 @@ export function investorHandler(env, { clock = Date.now, fetcher = fetch, loadCo
       if (!key || !await store.get(key)) {
         if (body.action === 'status') return json(res, 200, publicState);
         throw httpError(401, 'Sign in to your investment agent.');
+      }
+      if (['conversation','ask','saveMemory','forget','clearChat'].includes(body.action)) {
+        const conversation = await chatAction(body, { store, clock, fetcher, loadContext, session: key,
+          env: analysisEnv(env), accessKey: env.INVESTOR_ACCESS_KEY });
+        return json(res, 200, { conversation });
       }
       if (body.action === 'tracking')
         await saveAutomaticControls(store, { enabled: body.enabled, expectedRevision: body.revision }, { now: clock() });
@@ -125,9 +138,9 @@ export async function scheduledCheck(env, { clock = Date.now, fetcher = fetch, l
   if (!initial.raw['automation:controls']?.enabled) return 'inactive';
   const revision = initial.controls.revision, bucket = Math.floor(clock() / 300000);
   if (await store.increment('watch:tick:' + bucket, 900) > 1) return 'duplicate';
-  let risk;
+  let risk, snapshot;
   try {
-    const snapshot = await loadContext({ origin: env.INVESTOR_ORIGIN, tracking: true, fetcher, now: clock, timeoutMs: 12000 });
+    snapshot = await loadContext({ origin: env.INVESTOR_ORIGIN, tracking: true, fetcher, now: clock, timeoutMs: 12000 });
     risk = riskReview(snapshot, initial.policy, initial.settings, clock());
   } catch {
     risk = { gate: 'incomplete', gaps: ['LP Book', 'Morpho'], loans: [] };
@@ -135,11 +148,14 @@ export async function scheduledCheck(env, { clock = Date.now, fetcher = fetch, l
   const owner = await store.lock('owner', 12);
   if (!owner) return 'busy';
   try {
-    const check = await automaticInputs(store, ['watch:last']);
+    const check = await automaticInputs(store, ['watch:last','watch:yield']);
     if (check.controls.revision !== revision || !check.controls.enabled) return 'inactive';
     if (check.raw['watch:last']?.bucket >= bucket) return 'superseded';
+    const prior = check.raw['watch:yield'];
+    const signals = snapshot && !risk.gaps.length ? positionSignals(snapshot, prior?.revision === revision ? prior.baseline : null, clock()) : null;
     await owner.commit([
-      { key: 'watch:last', value: { bucket, revision, at: clock(), risk } },
+      ...(signals ? [{ key: 'watch:yield', value: { revision, baseline: signals.baseline } }] : []),
+      { key: 'watch:last', value: { bucket, revision, at: clock(), risk, alerts: signals?.alerts || [] } },
       { key: 'service:tick', value: true, ttlSeconds: 660 },
     ]);
   } finally { await owner.release(); }
@@ -156,6 +172,10 @@ export async function scheduledReview(env, params, { clock = Date.now, fetcher =
   const store = createInvestorStore(env.INVESTOR_DB, { now: clock });
   const controls = await store.get('automation:controls');
   if (!controls?.enabled || controls.revision !== revision) return 'inactive';
+  if (env.INVESTOR_START_ON_DEPLOY === 'true') {
+    // A diagnostic outage must not interrupt the regular review schedule.
+    try { await verifyChatOnce({ store, env: analysisEnv(env), fetcher, clock, revision }); } catch {}
+  }
   const result = await runAnalyst({ env: analysisEnv(env), store, fetcher, clock, loadContext, revision });
   return result.status;
 }

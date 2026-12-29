@@ -357,7 +357,7 @@ function portfolioView(sample) {
     summary: boundedMetric(sample.summary) };
 }
 
-export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now, timeoutMs = 15000, needs = [], tracking = false } = {}) {
+export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now, timeoutMs = 15000, needs = [], tracking = false, conversation = false } = {}) {
   const selected = requestedNeeds(needs), base = validOrigin(origin);
   const at = clockValue(now);
   if (!Number.isFinite(at)) throw new Error('A valid agent reading time is required.');
@@ -380,6 +380,19 @@ export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now
   const last = history.days.at(-1), prior = history.days.at(-2);
   history.performance = comparablePortfolioPerformance({ before: { valueUsd: prior?.total_usd }, after: { valueUsd: last?.total_usd } });
   const context = { asOf: new Date(at).toISOString(), timezone: 'Asia/Kuala_Lumpur', sources, lending, lp, portfolio, history, snapshot };
+  if (conversation) {
+    context.calendar = value(3)?.calendar;
+    // Match the same owner and position as the live card before exposing
+    // any per-position money amounts to the private conversation.
+    const metrics = Array.isArray(value(1)?.position_metrics) ? value(1).position_metrics : [];
+    for (const row of lp.positions) {
+      const p = row.canonical;
+      if (!p?.owner || p.status !== 'observed') continue;
+      const match = metrics.find(m => m?.complete && m.chain === p.chain && m.owner === p.owner
+        && String(m.id) === String(p.id) && m.principalUsd === p.principalUsd);
+      if (match) row.metrics = pickNumbers(match, ['netUsd','earnedUsd','claimedUsd','unclaimedUsd','costUsd']);
+    }
+  }
   if (tracking) {
     const sample = value(1), rows = Array.isArray(sample?.position_data) ? sample.position_data : [];
     context.tracking = { positions: rows.slice(0, 60),

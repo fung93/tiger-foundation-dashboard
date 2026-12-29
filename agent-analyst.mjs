@@ -16,10 +16,12 @@ export function installAnalyst({request,authenticated,date}){
     const {latest:r,budget,configured,paused,enabled}=value;
     const fresh=r?.current&&r.validUntil>Date.now()&&!paused;
     const pick=r?.picks?.[r.index],ai=r?.ai?.status;
-    const badge=$('analystState'),box=$('analystSummary'),report=$('analystReport');
+    const badge=$('analystState'),box=$('analystSummary');
+    let report=$('analystReport');
+    $('learningReport').replaceChildren();
     box.replaceChildren();report.replaceChildren();
     $('analystTitle').textContent=t('Investment analyst','投资分析');
-    $('analystMore').textContent=t('Compare pools & track results','资金池比较与表现记录');
+    $('analystMore').textContent=t('Compare pools and ranges','比较资金池与区间');
     $('analystRun').textContent=pending?t('Reviewing…','分析中…'):t('Review now','立即分析');
     $('analystRun').disabled=pending||paused||!enabled;
     $('analystFocus').setAttribute('aria-label',t('Analysis focus','分析重点'));
@@ -87,6 +89,7 @@ export function installAnalyst({request,authenticated,date}){
           (p.end?t(' · KAT ends ',' · KAT 结束 ')+date(p.end):'')+(p.widened?t(' · widened after prior misses',' · 根据历史结果扩大区间'):''));
       }
     }
+    report=$('learningReport');
     const h=r.history,b=h.test;
     heading(t('LP Book · closed positions','LP 账本 · 已关闭仓位'));
     metric(t('Beat holding','优于持币'),h.beatHold+' / '+h.count);
@@ -136,7 +139,7 @@ export function installAnalyst({request,authenticated,date}){
   window.addEventListener('tf-language-change',render);
   return {load,clear(){
     version++;pending=false;value=null;clearTimeout(timer);
-    for(const id of ['analystSummary','analystState','analystReport','analystError','analystBudget'])$(id).replaceChildren();
+    for(const id of ['analystSummary','analystState','analystReport','analystError','analystBudget','learningReport'])$(id).replaceChildren();
     root.querySelector('details').open=false;
     $('analystRun').disabled=true;
   }};

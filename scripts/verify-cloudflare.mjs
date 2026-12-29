@@ -116,6 +116,7 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=guideCh
       ...(path===agentStatus?{analystAvailable:readinessFlag(value?.readiness?.analyst),
         agentConfigured:readinessFlag(value?.configured),monitorConfigured:readinessFlag(value?.readiness?.monitor),
         ownerConfigured:readinessFlag(value?.readiness?.owner),storageConfigured:readinessFlag(value?.readiness?.storage),
+        chatAvailable:readinessFlag(value?.readiness?.chat),openaiVerified:readinessFlag(value?.readiness?.openaiVerified),
         openaiKeyPresent:readinessFlag(value?.readiness?.openaiKey),recentTick:readinessFlag(value?.readiness?.recentTick)}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
       ...(Object.keys(remainingBlocks).length?{remainingBlocks}:{}),
@@ -175,6 +176,29 @@ export async function waitForShell(expected,{origin=WEBSITE,fetcher=fetch,attemp
   return false;
 }
 
+// Only read static assets and public readiness. A GET never calls OpenAI.
+export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=26,
+  pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+  let page=false,service;
+  const read=async path=>{
+    const res=await fetcher(origin+path,{cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(7000)});
+    return res.ok?res.text():'';
+  };
+  for(let i=0;i<attempts;i++){
+    if(!page)try{
+      const html=await read('/agent.html');
+      const module=html.includes('id="chatPanel"')&&html.includes('agent.js?v=244')&&await read('/investor-chat.mjs?v=244');
+      page=!!module&&module.includes('export function installChat');
+    }catch{}
+    service=await probe(agentStatus,{origin,fetcher,timeoutMs:8000});
+    if(page&&service.chatAvailable&&(!service.ownerConfigured||!service.openaiKeyPresent||service.openaiVerified!==null))break;
+    if(i+1<attempts)await pause(15000);
+  }
+  return {path:'/agent.html',chatPage:page,service:service?.chatAvailable===true,owner:service?.ownerConfigured===true,
+    keyPresent:service?.openaiKeyPresent===true,openaiVerified:service?.openaiVerified??null,
+    ok:page&&service?.ok===true&&service.chatAvailable===true&&service.openaiVerified===true};
+}
+
 export function reportProbe(result,{log=console.log,actions=process.env.GITHUB_ACTIONS==='true',level}={}){
   const text=JSON.stringify(result);log(text);
   if(actions)log('::'+(level||(result.ok?'notice':'error'))+' title=Cloudflare refresh::'+text.replace(/%/g,'%25').replace(/\r/g,'%0D').replace(/\n/g,'%0A'));
@@ -187,6 +211,13 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   checks.push(lastShell||{path:'/sw.js',status:0,ok:false,reason:'missing_source_version'});
   reportProbe(checks[0],{actions:false});
   let failed=!ready;
+  // This release has one owner-authorized private model check. Poll alongside
+  // the independent dashboard checks to allow for the five-minute Cron.
+  const chatCheck=ready&&version==='tiger-v244'&&WEBSITE===VERIFICATION_WEBSITES[0]?
+    verifyChatRelease().then(result=>{
+      reportProbe(result,{level:result.openaiVerified===null?'warning':undefined});
+      return result;
+    }):null;
   for(const [path]of CHECKS){const result=await probeWithRecovery(path);checks.push(result);reportProbe(result,{actions:false});failed||=!result.ok;}
   // The web release can finish before the private service or its first Cron tick.
   const index=checks.findIndex(c=>c.path===agentStatus);
@@ -194,6 +225,15 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
     const refreshed=await probe(agentStatus);
     if(refreshed.status===200||checks[index].status!==200)checks[index]=refreshed;
     failed=checks.some(c=>!c.ok);
+  }
+  if(chatCheck){
+    const chat=await chatCheck;
+    checks.push(chat);
+    // A later run may be outside the 24-hour proof window. Report it as
+    // unverified without treating an optional provider as a website outage.
+    if(!chat.chatPage||!chat.service||chat.openaiVerified===false)failed=true;
+    const finalStatus=await probe(agentStatus);
+    if(finalStatus.status===200)checks[index]=finalStatus;
   }
   reportProbe({ok:!failed,checks},{level:failed?'error':'notice'});
   if(failed)process.exitCode=1;

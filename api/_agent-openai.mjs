@@ -1,5 +1,5 @@
-/* One explicit, bounded OpenAI task. Never pass owner text, identifiers,
-   wallet balances, tool definitions or the general agent context to the model. */
+/* The automatic LP selector accepts only anonymous comparisons. Signed-in
+   questions share the meter but use their own data boundary in _investor-chat. */
 import {mytDayAndTime} from './_agent-notifications.mjs';
 
 export const MODEL='gpt-4.1-mini',RESERVE_CENTS=2,MONTHLY_CENTS=1000;
@@ -38,6 +38,14 @@ function payload(screen,focus,lessons){
   return {body,choices,cautions};
 }
 
+// Both the signed-in conversation and scheduled reviews reserve credit here.
+// Atomic increments keep overlapping requests inside one monthly allowance.
+export async function reserveAttempt(store,now,requestId,units=1){
+  if(!await store.set('analyst:sent:'+requestId,true,{nx:true,ttlSeconds:172800}))return 'duplicate';
+  const count=await store.increment(meterKey(now),35*86400,units);
+  return Number.isSafeInteger(count)&&count>=units&&count<=MAX_CALLS?null:'budget';
+}
+
 export async function openAIReview({env,store,screen,lessons,focus,now,fetcher=fetch,requestId}){
   if(!connected(env))return {status:'key_missing'};
   if(screen.risk.gate==='incomplete'||screen.risk.gate==='policy'||screen.risk.gate==='clear'&&!screen.shortlist.length)
@@ -46,9 +54,8 @@ export async function openAIReview({env,store,screen,lessons,focus,now,fetcher=f
   if(new TextEncoder().encode(encoded).length>12000)return {status:'input_limit'};
   // Durable reservation before sending, including ambiguous network failures.
   // Per-attempt allowance exceeds the bounded prompt/output at documented rates.
-  if(!await store.set('analyst:sent:'+requestId,true,{nx:true,ttlSeconds:172800}))return {status:'duplicate'};
-  const count=await store.increment(meterKey(now),35*86400);
-  if(!Number.isSafeInteger(count)||count<1||count>MAX_CALLS)return {status:'budget'};
+  const blocked=await reserveAttempt(store,now,requestId);
+  if(blocked)return {status:blocked};
   try{
     const res=await fetcher('https://api.openai.com/v1/responses',{method:'POST',redirect:'manual',
       signal:AbortSignal.timeout(14000),headers:{authorization:'Bearer '+env.OPENAI_API_KEY.trim(),

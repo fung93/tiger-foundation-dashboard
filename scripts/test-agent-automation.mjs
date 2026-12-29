@@ -139,6 +139,9 @@ try{
   check((await store.get(disappearing[3])).pendingOutcomes.length,0,'The maximum closure batch merges qualified learning without exceeding Free D1 queries');
   await store.set('settings',{dailyEnabled:true,dailyTime:'00:00'});
   await store.set('telegram',{chatId:'42',userId:'42'});
+  // The analyst now requires a persisted, enabled revision before requesting
+  // a review. Reproduce the new service's first-run initialization here.
+  await saveAutomaticControls(store,{enabled:true,expectedRevision:0},{now});
   env.AGENT_ANALYST_ENABLED='true';
   const beforeDaily=loads;now+=300000;result=await run();
   check(result.status!=='not_due',true,'A due daily summary bypasses the slower full-scan wait');
@@ -155,7 +158,7 @@ try{
   check((await store.get(WEEKLY_STATE)).deliveredPeriod,weeklyPeriod(now,'22:50').periodId,'The real Workflow persists its weekly delivery acknowledgment');
   check((await store.get('settings')).dailyEnabled,false,'Weekly reporting never enables daily portfolio messages');
   now+=300000;await run();check(telegram.length,1,'A repeated scheduled tick does not send the weekly update twice');
-  await saveAutomaticControls(store,{enabled:false,expectedRevision:0},{now});
+  await saveAutomaticControls(store,{enabled:false,expectedRevision:1},{now});
   now+=(await store.get('automation:latest'))?.intervalMinutes*60000||300000;const beforePause=loads;result=await run();
   check(result.status,'paused','The operational pause stops automatic reads');
   check((await automaticStatus(store,env,{now})).nextIntendedCheck,null,'Paused tracking never advertises an active next check');
