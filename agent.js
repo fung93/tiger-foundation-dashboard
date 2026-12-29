@@ -1,3 +1,4 @@
+import {installAnalyst} from '/agent-analyst.mjs?v=241';
 /* Dashboard and Telegram share the server-owned conversation and preferences.
    Session credentials stay in the HttpOnly cookie; no chat or key is stored here. */
 import { researchExplanation, friendlyAgentNotes, agentLabel, agentMoney, agentNumber } from '/agent-language.mjs';
@@ -34,6 +35,7 @@ async function request(action,body){
   if(!response.ok){const error=new Error(typeof data.error==='string'?data.error:typeof data.message==='string'?data.message:'The agent could not finish this request. Please try again.');error.status=response.status;error.category=typeof data.errorCategory==='string'?data.errorCategory:null;throw error;}
   return data;
 }
+const analyst=installAnalyst({request,authenticated:()=>!!state?.authenticated,date});
 function setBusy(value){
   busy=value;
   $('agentChatForm').setAttribute('aria-busy',String(value));
@@ -467,6 +469,7 @@ function clearPrivateAnalysis(){
   $('agentJournalForm')?.reset();
   if($('agentJournalSave'))$('agentJournalSave').disabled=false;
   pendingComparison=null;comparisonBusy=false;comparisonReport=null;
+  analyst.clear();
   automaticState=null;automaticLoading=false;automaticTicket++;automaticHistoryTicket++;automaticHistoryCursor=null;
   for(const id of ['agentAutomaticBrief','agentAutomaticPositions','agentAutomaticHoldings','agentAutomaticEvidence','agentAutomaticHistoryList','agentAutomaticSchedule','agentAutomaticNotice','agentPortfolioLearning'])$(id)?.replaceChildren();
   for(const id of ['agentAutomaticDetails','agentAutomaticHistory','agentAdvanced'])if($(id))$(id).open=false;
@@ -939,6 +942,7 @@ function renderAutomatic(value){
 }
 async function loadAutomatic({quiet=false}={}){
   if(!state?.authenticated||automaticLoading||!$('agentAutomatic'))return;
+  analyst.load();
   const view=privateViewVersion,ticket=++automaticTicket;automaticLoading=true;
   try{const value=await request('automaticStatus',{});if(samePrivateView(view)&&ticket===automaticTicket)renderAutomatic(value);}
   catch(error){if(samePrivateView(view)&&ticket===automaticTicket){$('agentAutomaticState').textContent='Automatic tracking unavailable';
@@ -970,7 +974,7 @@ function initAutomatic(){
   $('agentAutomaticPause').addEventListener('click',async()=>{
     if(!state?.authenticated||!automaticState)return;const view=privateViewVersion,button=$('agentAutomaticPause');button.disabled=true;
     try{const value=await request('automaticSettings',{enabled:!automaticState.controls.enabled,expectedRevision:automaticState.controls.revision});
-      if(samePrivateView(view)){renderAutomatic(value);$('agentAutomaticNotice').textContent=value.controls.enabled?'Automatic tracking resumed.':'Automatic tracking paused.';}}
+      if(samePrivateView(view)){renderAutomatic(value);analyst.clear();analyst.load();$('agentAutomaticNotice').textContent=value.controls.enabled?'Automatic tracking resumed.':'Automatic tracking paused.';}}
     catch(error){if(samePrivateView(view))$('agentAutomaticNotice').textContent=error.message;}
     finally{if(samePrivateView(view))button.disabled=false;}
   });

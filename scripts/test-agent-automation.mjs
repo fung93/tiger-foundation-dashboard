@@ -49,7 +49,12 @@ const step={async do(name,options,operation){if(name==='observe-publish'&&failPu
   check(queries<=50,true,'Workflow stage '+name+' stays below the Free D1 invocation ceiling ('+queries+')');return result;}};
 const run=()=>executeAutomaticWorkflow({env,store,params:{schemaVersion:1,mode:'observe',manual:false,requestId:'observe-'+Math.floor(now/300000)},
   workflowId:'fixture-auto-'+now,step,dependencies:{now:()=>now,loadContext,readWallet,
-    fetcher:async(url,options)=>{check(new URL(url).hostname,'api.telegram.org','The weekly Workflow transport stays on Telegram');
+    fetcher:async(url,options)=>{
+      if(env.AGENT_ANALYST_ENABLED==='true'&&new URL(url).origin===env.AGENT_ORIGIN){
+        check(['/api/uni','/lpbook.json','/uni-pool-history.json'].includes(new URL(url).pathname),true,'Only approved market sources');
+        return new Response(null,{status:503});
+      }
+      check(new URL(url).hostname,'api.telegram.org','The weekly Workflow transport stays on Telegram');
       telegram.push(JSON.parse(options.body));return Response.json({ok:true,result:{message_id:telegram.length}});},
     readPool:async()=>({...lastContext.strategy.pools[0],schemaVersion:'agent-pool-observation-v1',chain:'katana',block:100,
       observedAt:new Date(now).toISOString(),accounting:{valuationBlockPinned:true}}),
@@ -134,8 +139,10 @@ try{
   check((await store.get(disappearing[3])).pendingOutcomes.length,0,'The maximum closure batch merges qualified learning without exceeding Free D1 queries');
   await store.set('settings',{dailyEnabled:true,dailyTime:'00:00'});
   await store.set('telegram',{chatId:'42',userId:'42'});
+  env.AGENT_ANALYST_ENABLED='true';
   const beforeDaily=loads;now+=300000;result=await run();
   check(result.status!=='not_due',true,'A due daily summary bypasses the slower full-scan wait');
+  check((await store.get('analyst:latest'))?.ai.status,'key_missing','The integrated scheduled analyst works through source and key outages');
   check(loads,beforeDaily+1,'The due daily summary receives a new source reading on its next Cron tick');
   // The same production Workflow performs the review and weekly delivery. The
   // owner supplies no form, daily report opt-in or strategy acknowledgment.

@@ -1,6 +1,6 @@
 {
-  // Deploy on a Cloudflare Workers Free account. Do not enable a paid plan or
-  // paid fallback. Free allowances are finite; exhaustion pauses service.
+  // Cloudflare stays on Free. The analyst alone uses the private OPENAI_API_KEY
+  // secret and a separate bounded budget. Existing chat stays on Workers AI.
   "name": "tiger-foundation-dashboard",
   "main": "runtime.mjs",
   "compatibility_date": "2025-10-01",
@@ -18,19 +18,20 @@
     }
   ],
   "vars": {
-    "AGENT_ORIGIN": "https://tiger-foundation-dashboard.vercel.app",
+    "AGENT_ORIGIN": "https://tiger-foundation-web.evalissol.workers.dev",
     "AGENT_MODEL": "@cf/qwen/qwen3-30b-a3b-fp8",
     "AGENT_INFERENCE_ENABLED": "true",
     "AGENT_RESEARCH_ENABLED": "true",
     "AGENT_STRATEGY_ENABLED": "true",
     "AGENT_REVIEW_ENABLED": "false",
-    "AGENT_AUTOMATION_ENABLED": "false",
-    "AGENT_LEARNING_ENABLED": "false",
+    "AGENT_AUTOMATION_ENABLED": "true",
+    "AGENT_ANALYST_ENABLED": "true",
+    "AGENT_LEARNING_ENABLED": "true",
     "AGENT_INVESTMENT_ENABLED": "true",
     "AGENT_KATANA_MCP_ENABLED": "true",
     "AGENT_DAILY_NEURON_LIMIT": "5000",
     "AGENT_DAILY_MESSAGE_LIMIT": "40"
   },
-  // The owner paused background agent tasks. Resume only on explicit request.
-  "triggers": { "crons": [] }
+  // Risk checks every five minutes. Full observations adapt to quota.
+  "triggers": { "crons": ["*/5 * * * *"] }
 }

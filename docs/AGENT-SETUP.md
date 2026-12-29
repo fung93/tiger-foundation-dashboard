@@ -9,20 +9,22 @@ share conversation history, preferences, lending/data alerts and MYT daily repor
 Wallet access stays read-only. The agent cannot trade, repay, vote, sign or edit code.
 This ChatGPT conversation is separate.
 
+## Investment analyst
+
+See [Investment analyst](INVESTMENT-ANALYST.md) for the separate OpenAI reviews, private Worker secret, $10 monthly application reserve, daily and weekly schedule, and LP replay. The remaining Workers AI limits below apply to existing chat.
+
 ## Cost and limits
 
 The agent is designed for **Cloudflare Workers Free**, its included **Workers AI**
 allowance, **D1** private storage and **Cron Triggers**, plus your existing Telegram bot.
-Keep the existing dashboard hosting on its free plan too. No OpenAI account, paid model
-API key, Redis subscription or separate paid scheduler is required. There is no paid
-fallback and this code does not enable billing or upgrade a provider plan.
+Dashboard hosting, monitoring, chat and the deterministic calculations can run without an OpenAI key. The dedicated analyst uses OpenAI credits only when configured.
 
 Free does not mean unlimited. Model, request, CPU, database and scheduling allowances
 apply. On a Free account, exhausted allowances stop the affected feature until service
 is available again; the agent never switches to a billed inference provider. Chat is
 also capped locally at 40 questions per day by default (maximum configurable 100),
 five per minute, two inference passes per question and 800 output tokens per pass.
-Monitoring and daily summaries use calculations in code, without model inference.
+Monitoring and daily totals use calculations in code. Daily reports may include the separate analyst’s paper study.
 Recurring strategy reviews use separate bounded Cloudflare Workflows and one shared-
 budget inference per eligible review. See [AGENT-REVIEW-LOOP.md](AGENT-REVIEW-LOOP.md)
 for the new binding, schedule, owner feedback and account acceptance steps.
@@ -99,7 +101,7 @@ without `@`, enabling one-click pairing links.
 
 | Setting | Where it belongs |
 | --- | --- |
-| `AGENT_ORIGIN` | Worker variable: exact dashboard origin, e.g. `https://tiger-foundation-dashboard.vercel.app` |
+| `AGENT_ORIGIN` | Worker variable: exact dashboard origin, e.g. `https://tiger-foundation-web.evalissol.workers.dev` |
 | `AGENT_MODEL` | Optional Worker variable: supported Workers AI model, never an external paid API |
 | `AGENT_INFERENCE_ENABLED` | Worker variable: `false` disables AI explanations while retaining available factual tools |
 | `AGENT_RESEARCH_ENABLED` | Worker variable: `false` disables configured-source research |
@@ -273,7 +275,7 @@ use the separately tested Workflow runner described in AGENT-REVIEW-LOOP.md.
 D1 keeps sessions, pairing, the latest 24 shared messages, preferences and delivery state
 separate from public financial JSON. The model sees at most four short previous messages
 and compact verified context. Review Cloudflare's current data-processing and model terms
-for your account. There is no external paid inference request or third-party Redis token.
+for your account. Chat uses the Workers AI binding. See the separate analyst privacy details above.
 
 Private history uses same-origin POST, because old service workers cache GET API bodies.
 The current worker excludes `/api/agent*` from all caching. Sign-in uses an opaque Secure,

@@ -26,7 +26,9 @@ const currentQuote=(v,key)=>{
 };
 const currentTrades=(v,key)=>v.scope?.length===1&&v.scope[0]===key&&v.coverage?.[key]?.current===true
   &&v.coverage[key].remainingBlocks===0&&!v.errors?.[key]&&pricedTrades(v,key);
+const agentStatus='/api/agent?action=status';
 export const CHECKS=[
+  [agentStatus,v=>v.configured===true&&v.authenticated===false&&v.readiness?.analyst===true],
   ['/lpbook.json',v=>Number.isSafeInteger(v.runs?.at(-1)?.ts)&&Date.now()-v.runs.at(-1).ts*1000>=-60000
     &&Date.now()-v.runs.at(-1).ts*1000<=90*60000&&!Object.keys(v.runs.at(-1).errors||{}).length
     &&['katana','robinhood','base'].every(chain=>v.runs.at(-1).behind?.[chain]===0)],
@@ -110,6 +112,8 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=guideCh
     const requests=Number(response.headers.get('x-dashboard-upstream-requests'));
     return {path,status:response.status,ok,...(response.headers.has('x-dashboard-upstream-requests')&&Number.isInteger(requests)&&requests>=0&&requests<=46?{upstreamRequests:requests}:{}),...(!ok?{reason:response.ok&&!value?.error?(backlog?'history_backlog':'incomplete_reading'):failureCategory(value?.error||text)}:{}),
       ...(sourceAt!==null?{sourceAt}:{}),
+      ...(path===agentStatus?{analystAvailable:value?.readiness?.analyst===true,agentConfigured:value?.configured===true,
+        monitorConfigured:value?.readiness?.monitor===true}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
       ...(Object.keys(remainingBlocks).length?{remainingBlocks}:{}),
       ...(Array.isArray(value?.health?.notes)&&value.health.notes.length?{noteCategories:[...new Set(value.health.notes.map(note=>failureCategory(String(note))))]}:{}),

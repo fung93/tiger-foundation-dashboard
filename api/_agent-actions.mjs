@@ -1,3 +1,4 @@
+import { analystAction } from './_agent-analyst.mjs';
 import { httpError, getAgentOrigin } from './_agent-http.mjs';
 import { getAgentPolicy, draftAgentPolicy, confirmAgentPolicy } from './_agent-policy.mjs';
 import { runAgentTool, renderAgentToolResult, validateAgentToolInput } from './_agent-tools.mjs';
@@ -24,6 +25,7 @@ export function researchQuestion(message) {
 // This dispatcher is called only after the existing owner session and origin
 // checks. Model tool calls have no route to policy confirmation or private writes.
 export async function agentAction(body, { env, store, loadContext = loadAgentContext, fetcher = fetch } = {}) {
+  if(body.action==='analystStatus'||body.action==='analystReview')return analystAction(body,{env,store,loadContext,fetcher});
   if(body.action==='katanaMcpCheck'){
     if(Object.keys(body).some(key=>key!=='action'))throw httpError(400,'The Katana MCP destination is fixed.');
     if(await store.increment('katana-mcp:minute',60)>3)throw httpError(429,'Please wait before checking Katana MCP again.');

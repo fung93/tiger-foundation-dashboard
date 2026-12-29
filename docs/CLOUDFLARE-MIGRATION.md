@@ -75,14 +75,7 @@ configuration. This preserves same-origin authentication on the new domain.
 Sign in again on the new website. Browser cookies belong to their original
 domain.
 
-The new website creates no Cron triggers. The existing agent configuration now
-also records the owner's pause by using an empty Cron schedule and disabling
-automatic reviews, observations and learning delivery. Chat remains available
-through the authenticated service when configured.
-
-In the real account, confirm that the existing agent's Cron triggers are
-paused and terminate any earlier running portfolio-review workflows. The
-local configuration cannot stop work already running in Cloudflare.
+The website has no Cron triggers. The private agent now runs the five-minute risk schedule, adaptive portfolio observations and [investment analyst](INVESTMENT-ANALYST.md). The owner can pause tracking from Agent. The legacy review runner remains disabled.
 
 ## Local evidence and Free-plan verification
 

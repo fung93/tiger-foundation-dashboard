@@ -75,7 +75,7 @@ Under Settings → Variables and Secrets, confirm these text variables:
 
 | Name | Value |
 | --- | --- |
-| `AGENT_ORIGIN` | `https://tiger-foundation-dashboard.vercel.app` |
+| `AGENT_ORIGIN` | `https://tiger-foundation-web.evalissol.workers.dev` |
 | `AGENT_MODEL` | `@cf/qwen/qwen3-30b-a3b-fp8` |
 | `AGENT_INFERENCE_ENABLED` | `true` |
 | `AGENT_RESEARCH_ENABLED` | `true` |
@@ -93,9 +93,10 @@ Optional `TELEGRAM_BOT_USERNAME` is the bot username without `@`.
 Save/deploy any settings changes. Cloudflare's Free-plan model allowance must be
 available; the local cap is not a guarantee of remaining account-wide allowance.
 
-## 4. Confirm the Vercel relay
+## 4. Confirm the Cloudflare relay
 
-Open Vercel → `tiger-foundation-dashboard` → Settings → Environment Variables.
+Follow the [investment analyst activation instructions](INVESTMENT-ANALYST.md) to configure OpenAI on the private Worker only.
+Open Workers & Pages → `tiger-foundation-web` → Settings → Variables and Secrets.
 For Production, set or confirm:
 
 | Name | Value |
@@ -103,13 +104,12 @@ For Production, set or confirm:
 | `AGENT_WORKER_URL` | `https://tiger-foundation-dashboard.evalissol.workers.dev` |
 | `AGENT_GATEWAY_SECRET` | Exactly the same private value as the Worker's gateway secret |
 
-Redeploy Production if you changed environment variables. Confirm its deployment
-includes `ad80012` or a later descendant. The agent access key is entered on the
+Redeploy the website if you changed environment variables. The agent access key is entered on the
 private dashboard login; it is different from the gateway secret.
 
 ## 5. Test dashboard chat and verified calculations
 
-Open [Agent](https://tiger-foundation-dashboard.vercel.app/agent.html), refresh the
+Open [Agent](https://tiger-foundation-web.evalissol.workers.dev/agent.html), refresh the
 page, and sign in with your `AGENT_ACCESS_KEY`. Open Connection & usage → Check
 connection. Private storage/usage should be available, and the selected model should
 be Qwen. A configured binding is not yet proof of a successful inference.

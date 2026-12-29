@@ -111,9 +111,10 @@ try {
   const config = JSON.parse(readFileSync(new URL('../cloudflare/wrangler.jsonc', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
   check(config.ai.binding, 'AI', 'The deployed runtime uses the included Workers AI binding');
   check(config.d1_databases[0].binding, 'AGENT_DB', 'Private state uses D1 rather than a paid Redis provider');
-  check(config.triggers.crons, [], 'Publishing preserves the owner pause on background checks');
-  for (const flag of ['AGENT_REVIEW_ENABLED', 'AGENT_AUTOMATION_ENABLED', 'AGENT_LEARNING_ENABLED']) {
-    check(config.vars[flag], 'false', 'Background agent work stays paused until the owner resumes it');
+  check(config.triggers.crons, ['*/5 * * * *'], 'The risk monitor has one five-minute schedule');
+  check(config.vars.AGENT_REVIEW_ENABLED,'false','Do not double-schedule the separate legacy runner');
+  for (const flag of ['AGENT_ANALYST_ENABLED', 'AGENT_AUTOMATION_ENABLED', 'AGENT_LEARNING_ENABLED']) {
+    check(config.vars[flag], 'true', 'The requested analyst, observations and learning share the existing Workflow');
   }
   check(config.compatibility_flags.includes('nodejs_compat'), true, 'The runtime supports the shared Node crypto primitives');
   check(config.vars.OPENAI_API_KEY, undefined, 'The configuration contains no paid AI provider credential');

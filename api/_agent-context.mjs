@@ -57,6 +57,7 @@ function compactStrategyPool(row, kind, ts, sourceCurrent, now) {
   const token = value => ({ address: address(value?.address), symbol: text(value?.symbol, 40),
     decimals: integer(value?.decimals) !== null && value.decimals <= 36 ? value.decimals : null, usd: positive(value?.usd) });
   const token0 = token(row?.token0), token1 = token(row?.token1), limitations = [];
+  if(row?.status&&row.status!=='fresh')limitations.push('The strategy pool is incomplete.');
   const valid = record(row) && address(row.pool) && token0.address && token1.address
     && token0.decimals !== null && token1.decimals !== null && token0.symbol && token1.symbol
     && Number.isInteger(row.tick) && Math.abs(row.tick) <= 887272 && Number.isInteger(row.tickSpacing) && row.tickSpacing > 0 && row.tickSpacing <= 32767
@@ -67,7 +68,7 @@ function compactStrategyPool(row, kind, ts, sourceCurrent, now) {
   const campaign = kind === 'rewards' ? { start: integer(row.campaign?.start), end: integer(row.campaign?.end) } : null;
   if (campaign) campaign.active = !!(campaign.start && campaign.end && campaign.start * 1000 <= now && campaign.end * 1000 > now);
   const eligible = kind === 'rewards' ? pickNumbers(row.eligible, ['liquidity', 'amount0', 'amount1', 'positions', 'inRange', 'vaults', 'holders']) : null;
-  const fees = kind === 'fees' ? pickNumbers(row.fees, ['usd_per_day', 'volume_usd_per_day', 'window_days', 'usd_24h', 'volume_usd_24h']) : null;
+  const fees = kind === 'fees' ? pickNumbers(row.fees, ['pool_day0', 'pool_day1', 'usd_per_day', 'volume_usd_per_day', 'window_days', 'usd_24h', 'volume_usd_24h']) : null;
   if (token0.usd === null || token1.usd === null || positive(row.price) === null) limitations.push('Token valuation is incomplete.');
   if (kind === 'rewards' && (!campaign.start || !campaign.end || campaign.end <= campaign.start
     || nonnegative(row.katPerDay) === null || nonnegative(eligible.liquidity) === null || integer(eligible.holders) === null

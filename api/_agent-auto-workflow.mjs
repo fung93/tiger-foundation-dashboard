@@ -1,5 +1,6 @@
 /* Five-minute observations run in bounded Workflow steps, independently of the
    risk Cron and AI budgets. Original proposals and performance evidence are durable. */
+import {runAnalyst,briefLine} from './_agent-analyst.mjs';
 import { createAgentStore, readAgentState } from './_agent-store.mjs';
 import { getAgentOrigin } from './_agent-http.mjs';
 import { loadAgentContext, readAgentJSON } from './_agent-context.mjs';
@@ -234,6 +235,19 @@ export async function executeAutomaticWorkflow({env,params,workflowId,step,store
     return recordPortfolioLearning(store,job.context,prepared.revision,{now:clock(),enabled:env.AGENT_LEARNING_ENABLED!=='false'});
   });
   const weekly=await doStep('weekly-learning',()=>prepareWeeklyLearning({store,env,now:clock()}));
+  // The paid task is isolated from alerts. No missed or invalid model
+  // response can abort the ordinary observation or trigger a paid retry.
+  let study=null;
+  if(env.AGENT_ANALYST_ENABLED==='true')try{
+    study=await doStep('analyst',async()=>{
+      const job=await store.get(jobKey);
+      if(!job)return null;
+      const result=await runAnalyst({store,env,context:job.context,revision:prepared.revision,clock,fetcher});
+      if(!result.report)return null;
+      const report=result.report;
+      return {line:briefLine(report,clock()),until:report.validUntil,policy:report.policyVersion};
+    });
+  }catch{/* Monitoring and ordinary delivery are independent of the analyst. */}
   const published=await doStep('publish',async()=>{
     const job=await store.get(jobKey);if(!job)return {status:'expired'};
     const monitor=await store.lock('monitor',30);if(!monitor)throw Error('Risk monitoring has priority');
@@ -264,6 +278,7 @@ export async function executeAutomaticWorkflow({env,params,workflowId,step,store
         learning:{proposals:positions.filter(item=>item.proposal).length,observations:positions.reduce((n,item)=>n+(item.proposal?.observations||0)+(item.lessons?.observations||0),0),
           completed:uniqueLessons.reduce((n,item)=>n+(item?.completedProposals||0),0)}};
       latest.reply=renderAutomaticPortfolioBrief(latest);
+      const dailyStudy=study?.line&&study.policy===policy.version&&clock()<study.until?study.line:'';
       const publishedSignals={},events=[];
       for(const item of positions)for(const event of Object.values(item.pendingSignals)){
         const key=item.key+':'+event.kind,published=prior?.publishedSignals?.[key];
@@ -320,9 +335,9 @@ export async function executeAutomaticWorkflow({env,params,workflowId,step,store
       const dailyAllowed=day.time>=settings.dailyTime&&settings.dailyEnabled&&latest.telegramDailyDate!==day.day&&raw['monitor:state']?.dailyDate!==day.day;
       if(sameRecipient&&(params.manual||dailyAllowed)){
         const id='auto-'+(params.manual?params.requestId:day.day);
-        if(!queue.some(item=>item.id===id))queue.push({id,trigger:params.manual?'manual':'daily',day:day.day,text:latest.reply,
+        if(!queue.some(item=>item.id===id))queue.push({id,trigger:params.manual?'manual':'daily',day:day.day,text:latest.reply+(dailyStudy?'\n'+dailyStudy:''),
           chatId:raw.telegram.chatId,userId:raw.telegram.userId,policyVersion:policy.version,controlsRevision:controls.revision,
-          expiresAt:new Date(clock()+86400000).toISOString(),validUntil:new Date(clock()+90000).toISOString(),sentParts:0});
+          expiresAt:new Date(clock()+86400000).toISOString(),validUntil:new Date(dailyStudy?study.until:clock()+90000).toISOString(),sentParts:0});
         if(dailyAllowed&&!params.manual)latest.telegramDailyDate=day.day;
       }
       const weeklyReport=weekly.status==='ready'&&settings.weeklyEnabled&&weekly.report?.policyVersion===policy.version

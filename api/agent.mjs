@@ -16,7 +16,8 @@ function readiness(env) {
   try { getAgentOrigin(env); origin = true; } catch {}
   try { createAgentStore(env); storage = true; } catch {}
   const owner = typeof env.AGENT_ACCESS_KEY === 'string' && env.AGENT_ACCESS_KEY.length >= 24;
-  return { origin, storage, owner, ai: typeof env.AI?.run === 'function' && env.AGENT_INFERENCE_ENABLED !== 'false',
+  return { origin, storage, owner, analyst:env.AGENT_ANALYST_ENABLED==='true',
+    ai: typeof env.AI?.run === 'function' && env.AGENT_INFERENCE_ENABLED !== 'false',
     telegram: telegramConfigured(env),
     monitor: (env.CRON_SECRET || '').length >= 24 };
 }
