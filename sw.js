@@ -25,7 +25,7 @@
 /* v30: the power-of-compounding card — measured daily rate, days to double, doubling bars. */
 /* v31: the Arc V4 catch-up scan walks the whole gap in one pass, not one window per refresh. */
 /* v32: the browser remembers the Arc V4 positions it has found, so a reload shows them at once. */
-var CACHE_VERSION = 'tiger-v239';  /* Resume verified BNB wallet and avKAT readings. */
+var CACHE_VERSION = 'tiger-v240';  /* Daily change in KAT per avKAT. */
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var DATA_CACHE = CACHE_VERSION + '-data';
 
@@ -91,10 +91,10 @@ var SHELL_ASSETS = [
   '/uni-strategy-core.mjs?v=189',
   /* Network totals, avKAT holdings and daily compounding */
   '/vkat.html',
-  '/vkat.css?v=238',
-  '/avkat-daily.js?v=239',
-  '/vkat.js?v=238',
-  '/vkat-core.mjs?v=238',
+  '/vkat.css?v=240',
+  '/avkat-daily.js?v=240',
+  '/vkat.js?v=240',
+  '/vkat-core.mjs?v=240',
   '/morpho-core.mjs',
   '/morpho-core.mjs?v=182',
   '/icons/lp-192.png',

@@ -7,7 +7,7 @@ const now=Math.floor(Date.now()/1000);
 let prior;
 try{prior=unpackCompounds(JSON.parse(await readFile(file,'utf8')),now);}catch{}
 const state=await refreshCompounds(prior,{now});
-if(state.saved||state.partial||(prior&&state.block<=prior.block)||state.prices.some(p=>p===null))throw Error('Keep the preceding verified avKAT snapshot');
+if(state.saved||state.partial||(prior&&state.block<=prior.block)||!state.rates?.every(Boolean)||state.prices.some(p=>p===null))throw Error('Keep the preceding verified avKAT snapshot');
 const packed=packCompounds(state);
 unpackCompounds(packed,now);
 await writeFile(tmp,JSON.stringify(packed)+'\n');

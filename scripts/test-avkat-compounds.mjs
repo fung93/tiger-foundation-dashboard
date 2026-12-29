@@ -1,7 +1,7 @@
 /* Closed transport. Exercise only the reviewed Katana reference & transaction tools. */
 import assert from 'node:assert/strict';
-import {katDayPrices,readCompounds,dailyCompounds,VAULT,STRATEGY,COMPOUND,LOCK,TRANSFER,DEPOSIT} from '../api/_avkat-compounds.mjs';
-import {compoundTotals,validCompounds,KAT,ESCROW} from '../vkat-core.mjs';
+import {katDayReadings,ONE_AVKAT,readCompounds,dailyCompounds,VAULT,STRATEGY,COMPOUND,LOCK,TRANSFER,DEPOSIT} from '../api/_avkat-compounds.mjs';
+import {compoundTotals,avkatIncrement,validCompounds,KAT,ESCROW} from '../vkat-core.mjs';
 import {probe} from './verify-cloudflare.mjs';
 const at=Date.parse('2026-12-27T16:00:10Z')/1000,end=50000000,hex=n=>'0x'+n.toString(16);
 const word=n=>n.toString(16).padStart(64,'0'),unit=10n**18n;
@@ -53,27 +53,42 @@ const client=(wrong=false)=>async(url,opts)=>{
 const point={head:at,block:end};
 const slot=scale=>'0x'+word((1n<<96n)*BigInt(scale))+'0'.repeat(384);
 const callsBySource=[];
-const prices=await katDayPrices(point,async(url,opts)=>{
+assert.equal(ONE_AVKAT,'0x07a2d13a'+word(unit));
+const rate=i=>unit+BigInt(7-i)*unit/10000n;
+const {prices,rates}=await katDayReadings(point,async(url,opts)=>{
   const batch=JSON.parse(opts.body);
   callsBySource.push(batch.map(c=>c.id));
   assert.equal(batch[0].method,'eth_chainId');
   assert.equal(opts.redirect,'manual');
   for(const {id,method,params} of batch.slice(1)){
     assert.equal(method,'eth_call');
-    assert.equal(params[0].data,'0x3850c7bd');
-    assert.equal(params[1],hex(id===1?end:end-11-(id-2)*86400),'Reads the close at 23:59:59 MYT');
+    const i=id<8?id-1:id-8;
+    if(id>=8)assert.deepEqual(params[0],{to:VAULT,data:ONE_AVKAT});
+    else assert.equal(params[0].data,'0x3850c7bd');
+    assert.equal(params[1],hex(i===0?end:end-11-(i-1)*86400),'Reads the close at 23:59:59 MYT');
   }
   return Response.json(batch.map(({id})=>({id,result:id===0?hex(747474):
-    id===2&&callsBySource.length===1?'0x':slot(id===1?1000000:500000)})).reverse());
+    id>=8?'0x'+word(rate(id-8)):id===2&&callsBySource.length===1?'0x':slot(id===1?1000000:500000)})).reverse());
 });
-assert.deepEqual(callsBySource,[[0,1,2,3,4,5,6,7],[0,2]],'Retry missing quotes only');
+assert.deepEqual(callsBySource,[[0,1,8,2,9],[0,3,10,4,11],[0,5,12,6,13],[0,7,14,15],[0,2]],'Retry missing quotes only');
 assert.deepEqual(prices,[1,4,4,4,4,4,4],'Match prices to days by request ID');
+assert.deepEqual(rates,Array.from({length:8},(_,i)=>String(rate(i))));
+assert.deepEqual(avkatIncrement(rates,6),{amount:.0001,percent:.01},'The oldest date has a preceding close');
+assert.deepEqual(avkatIncrement(rates,0,7),{amount:.0007,percent:.07},'Use the opening rate as denominator for the whole week');
+assert.deepEqual(avkatIncrement([String(unit/2n),...rates.slice(1)],0,7),{amount:-.5,percent:-50});
+assert.deepEqual(avkatIncrement(Array(8).fill(String(unit)),1),{amount:0,percent:0});
+assert.equal(avkatIncrement([String(rate(1)+1n),...rates.slice(1)],0).amount,1e-18);
+assert.equal(avkatIncrement(undefined,0),null);
+const gap=rates.with(2,null);
+assert.equal(avkatIncrement(gap,1),null);
+assert.equal(avkatIncrement(gap,2),null);
+assert.deepEqual(avkatIncrement(gap,3),avkatIncrement(rates,3));
 for(const bad of [
   [{id:0,result:hex(1)},{id:1,result:slot(1000000)}],
   [{id:0,result:hex(747474)},{id:1,result:slot(0)}],
   [{id:0,result:hex(747474)},{id:1,result:slot(1)},{id:1,result:slot(2)}],
 ]){
-  assert.deepEqual(await katDayPrices(point,async()=>Response.json(bad)),Array(7).fill(null));
+  assert.deepEqual(await katDayReadings(point,async()=>Response.json(bad)),{prices:Array(7).fill(null),rates:Array(8).fill(null)});
 }
 const cache=new Map(),read=async(fetcher=client())=>dailyCompounds({rpc,cache,now:at,fetcher,
  priceSource:async anchor=>{assert.deepEqual(anchor,point);return prices;}});
@@ -120,13 +135,16 @@ await assert.rejects(readCompounds(rpc,at),/Malformed/);vault[0].removed=false;
 vault.push({...vault[0],data:'0x'+word(2)});
 await assert.rejects(readCompounds(rpc,at),/Conflicting/);vault.pop();
 const now=Math.floor(Date.now()/1000);
-const current={...sample,at:now,days:sample.days.map((d,i)=>({...d,date:new Date((now+28800-i*86400)*1000).toISOString().slice(0,10)}))};
-for(const incomplete of [{...current,saved:true},{...current,days:current.days.map(d=>({...d,usd:null}))}]){
+const current={...sample,rates,at:now,days:sample.days.map((d,i)=>({...d,date:new Date((now+28800-i*86400)*1000).toISOString().slice(0,10)}))};
+for(const invalid of [rates.slice(1),rates.with(0,'0'),rates.with(1,'1.9'),rates.with(2,String(1n<<256n))]){
+ assert.equal(validCompounds({...current,rates:invalid}),false);
+}
+for(const incomplete of [{...current,rates:gap},{...current,rates:undefined},{...current,saved:true},{...current,days:current.days.map(d=>({...d,usd:null}))}]){
  const check=await probe('/api/vkat?view=compounding',{fetcher:async()=>Response.json(incomplete)});
- assert.equal(check.ok,false,'A saved or unpriced view cannot pass live verification');
+ assert.equal(check.ok,false,'A saved or incomplete view cannot pass live verification');
 }
 const result=await probe('/api/vkat?view=compounding',{fetcher:async()=>Response.json(current)});
-assert.equal(result.ok,true);assert.equal(result.mcpMatches,5);assert.equal(result.compoundDays,7);
+assert.equal(result.ok,true);assert.equal(result.mcpMatches,5);assert.equal(result.compoundDays,7);assert.equal(result.ratioDays,7);
 assert.equal(validCompounds({...current,days:current.days.slice(1)}),false);
 assert.equal(validCompounds({...current,days:current.days.map(d=>({...d,mcp:d.count+1}))}),false);
 console.log('Daily avKAT compounds, MYT boundaries, Katana MCP reads, duplicates, outage and mismatch checks passed.');

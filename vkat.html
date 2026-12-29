@@ -14,7 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/lpcards.css?v=196">
 <link rel="stylesheet" href="/lpbook.css">
-<link rel="stylesheet" href="/vkat.css?v=238">
+<link rel="stylesheet" href="/vkat.css?v=240">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/katana.css?v=227">
 <script src="/i18n-zh.js?v=227"></script>
@@ -75,11 +75,11 @@
       <h2 id="compoundTitle">Daily avKAT compounding</h2>
       <div class="card compound-card">
         <table class="compound-table">
-          <thead><tr><th scope="col" id="compoundDate">Date · MYT</th><th scope="col" id="compoundAmount">Vault total (KAT)</th><th scope="col" id="compoundUsd">Value (USD)</th></tr></thead>
+          <thead><tr><th scope="col" id="compoundDate">Date · MYT</th><th scope="col" id="compoundAmount">Vault total (KAT)</th><th scope="col" id="compoundUsd">Value (USD)</th><th scope="col" id="compoundRatio"><span>avKAT / KAT</span> <span id="compoundChange">change</span></th></tr></thead>
           <tbody id="compoundRows"></tbody>
           <tfoot id="compoundTotal" hidden><tr>
             <th scope="row" id="compoundTotalLabel">7-day total</th>
-            <td id="compoundTotalKat">—</td><td id="compoundTotalUsd">—</td>
+            <td id="compoundTotalKat">—</td><td id="compoundTotalUsd">—</td><td id="compoundTotalRatio">—</td>
           </tr></tfoot>
         </table>
         <p id="compoundStatus" role="status">Loading…</p>
@@ -87,8 +87,8 @@
     </section>
   </section>
 </main>
-<script type="module" src="/vkat.js?v=238"></script>
-<script type="module" src="/avkat-daily.js?v=239"></script>
+<script type="module" src="/vkat.js?v=240"></script>
+<script type="module" src="/avkat-daily.js?v=240"></script>
 <script src="/agent-launcher.js" defer></script>
 </body>
 </html>

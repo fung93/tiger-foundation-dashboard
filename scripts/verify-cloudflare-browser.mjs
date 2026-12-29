@@ -116,11 +116,14 @@ try{
      const compoundDays=document.querySelectorAll('#compoundRows tr').length;
      const priced=el=>/^\$[\d,]+\.\d{2}$/.test(el?.textContent.trim()||'');
      const pricedDays=[...document.querySelectorAll('#compoundRows td:nth-child(3)')].filter(priced).length;
-     const hasValues=priced(document.getElementById('avkatUsd'))&&priced(document.getElementById('compoundTotalUsd'));
+     const hasChange=cell=>/^[+-]?\d+\.\d{6}$/.test(cell?.querySelector('.ratio-amount')?.textContent)
+       &&/^[+-]?\d+\.\d{3}%$/.test(cell.querySelector('small')?.textContent);
+     const ratioDays=[...document.querySelectorAll('#compoundRows td:nth-child(4)')].filter(hasChange).length;
+     const hasValues=hasChange(document.getElementById('compoundTotalRatio'))&&priced(document.getElementById('avkatUsd'))&&priced(document.getElementById('compoundTotalUsd'));
      const compoundStatus=document.getElementById('compoundHistory')?.dataset.state;
-     return {live:document.getElementById('vkatStamp')?.dataset.state==='live',compoundDays,compoundStatus,pricedDays,hasValues,
+     return {live:document.getElementById('vkatStamp')?.dataset.state==='live',compoundDays,compoundStatus,pricedDays,ratioDays,hasValues,
        rendered:!document.querySelector('#lending,#strategy,a[href="/kat.html"]')&&cards.length===4&&cards.every(card=>/^[0-9]/.test(card.textContent.trim()))
-         &&compoundDays===7&&pricedDays===7&&hasValues&&compoundStatus==='ready'&&!document.querySelector('#revenueRows'),healthWarning:!!document.querySelector('#vkatHealth.on')};
+         &&compoundDays===7&&pricedDays===7&&ratioDays===7&&hasValues&&compoundStatus==='ready'&&!document.querySelector('#revenueRows'),healthWarning:!!document.querySelector('#vkatHealth.on')};
     }
     const money=id=>/^[-+]?\$[\d,]/.test(document.getElementById(id)?.textContent||'');
     const logo=document.querySelector('.uni-watermark'),cards=[...document.querySelectorAll('main .card,main .lpw')];

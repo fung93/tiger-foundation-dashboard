@@ -53,7 +53,7 @@ export const CHECKS=[
     &&Array.isArray(v.fee_pools)&&v.fee_pools.length>0&&new Set(v.fee_pools.map(p=>p.pairKey)).size===v.expected_pair_count
     &&v.fee_pools.every(p=>p.status==='fresh'&&[7,14,21,30].every(d=>p.recent?.[d]?.complete===true))],
   ['/api/vkat?view=holdings',freshVkatHoldings],
-  ['/api/vkat?view=compounding',v=>validCompounds(v)&&!v.saved&&v.days.every(d=>Number.isFinite(d.usd))],
+  ['/api/vkat?view=compounding',v=>validCompounds(v)&&!v.saved&&v.rates?.every(Boolean)&&v.days.every(d=>Number.isFinite(d.usd))],
   ['/api/vkat?view=revenue',v=>v.schemaVersion==='katana-revenue-v1'&&['complete','partial'].includes(v.status)
     &&Array.isArray(v.sources)&&v.sources.length===4&&['swap','perps','vault_bridge','sequencer'].every(id=>
       v.sources.some(s=>s.id===id&&Number.isInteger(s.periods?.[30]?.coveredDays)))
@@ -114,7 +114,8 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=guideCh
       ...(Object.keys(remainingBlocks).length?{remainingBlocks}:{}),
       ...(Array.isArray(value?.health?.notes)&&value.health.notes.length?{noteCategories:[...new Set(value.health.notes.map(note=>failureCategory(String(note))))]}:{}),
       ...(path==='/api/vkat?view=compounding'&&validCompounds(value)?{
-        compoundDays:value.days.length,mcpMatches:value.days.reduce((n,d)=>n+d.mcp,0),
+        compoundDays:value.days.length,ratioDays:value.days.filter((_,i)=>value.rates?.[i]&&value.rates[i+1]).length,
+        mcpMatches:value.days.reduce((n,d)=>n+d.mcp,0),
         compoundEvents:value.days.reduce((n,d)=>n+d.count,0)}:{}),
       ...(path==='/api/vkat?view=revenue'&&Array.isArray(value?.sources)?{
         revenueDaysOf30:Object.fromEntries(value.sources.filter(s=>['swap','perps','vault_bridge','sequencer'].includes(s?.id))

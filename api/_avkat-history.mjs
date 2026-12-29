@@ -4,14 +4,15 @@
 import {createHash} from 'node:crypto';
 import {publicReadFetch,publicReadStats} from './_read-context.mjs';
 import {createLiveCache,fetchJSON} from './_live-cache.mjs';
-import {katDayPrices,readCompounds,summarizeCompounds} from './_avkat-compounds.mjs';
+import {validAvkatRates} from '../vkat-core.mjs';
+import {katDayReadings,readCompounds,summarizeCompounds} from './_avkat-compounds.mjs';
 
 const DAY=86400,date=ts=>new Date((ts+28800)*1000).toISOString().slice(0,10);
 const hash=v=>typeof v==='string'&&/^0x[0-9a-f]{64}$/i.test(v);
 const checksum=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex');
 
-export function packCompounds({head,block,hash,rows,prices}){
-  const data={version:1,head,block,hash,prices,
+export function packCompounds({head,block,hash,rows,prices,rates}){
+  const data={version:1,head,block,hash,prices,rates,
     events:rows.map(r=>[r.h,r.hash,r.raw.toString()])};
   return {data,checksum:checksum(data)};
 }
@@ -20,6 +21,7 @@ export function unpackCompounds(value,now){
   if(d?.version!==1||!Number.isSafeInteger(d.head)||d.head>now+30||now-d.head>7*DAY||
      !Number.isSafeInteger(d.block)||d.block<=0||!hash(d.hash)||!Array.isArray(d.prices)||
      d.prices.length!==7||!d.prices.every(q=>q===null||Number.isFinite(q)&&q>0)||
+     d.rates!==undefined&&!validAvkatRates(d.rates)||
      !Array.isArray(d.events)||!d.events.length||d.events.length>=1000||
      checksum(d)!==value.checksum)throw Error('Invalid compound snapshot');
   const seen=new Set(),start=Math.floor((d.head+28800)/DAY)*DAY-28800-6*DAY;
@@ -30,7 +32,7 @@ export function unpackCompounds(value,now){
     seen.add(tx);
     return {h,hash:tx,raw:BigInt(amount),ts,date:date(ts)};
   });
-  return {head:d.head,block:d.block,hash:d.hash,prices:d.prices,rows};
+  return {head:d.head,block:d.block,hash:d.hash,prices:d.prices,rates:d.rates,rows};
 }
 
 function reader(host,fetcher,deadline,span,groups,batchLogs){
@@ -67,7 +69,7 @@ function reader(host,fetcher,deadline,span,groups,batchLogs){
 // No pending I/O crosses Worker invocation boundaries. Store only the
 // validated events and daily quotes. A broken checkpoint is never extended.
 export async function refreshCompounds(previous,{now=Math.floor(Date.now()/1000),fetcher=publicReadFetch,
-    timeout=11800,priceSource=katDayPrices}={}){
+    timeout=11800,daySource=katDayReadings}={}){
   const deadline=Date.now()+timeout;
   const archive='rpc.katanarpc.com';
   let state,progress,changed=false;
@@ -95,17 +97,20 @@ export async function refreshCompounds(previous,{now=Math.floor(Date.now()/1000)
     throw Error('Compounding history unavailable');
   }
   // Only a closing quote recorded AFTER that day ended is final.
-  const closes=new Map();
+  const closes=new Map(),closedRates=new Map();
   if(previous&&!changed)previous.prices.forEach((p,i)=>{if(i)closes.set(date(previous.head-i*DAY),p);});
-  const quotes=await Promise.resolve().then(()=>priceSource(state,fetcher,closes)).catch(()=>null);
+  if(previous&&!changed)previous.rates?.forEach((r,i)=>{if(i)closedRates.set(date(previous.head-i*DAY),r);});
+  const quotes=await Promise.resolve().then(()=>daySource(state,fetcher,closes,closedRates)).catch(()=>null);
   const prices=Array.from({length:7},(_,i)=>{
-    const p=quotes?.[i];
+    const p=quotes?.prices?.[i];
     return Number.isFinite(p)&&p>0?p:i?closes.get(date(state.head-i*DAY))??null:null;
   });
-  return {...state,prices};
+  const freshRates=validAvkatRates(quotes?.rates)?quotes.rates:null;
+  const rates=Array.from({length:8},(_,i)=>freshRates?.[i]??(i?closedRates.get(date(state.head-i*DAY))??null:null));
+  return {...state,prices,rates};
 }
 
-const cached=createLiveCache({ttlMs:220000,maxEntries:4,complete:v=>!v.saved&&v.days.every(d=>Number.isFinite(d.usd))});
+const cached=createLiveCache({ttlMs:220000,maxEntries:4,complete:v=>!v.saved&&v.rates?.every(Boolean)&&v.days.every(d=>Number.isFinite(d.usd))});
 let recent;
 export async function liveCompounds({origin,snapshotFetch,edge=globalThis.caches?.default}){
   return cached(origin,async()=>{

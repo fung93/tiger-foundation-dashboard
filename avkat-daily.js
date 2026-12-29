@@ -1,9 +1,20 @@
 /* Independent of the minute-by-minute personal holdings poll. */
-import {validCompounds,compoundTotals} from './vkat-core.mjs?v=238';
+import {validCompounds,compoundTotals,avkatIncrement} from './vkat-core.mjs?v=240';
 const $=id=>document.getElementById(id),KEY='tf_avkat_days_v2';
 const amount=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const dollars=n=>Number.isFinite(n)?'$'+amount(n):'—';
 let reading=null,failed=false,busy=false,timer;
+function renderIncrement(cell,change){
+  cell.textContent='—';
+  if(!change)return;
+  const value=document.createElement('span'),percent=document.createElement('small');
+  const signed=(n,places)=>(n>0?'+':'')+n.toFixed(places);
+  value.className='ratio-amount';
+  value.textContent=signed(change.amount,6);
+  percent.textContent=signed(change.percent,3)+'%';
+  if(change.amount)percent.className=change.amount>0?'gain':'loss';
+  cell.replaceChildren(value,percent);
+}
 function render(){
   const zh=window.TFI18n?.getLanguage()==='zh-CN'||document.documentElement.lang==='zh-CN';
   const t=(en,cn)=>zh?cn:en,locale=zh?'zh-CN':'en-GB',tz='Asia/Kuala_Lumpur';
@@ -12,6 +23,8 @@ function render(){
   $('compoundDate').textContent=t('Date · MYT','日期 · MYT');
   $('compoundAmount').textContent=t('Vault total (KAT)','金库合计 (KAT)');
   $('compoundUsd').textContent=t('Value (USD)','价值 (USD)');
+  $('compoundChange').textContent=t('change','变化');
+  $('compoundRatio').title=t('Change in KAT per avKAT since the previous MYT close','每枚 avKAT 对应的 KAT 较前一日收盘时的变化（马来西亚时间）');
   $('compoundTotalLabel').textContent=t('7-day total','7 天合计');
   const fresh=validCompounds(reading)&&!reading.saved;
   section.dataset.state=failed||!fresh?(reading?'saved':failed?'unavailable':'loading'):'ready';
@@ -26,19 +39,22 @@ function render(){
   const valuation=t('USD at daily close, latest price today','每日收盘价，今日按最新价');
   status.textContent=(failed||!fresh?t('Saved','已保存'):source)+' · '+time+' MYT · '+valuation;
   body.replaceChildren();
-  for(const row of reading.days){
+  for(const [i,row] of reading.days.entries()){
     const tr=document.createElement('tr'),label=document.createElement('th'),kat=document.createElement('td'),usd=document.createElement('td');
     label.scope='row';
-    label.textContent=row.date===today?t('Today so far','今日截至目前'):
+    label.textContent=row.date===today?t('Today so far','今日至今'):
       new Date(row.date+'T00:00:00Z').toLocaleDateString(locale,{timeZone:tz,day:'numeric',month:'short'});
     kat.textContent=amount(row.kat);
     kat.style.setProperty('--share-ratio',String(row.kat/peak));
     usd.textContent=dollars(row.usd);
-    tr.append(label,kat,usd);body.append(tr);
+    const ratio=document.createElement('td');
+    renderIncrement(ratio,avkatIncrement(reading.rates,i));
+    tr.append(label,kat,usd,ratio);body.append(tr);
   }
   const total=compoundTotals(reading.days);
   $('compoundTotalKat').textContent=amount(total.kat);
   $('compoundTotalUsd').textContent=dollars(total.usd);
+  renderIncrement($('compoundTotalRatio'),avkatIncrement(reading.rates,0,7));
   $('compoundTotal').hidden=false;
 }
 async function refresh(){
@@ -52,7 +68,11 @@ async function refresh(){
     reading=next;failed=next.saved===true;
     try{localStorage.setItem(KEY,JSON.stringify(reading));}catch{}
   }catch{failed=true;}
-  finally{busy=false;render();timer=setTimeout(refresh,failed?30000:reading.days.some(d=>!Number.isFinite(d.usd))?60000:240000);}
+  finally{
+    busy=false;render();
+    const complete=reading?.rates?.every(Boolean)&&reading.days.every(d=>Number.isFinite(d.usd));
+    timer=setTimeout(refresh,failed?30000:complete?240000:60000);
+  }
 }
 try{
   const saved=JSON.parse(localStorage.getItem(KEY));

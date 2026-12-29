@@ -36,6 +36,8 @@ The vKAT page shows KAT reinvested in the entire avKAT vault over seven MYT date
 
 The USD column uses the KAT/vbUSDC pool price at 23:59:59 MYT for completed days and the latest confirmed reading for today. It treats one vbUSDC as one US dollar. The seven-day total adds the daily valuations before rounding. If a price is missing for a day with rewards, the table keeps the KAT amounts and shows a dash for that day's USD value and the USD total.
 
+**avKAT / KAT change** shows how much the KAT backing one avKAT changed since the previous day's close. Each close uses the vault's `convertToAssets` reading at 23:59:59 MYT. Today uses the latest confirmed block. The percentage uses the preceding close as its base. The seven-day row compares the latest reading with the close before the first date. A dash means a required reading is missing.
+
 **Your avKAT** shows the current gross USD value of the avKAT in your wallets and lending collateral. It uses the current conversion rate to KAT and the KAT price at the same block. The compounding table covers the entire vault.
 
 The [Katana MCP contract reference](https://github.com/katana-network/katana-ai/blob/main/packages/katana-mcp/src/tools/analytics/contract-reference.ts) identifies the vault and compound strategy. The server matches each vault reward event to an equal KAT transfer to escrow and increase in the strategy's lock in the same transaction and block. Two block headers establish the one-second timestamp interval across the week. It sums integer KAT units before rounding for display.

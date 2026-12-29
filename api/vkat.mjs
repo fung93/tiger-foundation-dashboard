@@ -12,7 +12,7 @@ import {publicReadFetch,peerHealth,safeRpcMessage} from './_read-context.mjs';
    ========================================================================== */
 import { CFG, multi, rpc, keccakHex, currentBlock } from './_core.mjs';
 import {MARKETS,MORPHO,RPCS} from '../morpho-core.mjs';
-import {VAULT as AVKAT} from './_avkat-compounds.mjs';
+import {VAULT as AVKAT,ONE_AVKAT} from './_avkat-compounds.mjs';
 import {liveCompounds} from './_avkat-history.mjs';
 import {collectKatanaRevenue} from './_katana-revenue.mjs';
 import {createLiveCache,fetchJSON,requestOrigin} from './_live-cache.mjs';
@@ -176,9 +176,8 @@ async function readLocks(block='latest',batch=multi) {
    a block a second). avKAT's KAT is itself one vKAT lock, its compound strategy's, so it is
    part of the total locked. */
 async function readNetwork(head,batch=multi) {
-  const one = pad((10n ** 18n).toString(16)).slice(2);
   const calls = [{ to: ESCROW, data: sel('totalLocked()') }, { to: VKAT_NFT, data: sel('totalSupply()') }, { to: KAT, data: sel('totalSupply()') },
-    { to: AVKAT, data: sel('totalSupply()') }, { to: AVKAT, data: sel('totalAssets()') }, { to: AVKAT, data: sel('convertToAssets(uint256)') + one }];
+    { to: AVKAT, data: sel('totalSupply()') }, { to: AVKAT, data: sel('totalAssets()') }, { to: AVKAT, data: ONE_AVKAT }];
   // A missing historical rate removes only the seven-day comparison.
   const [now, week] = await Promise.all([batch(RPC, calls, hex(head)),
     batch(RPC, [calls[5]], hex(head - 7 * 86400)).catch(()=>[])]);
@@ -259,7 +258,7 @@ export default async function handler(req, res) {
   if(query.view==='compounding'){
     try{
       const view=await liveCompounds({origin:requestOrigin(req),snapshotFetch:req.snapshotFetch});
-      res.setHeader('cache-control',view.saved||view.days.some(d=>!Number.isFinite(d.usd))?'no-store':'s-maxage=240, stale-while-revalidate=30');
+      res.setHeader('cache-control',view.saved||!view.rates?.every(Boolean)||view.days.some(d=>!Number.isFinite(d.usd))?'no-store':'s-maxage=240, stale-while-revalidate=30');
       return res.status(200).end(JSON.stringify(view));
     }catch{
       res.setHeader('cache-control','no-store');

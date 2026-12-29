@@ -176,10 +176,21 @@ export function validateLedger(f) {
   return f;
 }
 
+// Vault rates are exact 18-decimal asset units per whole avKAT, newest
+// first. Subtract before converting to floating point for display.
+export const validAvkatRates=rates=>Array.isArray(rates)&&rates.length===8&&rates.every(r=>
+  r===null||typeof r==='string'&&/^[1-9][0-9]{0,77}$/.test(r)&&BigInt(r)<(1n<<256n));
+export function avkatIncrement(rates,day,span=1){
+  if(!validAvkatRates(rates)||!rates[day]||!rates[day+span])return null;
+  const start=BigInt(rates[day+span]),delta=BigInt(rates[day])-start;
+  return {amount:Number(delta)/1e18,percent:100*Number(delta)/Number(start)};
+}
+
 /* Seven consecutive MYT dates ending at the last confirmed block. */
 export function validCompounds(v,now=Date.now(),maxAge=900){
   return v?.schemaVersion==='avkat-compounds-v1'&&Number.isSafeInteger(v.at)&&v.at>0&&
     v.at<=now/1000+30&&now/1000-v.at<=maxAge&&Array.isArray(v.days)&&v.days.length===7&&
+    (v.rates===undefined||validAvkatRates(v.rates))&&
     v.days.every((d,i)=>d?.date===new Date((v.at+28800-i*86400)*1000).toISOString().slice(0,10)&&
       Number.isInteger(d.count)&&d.count>=0&&d.count<1000&&Number.isInteger(d.mcp)&&d.mcp>=0&&d.mcp<=d.count&&
       Number.isFinite(d.kat)&&d.kat>=0&&(d.count===0)===(d.kat===0)&&

@@ -8,6 +8,8 @@ import {katanaSession} from './_katana-mcp-client.mjs';
 import {publicReadFetch} from './_read-context.mjs';
 
 export const VAULT='0x7231dbacdfc968e07656d12389ab20de82fbfceb';
+// ERC-4626 convertToAssets(1 avKAT), identical to the overview card.
+export const ONE_AVKAT='0x07a2d13a'+(10n**18n).toString(16).padStart(64,'0');
 export const STRATEGY='0x60233d1c150f9c08d886906d597aa79a205b0463';
 export const COMPOUND='0xdd3fe1f0a00b953acfb6567525d5bcdf8551462f644833788f6feef92eb338e9';
 export const LOCK='0x73a19dd210f1a7f902193214c0ee91dd35ee5b4d920cba8d519eca65a7b488ca';
@@ -44,7 +46,7 @@ export async function readCompounds(rpc,now,previous){
   if(now-head.ts>(partial?DAY:300)||head.ts>now+30)throw Error('Stale block');
   const startTs=Math.floor((head.ts+OFFSET)/DAY)*DAY-OFFSET-6*DAY;
   const start=end-(head.ts-startTs);
-  if((await block(start)).ts!==startTs)throw Error('Unverified day boundary');
+  if((await block(start-1)).ts!==startTs-1)throw Error('Unverified day boundary');
   // A saved interval is usable only on the same fork. The old end block
   // proves continuity, even when the newest interval contains no rewards.
   const prior=previous&&previous.block>=start&&previous.block<=end?previous:null;
@@ -159,61 +161,71 @@ async function enrich(rows,cache,fetcher,controller){
   }
 }
 
-// Read the same vbUSDC/KAT pool as the holdings card. Both boundary
-// headers proved one block per second. Yesterday closes one block before
-// today's MYT midnight, even if the last compound was hours earlier.
-export async function katDayPrices({head,block},fetcher=publicReadFetch,closed=new Map()){
+// Seven changes need eight observations. The oldest point is the block
+// immediately before the first MYT date. A normal refresh only needs two
+// calls in one batch, the current exchange rate and the current USD quote.
+export async function katDayReadings({head,block},fetcher=publicReadFetch,closed=new Map(),closedRates=new Map()){
   const midnight=Math.floor((head+OFFSET)/DAY)*DAY-OFFSET;
-  const calls=Array.from({length:7},(_,i)=>{
-    const ts=i===0?head:midnight-(i-1)*DAY-1;
-    return {jsonrpc:'2.0',id:i+1,method:'eth_call',params:[
-      {to:KATANA_USD_POOLS[KAT],data:'0x3850c7bd'},hex(block-(head-ts))]};
-  });
-  const prices=calls.map((_,i)=>i?closed.get(date(head-i*DAY))??null:null);
+  const rates=[],prices=[],calls=[];
+  for(let i=0;i<8;i++){
+    const ts=i===0?head:midnight-(i-1)*DAY-1,tag=hex(block-(head-ts));
+    rates.push(i?closedRates.get(date(ts))??null:null);
+    if(i<7)prices.push(i?closed.get(date(ts))??null:null);
+    if(i<7&&prices[i]===null)calls.push({jsonrpc:'2.0',id:i+1,method:'eth_call',
+      params:[{to:KATANA_USD_POOLS[KAT],data:'0x3850c7bd'},tag]});
+    if(rates[i]===null)calls.push({jsonrpc:'2.0',id:i+8,method:'eth_call',
+      params:[{to:VAULT,data:ONE_AVKAT},tag]});
+  }
+  const chain={jsonrpc:'2.0',id:0,method:'eth_chainId',params:[]};
+  const missing=({id})=>id<8?prices[id-1]===null:rates[id-8]===null;
+  function accept({id},row){
+    const raw=row?.result;
+    if(!row||row.id!==id||row.error||typeof raw!=='string')return;
+    if(id>=8){
+      if(/^0x[0-9a-f]{64}$/i.test(raw)&&BigInt(raw)>0n)rates[id-8]=BigInt(raw).toString();
+    }else if(/^0x[0-9a-f]{448}$/i.test(raw)){
+      const sqrt=BigInt(raw.slice(0,66));
+      if(sqrt<=0n||sqrt>=(1n<<160n))return;
+      const ratio=Number(sqrt)/2**96;
+      prices[id-1]=1e12/(ratio*ratio);
+    }
+  }
   for(const host of ['rpc.katanarpc.com','747474.rpc.thirdweb.com','katana.drpc.org']){
-    const pending=calls.filter(c=>prices[c.id-1]===null);
+    const pending=calls.filter(missing);
     if(!pending.length)break;
     try{
-      const batch=[{jsonrpc:'2.0',id:0,method:'eth_chainId',params:[]},...pending];
       const signal=AbortSignal.timeout(1800);
       const read=async body=>{
         const res=await fetcher('https://'+host,{method:'POST',redirect:'manual',
           headers:{'content-type':'application/json'},body:JSON.stringify(body),signal});
-        if(!res.ok||res.redirected)throw Error('Katana price unavailable');
+        if(!res.ok||res.redirected)throw Error('Katana reading unavailable');
         return res.json();
       };
-      let result;
       if(host==='katana.drpc.org'){
-        // dRPC rejects batch envelopes on the free plan.
-        const id=await read(batch[0]);
-        if(id?.id!==0||id.error||number(id.result)!==747474)continue;
-        result=[id];
-        for(const call of pending){
-          try{const quote=await read(call);if(quote?.id===call.id)result.push(quote);}
-          catch{break;}
+        const reply=await read(chain);
+        if(reply?.id!==0||reply.error||number(reply.result)!==747474)continue;
+        for(const call of pending)accept(call,await read(call));
+      }else{
+        // Cold starts can exceed public batch limits with all 15 calls.
+        for(let i=0;i<pending.length;i+=4){
+          const part=pending.slice(i,i+4),result=await read([chain,...part]);
+          if(!Array.isArray(result)||result.length>part.length+1)break;
+          const replies=new Map(result.map(r=>[r.id,r]));
+          if(replies.size!==result.length||replies.get(0)?.error||number(replies.get(0)?.result)!==747474)break;
+          for(const call of part)accept(call,replies.get(call.id));
+          if(result.some(r=>r.error))break;
         }
-      }else result=await read(batch);
-      if(!Array.isArray(result)||result.length>batch.length)continue;
-      const replies=new Map(result.map(r=>[r.id,r]));
-      if(replies.size!==result.length||replies.get(0)?.error||number(replies.get(0)?.result)!==747474)continue;
-      for(const {id} of pending){
-        const row=replies.get(id),raw=row?.result;
-        if(row?.error||typeof raw!=='string'||!/^0x[0-9a-f]{448}$/i.test(raw))continue;
-        const sqrt=BigInt(raw.slice(0,66));
-        if(sqrt<=0n||sqrt>=(1n<<160n))continue;
-        const ratio=Number(sqrt)/2**96;
-        prices[id-1]=1e12/(ratio*ratio);
       }
-    }catch{/* A quote outage must not hide the verified KAT amounts. */}
+    }catch{/* Keep verified observations and retry only missing ones. */}
   }
-  return prices;
+  return {prices,rates};
 }
 
 export async function dailyCompounds({rpc,now=Math.floor(Date.now()/1000),fetcher=publicReadFetch,cache=verified,timeout=8500,priceSource}={}){
   return summarizeCompounds(await readCompounds(rpc,now),{fetcher,cache,timeout,priceSource});
 }
 
-export async function summarizeCompounds({head,block,rows},{fetcher=publicReadFetch,cache=verified,timeout=8500,priceSource,includeMcp=true}={}){
+export async function summarizeCompounds({head,block,rows,rates},{fetcher=publicReadFetch,cache=verified,timeout=8500,priceSource,includeMcp=true}={}){
   const quotes=Promise.resolve().then(()=>priceSource?.({head,block})).catch(()=>null);
   const active=new Set(rows.map(r=>r.hash));
   for(const key of cache.keys())if(!active.has(key))cache.delete(key);
@@ -235,5 +247,5 @@ export async function summarizeCompounds({head,block,rows},{fetcher=publicReadFe
     const usd=kat===0?0:Number.isFinite(price)&&price>0?kat*price:null;
     return {date:key,kat,usd,count:events.length,mcp};
   });
-  return {schemaVersion:'avkat-compounds-v1',at:head,days};
+  return {schemaVersion:'avkat-compounds-v1',at:head,days,rates};
 }

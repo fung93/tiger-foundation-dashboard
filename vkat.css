@@ -62,14 +62,18 @@
 .vote-plot .plot-scroll.on svg{margin-left:-46px}
 .vote-plot .plot-scroll svg{display:block;width:auto;height:100%;overflow:visible}
 .vote-plot .plot-yaxis{position:absolute;left:0;top:0;height:100%;width:46px;pointer-events:none}
-#compoundHistory{margin-top:30px}
+#compoundHistory{margin-top:30px;padding-bottom:48px}
 #compoundTitle{font:400 clamp(25px,3vw,34px)/1.15 var(--serif,Georgia,serif);letter-spacing:-.02em;margin:0 0 15px}
 .compound-card{padding:6px 22px 14px;min-width:0}
 .compound-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .compound-table :is(th,td){font-weight:400;text-align:right;padding:14px 0;border-bottom:1px solid var(--line)}
-.compound-table th:first-child{text-align:left;width:28%}
+.compound-table th:first-child{text-align:left;width:18%}
+.compound-table th:nth-child(3){width:19%}
 .compound-table th:last-child{width:25%}
-.compound-table td{white-space:nowrap}
+.compound-table small{display:block;color:var(--dim);font-size:.88em;margin-top:3px}
+.compound-table .gain{color:var(--up)}
+.compound-table .loss{color:var(--down)}
+.compound-table td,#compoundRatio span{white-space:nowrap}
 .compound-table tfoot :is(th,td){color:var(--gold);font-weight:500}
 .compound-table tfoot[hidden]{display:none}
 .compound-table thead th,#compoundStatus{font-size:11px;color:var(--dim)}
@@ -79,14 +83,19 @@
 #compoundStatus{margin:14px 0 0;line-height:1.45}
 @media(max-width:540px){
   .compound-card{padding:3px 13px 12px}
-  .compound-table{font-size:12px}
-  .compound-table th:first-child{width:30%}
+  .compound-table{font-size:12px;table-layout:fixed}
+  .compound-table th:first-child{width:20%}
+  .compound-table th:nth-child(3){width:22%}
   .compound-table th:last-child{width:29%}
+  .compound-table th{text-wrap:balance}
+  .compound-table thead th{font-size:10px}
+  #compoundChange{display:block}
+  .compound-table :is(th,td){padding-block:10px}
   .compound-table tbody td:nth-child(2)::before{display:none}
   #compoundStatus{font-size:10px}
 }
 
-@media(max-width:359px){
+@media(max-width:375px){
   .compound-card{padding-inline:10px}
-  .compound-table,.compound-table thead th{font-size:11px}
+  .compound-table{font-size:11px}
 }
