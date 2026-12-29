@@ -7,10 +7,10 @@
   "chains": {
     "base": {
       "startBlock": 58688016,
-      "cursor": 76607398,
-      "head": 76607398,
-      "hash": "0x774f7b1d85d4295b21e6904f92d59cea82e2fb68267288a0ff18a3a513adf6b3",
-      "ts": 1798511855,
+      "cursor": 76646828,
+      "head": 76646828,
+      "hash": "0x5072f941c77f2ca0ade455327b26a1937a24fcaf01ddd6681722d0bfeddf3d41",
+      "ts": 1798519741,
       "opening": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": {
           "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "0",
@@ -36,8 +36,8 @@
           "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca": "0"
         },
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": {
-          "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "1741836946163207268",
-          "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "88108281",
+          "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "2314213358327949415",
+          "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "0",
           "0xfde4c96c8593536e31f229ea8f37b2ada2699bb2": "0",
           "0x50c5725949a6f0c72e6c4a641f24049a917db0cb": "0",
           "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca": "0"
@@ -382,6 +382,33 @@
     "base:7060868": {
       "chain": "base",
       "id": "7060868",
+      "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+      "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+      "pair": "UNI / USDC",
+      "token0": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "token1": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83"
+    },
+    "base:7070351": {
+      "chain": "base",
+      "id": "7070351",
+      "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+      "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+      "pair": "UNI / USDC",
+      "token0": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "token1": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83"
+    },
+    "base:7070479": {
+      "chain": "base",
+      "id": "7070479",
+      "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+      "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+      "pair": "UNI / USDC",
+      "token0": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      "token1": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83"
+    },
+    "base:7070560": {
+      "chain": "base",
+      "id": "7070560",
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
       "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
       "pair": "UNI / USDC",
@@ -6084,201 +6111,461 @@
       "prices": {},
       "uniPriceUsd": null,
       "gas": null
+    },
+    {
+      "id": "base:0xbddc1397ea88120bc7b0f3f0487b9a382077958fe18899d167a5202ebace8803",
+      "chain": "base",
+      "hash": "0xbddc1397ea88120bc7b0f3f0487b9a382077958fe18899d167a5202ebace8803",
+      "block": 76621484,
+      "blockHash": "0x7d23fb8227855998719408ddb9f21809d12b445ac05d09550f1fe64955199c7d",
+      "index": 8,
+      "ts": 1798514672,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "raw": "1510442799"
+        },
+        {
+          "token": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
+          "from": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "raw": "572376412164742147"
+        }
+      ],
+      "lp": [
+        {
+          "kind": "remove",
+          "id": "7060868",
+          "liquidity": "2549856522228059",
+          "a0": "1507817507",
+          "a1": "0"
+        },
+        {
+          "kind": "collect",
+          "id": "7060868",
+          "recipient": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "a0": "1510442799",
+          "a1": "572376412164742147"
+        }
+      ],
+      "trade": null,
+      "prices": {
+        "base:7060868": 4.733132860919674
+      },
+      "uniPriceUsd": 4.733132860919674,
+      "gas": {
+        "token": "ETH",
+        "raw": "1445428670268"
+      }
+    },
+    {
+      "id": "base:0xcc7f8f1b6ba0d855836b9deacad676957fdfee85af1ba3c2c900eb203ea61e47",
+      "chain": "base",
+      "hash": "0xcc7f8f1b6ba0d855836b9deacad676957fdfee85af1ba3c2c900eb203ea61e47",
+      "block": 76623890,
+      "blockHash": "0x3b8c301fed9726a449e07e09ed97ee0b09e05e78be1a6a7efa2a65514df03fde",
+      "index": 13,
+      "ts": 1798515153,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "to": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "raw": "1598551080"
+        }
+      ],
+      "lp": [
+        {
+          "kind": "transfer",
+          "id": "7070351",
+          "from": "0x0000000000000000000000000000000000000000",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770"
+        },
+        {
+          "kind": "add",
+          "id": "7070351",
+          "liquidity": "2673803773677924",
+          "a0": "1598551080",
+          "a1": "0"
+        }
+      ],
+      "trade": null,
+      "prices": {},
+      "uniPriceUsd": null,
+      "gas": {
+        "token": "ETH",
+        "raw": "3289653778358"
+      }
+    },
+    {
+      "id": "base:0xc69972a269fe72f7b309ee93c5bc6730a4347bd181c87fe51a776b042fe261fc",
+      "chain": "base",
+      "hash": "0xc69972a269fe72f7b309ee93c5bc6730a4347bd181c87fe51a776b042fe261fc",
+      "block": 76630413,
+      "blockHash": "0xbd86cf67f3aa49a6b924a5c1a43f5a49e23a919ae0ab5064cd754539064c5429",
+      "index": 5,
+      "ts": 1798516458,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "to": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "raw": "1598551079"
+        }
+      ],
+      "lp": [
+        {
+          "kind": "transfer",
+          "id": "7070479",
+          "from": "0x0000000000000000000000000000000000000000",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770"
+        },
+        {
+          "kind": "add",
+          "id": "7070479",
+          "liquidity": "2616457996567855",
+          "a0": "1598551079",
+          "a1": "0"
+        }
+      ],
+      "trade": null,
+      "prices": {},
+      "uniPriceUsd": null,
+      "gas": {
+        "token": "ETH",
+        "raw": "3114158310303"
+      }
+    },
+    {
+      "id": "base:0x489e391debc5597c1cba8dc721137e424babf169235432017289289fe25750d0",
+      "chain": "base",
+      "hash": "0x489e391debc5597c1cba8dc721137e424babf169235432017289289fe25750d0",
+      "block": 76632404,
+      "blockHash": "0x47a9fadd7159ea775e137080662d45206d9638e1763ba24f9f2369221668d0e9",
+      "index": 13,
+      "ts": 1798516856,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "to": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "raw": "1598551078"
+        }
+      ],
+      "lp": [
+        {
+          "kind": "transfer",
+          "id": "7070560",
+          "from": "0x0000000000000000000000000000000000000000",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770"
+        },
+        {
+          "kind": "add",
+          "id": "7070560",
+          "liquidity": "2588573921807316",
+          "a0": "1598551078",
+          "a1": "0"
+        }
+      ],
+      "trade": null,
+      "prices": {},
+      "uniPriceUsd": null,
+      "gas": {
+        "token": "ETH",
+        "raw": "3289729493821"
+      }
+    },
+    {
+      "id": "base:0x27f4ffd58b1a223f54c470a720790dab437b3ec164643492f446aa9d3975f740",
+      "chain": "base",
+      "hash": "0x27f4ffd58b1a223f54c470a720790dab437b3ec164643492f446aa9d3975f740",
+      "block": 76629371,
+      "blockHash": "0x5dbfb926c7d5c8404fb06f69da0940cffeb4e2df2afca7b37a415e441d1d2492",
+      "index": 2,
+      "ts": 1798516249,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "raw": "1598551079"
+        }
+      ],
+      "lp": [
+        {
+          "kind": "remove",
+          "id": "7070351",
+          "liquidity": "2673803773677924",
+          "a0": "1598551079",
+          "a1": "0"
+        },
+        {
+          "kind": "collect",
+          "id": "7070351",
+          "recipient": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "a0": "1598551079",
+          "a1": "0"
+        }
+      ],
+      "trade": null,
+      "prices": {},
+      "uniPriceUsd": null,
+      "gas": {
+        "token": "ETH",
+        "raw": "1379571437756"
+      }
+    },
+    {
+      "id": "base:0x03dd63595be2992feb3995ce3298c65d4a93ac9828ef1a76f557193bf35f2dc7",
+      "chain": "base",
+      "hash": "0x03dd63595be2992feb3995ce3298c65d4a93ac9828ef1a76f557193bf35f2dc7",
+      "block": 76630995,
+      "blockHash": "0x1d610001311ca66df3625ce732e982a5ead5c17bdee504f1eec0bca0f71dfa86",
+      "index": 11,
+      "ts": 1798516574,
+      "moves": [
+        {
+          "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "from": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
+          "to": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "raw": "1598551078"
+        }
+      ],
+      "lp": [
+        {
+          "kind": "remove",
+          "id": "7070479",
+          "liquidity": "2616457996567855",
+          "a0": "1598551078",
+          "a1": "0"
+        },
+        {
+          "kind": "collect",
+          "id": "7070479",
+          "recipient": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
+          "a0": "1598551078",
+          "a1": "0"
+        }
+      ],
+      "trade": null,
+      "prices": {},
+      "uniPriceUsd": null,
+      "gas": {
+        "token": "ETH",
+        "raw": "1379175532661"
+      }
     }
   ],
   "owed": {
     "base:6607586": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6611265": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6614022": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6616041": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6616136": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6616840": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6617298": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6617330": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6617359": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6620433": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6620528": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6620573": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6638767": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6639316": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6640090": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6643139": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6644270": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6607566": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6647794": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6651270": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6684331": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6728998": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6753631": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6753988": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6755639": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6760859": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6866837": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6890794": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6931046": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6981362": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6984170": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6984669": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6987083": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6989557": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6990189": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6991031": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:6998380": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
     },
     "base:7060868": {
       "a0": "0",
       "a1": "0",
-      "block": 76607398
+      "block": 76646828
+    },
+    "base:7070351": {
+      "a0": "0",
+      "a1": "0",
+      "block": 76646828
+    },
+    "base:7070479": {
+      "a0": "0",
+      "a1": "0",
+      "block": 76646828
+    },
+    "base:7070560": {
+      "a0": "0",
+      "a1": "0",
+      "block": 76646828
     }
   },
-  "lastAttempt": 1798511856,
+  "lastAttempt": 1798519743,
   "complete": true,
   "errors": {}
 }
