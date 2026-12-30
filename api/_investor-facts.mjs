@@ -2,6 +2,7 @@
 // receipts, source prose, model-selected URLs or instructions enter this view.
 import {readAgentJSON,calculateAgentLending} from './_agent-context.mjs';
 import {autoFresh,autoHash} from './_agent-auto-state.mjs';
+import {rangeRequest,compareRange} from './_investor-range.mjs';
 import {screen,riskReview} from './_agent-opportunities.mjs';
 import {positionMarket,trackedIdentity} from './_agent-auto-analysis.mjs';
 import {replayClosed} from './_agent-lp-replay.mjs';
@@ -276,8 +277,15 @@ function guideFacts(context,uni,book,market,policy,settings,now,question,{add,mi
   const calibration={history:book?buildUniFeeHistory(book):null,market};
   const view=screen({context,uni,policy,settings,now,calibration});
   const source=t('LP Guide / Strategy','LP 指南 / 策略');
-  if(!view.shortlist.length)return missing(source);
   const named=question.match(/\b(?:base|bnb|katana)\b/i)?.[0]?.toLowerCase();
+  // Filter explicit token pairs before calculating any deposit. General
+  // cross-chain comparisons can include both LP Guide and Katana Strategy.
+  const pairs=[...question.matchAll(/\b([a-z][\w.]{1,20})\s*[\/／]\s*([a-z][\w.]{1,20})\b/gi)]
+    .map(m=>m.slice(1,3).map(s=>s.toLowerCase()))
+    .filter(symbols=>symbols.some(s=>/^(?:vb)?(?:uni|usdc|usdt|usdbc|dai|eth|weth|btc|wbtc|kat|avkat)$/i.test(s)));
+  const shortlist=pairs.length?view.shortlist.filter(r=>(!named||r.chain===named)&&
+    pairs.some(symbols=>r.pair.toLowerCase().split(' / ').every(symbol=>symbols.includes(symbol)))):view.shortlist;
+  if(!shortlist.length)return missing(source);
   // Reprice the requested deposit with the same liquidity and dilution math
   // as LP Guide. Never scale the headline APR to a different deposit.
   const normalized=question.replace(/(\d),(?=\d{3}\b)/g,'$1');
@@ -286,7 +294,7 @@ function guideFacts(context,uni,book,market,policy,settings,now,question,{add,mi
   const amount=capital?Number(capital[1]||capital[2]):1000;
   if(bounds||capital){
     let found=false;
-    for(const r of view.shortlist){
+    for(const r of shortlist){
       if(named&&r.chain!==named)continue;
       const pools=r.chain==='katana'?[...(context.strategy?.pools||[]),...(context.strategy?.fee_pools||[])]:
         uni.flatMap(v=>v?.pools||[]);
@@ -312,7 +320,7 @@ function guideFacts(context,uni,book,market,policy,settings,now,question,{add,mi
     if(!found)missing(t('Requested LP scenario','指定 LP 情景'));
     return;
   }
-  for(const r of view.shortlist){
+  for(const r of shortlist){
     const option=r.options[0];
     // Only quoted standard ranges are eligible for automatic paper tracking.
     // Keys and token identities stay server-side, separate from model evidence.
@@ -333,15 +341,26 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
   const want=Object.fromEntries(sections.map(name=>[name,requested.includes(name)]));
   // The host is fixed by the private Worker. Batch optional reads after core
   // reads to stay within the Workers connection limit. Never forward cookies.
+  const target=rangeRequest(question);
   const paths=new Set();
+  if(target){
+    // Scope historical requests to the relevant chains. A separate current
+    // quote can price the band while a history provider is catching up.
+    for(const chain of ['base','bnb'])if(!target.chain||target.chain===chain)paths.add('/api/uni?chain='+chain);
+    ['/api/uni?view=live','/lpbook.json','/uni-pool-history.json'].forEach(path=>paths.add(path));
+  }
   if(want.uni)['/api/uni?view=market','/api/uni?view=strategy','/api/lpbook?scope=uni'].forEach(x=>paths.add(x));
   if(want.kat)['/api/vkat?view=holdings','/api/vkat?view=compounding'].forEach(x=>paths.add(x));
-  if(want.guide)['/api/uni?chain=base','/api/uni?chain=bnb','/lpbook.json','/uni-pool-history.json'].forEach(x=>paths.add(x));
+  if(want.guide&&!target)['/api/uni?chain=base','/api/uni?chain=bnb','/lpbook.json','/uni-pool-history.json'].forEach(x=>paths.add(x));
   if(want.calendar)['/claims.json','/lpbook.json'].forEach(x=>paths.add(x));
-  const context=await loadContext({origin,fetcher,now:clock,timeoutMs:6500,tracking:true,conversation:true,needs:want.guide?['strategy']:[]});
+  let context;
+  try{
+    context=await loadContext({origin,fetcher,now:clock,timeoutMs:8500,tracking:true,conversation:true,
+      needs:want.guide&&!target?['strategy']:[]});
+  }catch{context={};}
   const data={},queue=[...paths];
   while(queue.length)await Promise.all(queue.splice(0,6).map(async path=>{
-    data[path]=await readAgentJSON(origin+path,{fetcher,timeoutMs:6500,maxBytes:2000000,init:{redirect:'manual'}}).catch(()=>null);
+    data[path]=await readAgentJSON(origin+path,{fetcher,timeoutMs:target?10500:6500,maxBytes:2000000,init:{redirect:'manual'}}).catch(()=>null);
   }));
   const now=clock(),risk=riskReview(context,policy,settings,now);
   const safe=(name,fn)=>{try{fn();}catch{missing(name);}};
@@ -360,7 +379,20 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
       t(' · pending ',' · 待处理 ')+usd(u.pendingValueUsd)+t(' · original ',' · 初始 ')+usd(u.originalUsd)+
       t(' · added ',' · 追加 ')+usd(u.addedUsd)+t(' · withdrawn ',' · 取出 ')+usd(u.withdrawnUsd),5);
   });
-  if(want.guide)safe('LP Guide',()=>guideFacts(context,[data['/api/uni?chain=base'],data['/api/uni?chain=bnb']],
+  let range;
+  if(target){
+    range={pair:'UNI / '+target.quote,chain:target.chain,available:false,positionsVerified:!!risk.lpSummary};
+    safe('LP Guide',()=>{
+      range=compareRange({target,context,policy,risk,now,views:[data['/api/uni?chain=base'],data['/api/uni?chain=bnb'],
+        data['/api/uni?view=live']],book:data['/lpbook.json'],market:data['/uni-pool-history.json']});
+      if(!range.available)return missing('LP Guide · '+range.pair);
+      add('LP Guide',range.at,range.chain+' · '+range.pair+' · '+range.feePct+'% · '+fmt(range.spot,6),8);
+      for(const row of range.scenarios)add('LP Guide',range.at,'±'+row.width+'% · '+fmt(row.lower,6)+' – '+fmt(row.upper,6)+
+        ' '+target.quote+' · '+usd(range.capital)+t(' simulated · fees/day ',' 模拟 · 日手续费 ')+usd(row.daily)+
+        t(' · worst ±15% principal vs holding ',' · ±15% 相对持币最差本金差额 ')+usd(row.downside),7);
+    });
+  }
+  if(want.guide&&!target)safe('LP Guide',()=>guideFacts(context,[data['/api/uni?chain=base'],data['/api/uni?chain=bnb']],
     data['/lpbook.json'],data['/uni-pool-history.json'],policy,settings,now,question,collector,studies));
   if(latest?.performance&&(want.learning||want.lp||want.guide)){
     for(const [name,series] of [['OpenAI',latest.performance.reviewed],[t('Calculator','计算器'),latest.performance.results]])
@@ -370,5 +402,5 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
           m.count+t(' · average principal vs holding ',' · 平均本金相对持币 ')+usd(m.edgeSum/m.count),2);
       }
   }
-  return {facts:collector.finish(),gate:risk.gate,asOf:stamp(now)};
+  return {facts:collector.finish(),gate:risk.gate,asOf:stamp(now),positionsVerified:!!risk.lpSummary,...(range?{range}:{})};
 }

@@ -1,5 +1,5 @@
-import { installAnalyst } from '/agent-analyst.mjs?v=248';
-import { installChat } from '/investor-chat.mjs?v=248';
+import { installAnalyst } from '/agent-analyst.mjs?v=249';
+import { installChat } from '/investor-chat.mjs?v=249';
 
 const $ = id => document.getElementById(id);
 const t = (en, zh) => document.documentElement.lang === 'zh-CN' ? zh : en;
@@ -197,7 +197,7 @@ async function request(action, args = {}) {
   const epoch = generation;
   const response = await fetch(endpoint, { method:'POST', credentials:'same-origin', cache:'no-store',
     headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action, ...args }),
-    signal:AbortSignal.timeout(action==='ask'?70000:action==='analystStatus'?10000:55000) });
+    signal:AbortSignal.timeout(action==='ask'?70000:action==='analystStatus'?(args.inspect?33000:10000):55000) });
   const data = await response.json().catch(() => null);
   if (epoch !== generation) throw Error('Closed');
   if (response.status === 401 && view === 'private') reset('login');

@@ -370,12 +370,12 @@ function trackingView(sample, lp) {
 // Risk and Insights need a current loan and LP reading, not the saved
 // portfolio/calendar. Retry only the bad feed and validate every new response.
 // A complete read is never assembled from pieces of different snapshots.
-async function reviewInputs({base,fetcher,now,timeoutMs,selected}) {
+async function reviewInputs({base,fetcher,now,timeoutMs,selected,samples}) {
   const start=clockValue(now);
   const read=async (name,path)=>{
     let result;
     for(let attempt=0;attempt<3;attempt++){
-      const remaining=27000-(clockValue(now)-start);
+      const remaining=(samples?16000:27000)-(clockValue(now)-start);
       if(remaining<1000)break;
       let sample,reason;
       try{
@@ -399,7 +399,10 @@ async function reviewInputs({base,fetcher,now,timeoutMs,selected}) {
           ![m.ltv,m.lltv,m.health].every(n=>Number.isFinite(n)&&n>=0)))reason='incomplete';
       }
       // Preserve useful partial evidence if the next attempt fails completely.
-      if(!result||view.status!=='unavailable')result={view,tracking,reason};
+      if(!result||view.status!=='unavailable'){
+        result={view,tracking,reason};
+        if(samples)samples[name]=sample;
+      }
       result.attempts=attempt+1;
       if(!reason||attempt>=1&&reason!=='sync')break;
     }
@@ -421,10 +424,18 @@ export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now
   const at = clockValue(now);
   if (!Number.isFinite(at)) throw new Error('A valid agent reading time is required.');
   if (review) return reviewInputs({base,fetcher,now,timeoutMs,selected});
-  const paths = ['/api/morpho', '/api/lpbook', '/data.json', '/history.json'];
-  const results = await Promise.allSettled(paths.map(path => readAgentJSON(base + path, { fetcher, timeoutMs })));
-  const value = index => results[index].status === 'fulfilled' ? results[index].value : null;
-  const lending = lendingView(value(0), at), lp = lpView(value(1), at), portfolio = portfolioView(value(2));
+  // Chat gets the same independent retries and size limits as a review. Use
+  // the successful raw sample for both valuation and position reconciliation.
+  const samples={};
+  const paths = conversation ? ['/data.json','/history.json'] : ['/api/morpho', '/api/lpbook', '/data.json', '/history.json'];
+  const [verified,results]=await Promise.all([
+    conversation?reviewInputs({base,fetcher,now,timeoutMs,selected,samples}):null,
+    Promise.allSettled(paths.map(path => readAgentJSON(base + path, { fetcher, timeoutMs })))
+  ]);
+  const values=results.map(result=>result.status==='fulfilled'?result.value:null);
+  if(conversation)values.unshift(samples.lending,samples.lp);
+  const value = index => values[index];
+  const lending = verified?.lending||lendingView(value(0), at), lp = verified?.lp||lpView(value(1), at), portfolio = portfolioView(value(2));
   const records = Array.isArray(value(3)?.data) ? value(3).data : [];
   const history = { basis: 'Recorded daily snapshots, at their original prices. Changes in wealth are not automatically profit.',
     days: records.filter(row => row && typeof row === 'object' && !Array.isArray(row)).slice(-8).map(row => ({ date: text(row.date, 10), ts: iso(row.timestamp), total_usd: numeric(row.total_usd), vault_usd: numeric(row.vault_usd),
@@ -442,6 +453,9 @@ export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now
   const context = { asOf: new Date(at).toISOString(), timezone: 'Asia/Kuala_Lumpur', sources, lending, lp, portfolio, history, snapshot };
   if (conversation) {
     context.calendar = value(3)?.calendar;
+    context.checks=verified.checks;
+    for(const name of selected)if(verified[name])context[name]=verified[name];
+    context.sources.push(...verified.sources.filter(row=>!['lp','lending'].includes(row.name)));
     // Match the same owner and position as the live card before exposing
     // any per-position money amounts to the private conversation.
     const metrics = Array.isArray(value(1)?.position_metrics) ? value(1).position_metrics : [];
@@ -454,7 +468,7 @@ export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now
     }
   }
   if (tracking) context.tracking = trackingView(value(1), lp);
-  return selected.length ? loadAgentSupplementalContext({ origin: base, needs: selected, context, fetcher, now, timeoutMs }) : context;
+  return selected.length && !conversation ? loadAgentSupplementalContext({ origin: base, needs: selected, context, fetcher, now, timeoutMs }) : context;
 }
 
 export function calculateAgentLending(context, { market, targetHealth }, { now = Date.now } = {}) {

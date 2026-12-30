@@ -141,6 +141,9 @@ const custom='LP Guide Base $500 range 4 to 6';
 const guideArgs={clock:()=>guideClock,loadContext:async()=>guide};
 assert.match(detail(await ask(custom,guideArgs)),/base .* simulated \$500.00 .*fees\/day/);
 
+const baseOnly=detail(await ask('LP Guide UNI/USDC $500 range 4 to 6',guideArgs));
+assert.match(baseOnly,/base .*UNI \/ USDC .* simulated \$500.00/);
+assert.doesNotMatch(baseOnly,/bnb .* simulated|katana .* simulated/);
 assert.match(detail(await ask('LP Guide Katana $500 range 95000 to 105000',guideArgs)),/katana .*simulated \$500.00 .*rewards\/day/);
 const signal=structuredClone(context),row=signal.lp.positions[0],p=row.canonical;
 row.apr_detail={available:true,complete:true,pct:20};

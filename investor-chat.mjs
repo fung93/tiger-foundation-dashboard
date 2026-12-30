@@ -7,6 +7,14 @@ export function installChat({request,authenticated,date,analyst}){
   const node=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
   const panels={Chat:'chatPanel',Insights:'agentAnalyst',Risk:'riskPanel'};
   let state=null,pending=false,epoch=0,retry=null,sending=null;
+  // A long reply can be taller than the entire thread on a phone. Keep
+  // the beginning of the answer and its date in view when it arrives.
+  function revealReply(){
+    const thread=$('thread'),answer=thread.lastElementChild?.querySelector('.chat-answer');
+    if(!answer){thread.scrollTop=thread.scrollHeight;return;}
+    const start=thread.scrollTop+answer.getBoundingClientRect().top-thread.getBoundingClientRect().top;
+    thread.scrollTop=Math.max(0,start-38);
+  }
   function show(name){
     for(const [tab,panel] of Object.entries(panels)){
       $(panel).hidden=tab!==name;
@@ -14,7 +22,8 @@ export function installChat({request,authenticated,date,analyst}){
     }
     $('notifications').hidden=name!=='Notifications';
     $('bell').setAttribute('aria-pressed',String(name==='Notifications'));
-    if(name==='Chat')$('thread').scrollTop=$('thread').scrollHeight;
+    if(name==='Insights')analyst.inspect();
+    if(name==='Chat')revealReply();
   }
   for(const name of Object.keys(panels))$('tab'+name).onclick=()=>show(name);
 
@@ -35,9 +44,9 @@ export function installChat({request,authenticated,date,analyst}){
 
   function drawTurn(turn){
     const block=node('article','chat-turn','');
-    block.append(node('p','chat-question',turn.question),node('div','agent-state',resultLabel(turn.status)+' · '+date(turn.at)));
-    if(turn.gate==='debt')block.append(node('p','agent-help',t('Review borrowing risk before adding exposure.','增加风险敞口前请检查借贷风险。')));
-    if(turn.gate==='incomplete')block.append(node('p','agent-help',t('Some readings were unavailable. Check coverage before acting.','部分数据不可用，操作前请核实。')));
+    block.append(node('p','chat-question',turn.question),node('div','agent-state',(turn.rangeComparison?t('LP Guide comparison','LP 指南比较'):resultLabel(turn.status))+' · '+date(turn.at)));
+    if(turn.gate==='debt'&&!turn.rangeComparison)block.append(node('p','agent-help',t('Review borrowing risk before adding exposure.','增加风险敞口前请检查借贷风险。')));
+    if(turn.gate==='incomplete'&&!turn.rangeComparison)block.append(node('p','agent-help',t('Some readings were unavailable. Check coverage before acting.','部分数据不可用，操作前请核实。')));
     block.append(node('p','chat-answer',turn.answer));
     if(turn.research&&turn.research!=='cited')block.append(node('p','agent-help',
       turn.research==='budget'?t('Web search skipped to stay within your budget.','本次未进行网页搜索，以免超出预算。'):
@@ -96,7 +105,7 @@ export function installChat({request,authenticated,date,analyst}){
         t('Thinking…','思考中…')));
       $('thread').append(progress);
     }
-    $('thread').scrollTop=$('thread').scrollHeight;
+    revealReply();
     $('savedNotes').replaceChildren();
     for(const item of state?.notes||[]){
       const row=node('article','note-row',''),head=node('div','investor-row','');

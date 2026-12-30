@@ -115,6 +115,9 @@ html.tiger .agent-launch-button{background:#101827;color:#fbbf24;border-color:#a
 #alerts p,#alerts small{color:var(--dim);margin:5px 0;font-size:12px}
 #alerts small{font-size:11px}
 #analystSummary{margin-bottom:16px}
+#analystSummary .agent-help{font-size:13px;line-height:1.55;color:color-mix(in srgb,var(--text) 60%,var(--dim))}
+#analystSummary .analyst-position{display:flex;flex-wrap:wrap;gap:2px 18px;font-variant-numeric:tabular-nums;color:var(--text);margin:6px 0}
+#analystSummary .review-date:not(:first-child){border-top:1px solid var(--line);padding-top:13px;margin-top:15px}
 #analystSummary .review-date{display:block;color:var(--dim);font:400 11px/1.6 Inter,sans-serif}
 #analystSummary .review-warning{color:var(--gold);margin:7px 0}
 #agentAnalyst details+details{margin-top:12px}

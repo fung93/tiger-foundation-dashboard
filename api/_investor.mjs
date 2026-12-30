@@ -70,6 +70,7 @@ export function investorHandler(env, { clock = Date.now, fetcher = investorFetch
         // Never read the private report, cookies or a wallet on this path.
         available.chat = true;
         available.groundedChat = true;
+        available.lpRangeComparisons = true;
         available.automaticLearning = true;
         available.notifications = true;
         available.openaiVerified = null;

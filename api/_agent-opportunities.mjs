@@ -1,7 +1,8 @@
 /* Read-only comparisons for an equal hypothetical deposit. All financial
    arithmetic stays here and in the LP Guide and Katana calculators. */
-import {estimateReward,estimateFees,liquidityForCapital,amountsPerLiquidity} from '../strategy-core.mjs';
+import {estimateReward,estimateFees,liquidityForCapital,amountsPerLiquidity,priceAtTick} from '../strategy-core.mjs';
 import {uniEstimate,uniReadingStatus} from '../uni-core.mjs';
+import {positionMarket} from './_agent-auto-analysis.mjs';
 import {autoFresh} from './_agent-auto-state.mjs';
 import {marketKey,replayClosed} from './_agent-lp-replay.mjs';
 
@@ -11,6 +12,21 @@ const id=s=>typeof s==='string'&&/^0x[0-9a-f]{40}$/i.test(s);
 const label=s=>typeof s==='string'&&/^[A-Za-z0-9._+-]{1,24}$/.test(s);
 const symbol=(pool,i)=>pool['token'+i].symbol;
 const widths=[5,10,20];
+
+// Derive the owner's edges from the NFT ticks. Quote stablecoin pairs in
+// stablecoin units, even when that token is token0 in the contract.
+export function positionBand(position,now){
+  const pool=positionMarket(position,null,now);
+  if(!pool||![pool.base,pool.quote,position.chain].every(label))return null;
+  const flip=/^(?:vb)?(?:USDC|USDT|USDG|DAI|USDbC)$/i.test(pool.base);
+  const {lowerTick,upperTick}=position.raw;
+  const price=flip?1/pool.price:pool.price;
+  const [lower,upper]=[lowerTick,upperTick].map(tick=>priceAtTick(tick,{...pool,baseIndex:flip?1:0})).sort((a,b)=>a-b);
+  if(![price,lower,upper].every(positive)||!(upper>lower))return null;
+  return {chain:position.chain,pair:flip?pool.quote+' / '+pool.base:pool.base+' / '+pool.quote,
+    lower,upper,price,at:Date.parse(position.observedAt),principalUsd:position.principalUsd,inRange:position.inRange,
+    toLowerPct:(lower/price-1)*100,toUpperPct:(upper/price-1)*100};
+}
 
 export function riskReview(context,policy,settings,now){
   const limits=policy.constraints||{},lp=context.lp,lending=context.lending;
@@ -46,21 +62,28 @@ export function riskReview(context,policy,settings,now){
   const gate=gaps.length?'incomplete':restricted?'policy':loans.some(l=>l.breach||l.stressBreach)?'debt':'clear';
   // Report LP figures only when every open position reconciles. A failed
   // lending check still permits a separate, dated LP observation.
-  const positions=context.tracking?.positions||[];
+  const positions=context.tracking?.positions||[],comparison=lp?.comparison;
   const lpSummary=gaps.some(g=>g.startsWith('LP'))?null:{
     open:positions.length,principalUsd:total,
+    vsHoldingUsd:positions.length&&comparison?.available===true&&comparison.complete===true&&
+      comparison.available_count===positions.length&&comparison.expected_count===positions.length&&
+      Number.isFinite(comparison.difference_usd)?comparison.difference_usd:null,
+    // One concrete position to explain, giving priority to an exit, then to
+    // the smallest distance to an edge. No wallet or contract identifiers.
+    nearest:positions.map(p=>positionBand(p,now)).filter(Boolean)
+      .sort((a,b)=>Math.min(-a.toLowerPct,a.toUpperPct)-Math.min(-b.toLowerPct,b.toUpperPct))[0]||null,
     outside:positions.every(p=>typeof p.inRange==='boolean')?outside:null
   };
   return {loans,gaps:[...new Set(gaps)],concentration,outside,gate,lpSummary};
 }
 
-function usable(p){
+export function usable(p){
   return id(p?.pool)&&[0,1].includes(p.baseIndex)&&Number.isInteger(p.tick)&&Number.isInteger(p.tickSpacing)&&
     Number.isInteger(p.fee)&&p.fee>0&&p.fee<1000000&&Math.abs(p.tick)<=887272&&p.tickSpacing<=32767&&
     [p.price,p.sqrtPrice,p.tickSpacing,p.activeLiquidity].every(positive)&&
     [p.token0,p.token1].every(t=>id(t?.address)&&label(t.symbol)&&positive(t.usd)&&Number.isInteger(t.decimals)&&t.decimals>=0&&t.decimals<=36);
 }
-function permitted(p,c){
+export function permitted(p,c){
   const matches=(set,value)=>!set?.length||set.some(s=>s.toLowerCase()===value.toLowerCase());
   return [p.token0,p.token1].every(t=>matches(c.eligibleAssets,t.symbol))&&
     (matches(c.eligibleProtocols,p.chain==='katana'?'Sushi':'Uniswap')||
@@ -80,6 +103,15 @@ export function principalEdge(option,quote){
   return (per.amount0*option.liquidity-option.units[0])*quote.prices[0]+
     (per.amount1*option.liquidity-option.units[1])*quote.prices[1];
 }
+export function stressEdge(p,band){
+  const edges=[.85,1.15].map(move=>{
+    const q=marketSnapshot(p);
+    q.prices[q.baseIndex]*=move;
+    q.sqrt*=q.baseIndex===0?Math.sqrt(move):1/Math.sqrt(move);
+    return principalEdge(band,q);
+  });
+  return Math.min(...edges);
+}
 function alternative(p,width,now,katUsd,calibration){
   const input={capitalUsd:PAPER_USD,lowerPrice:p.price*(1-width/100),upperPrice:p.price*(1+width/100)};
   const reward=p.kind==='rewards';
@@ -92,13 +124,7 @@ function alternative(p,width,now,katUsd,calibration){
   if(!position)return null;
   const band={low:r.tickLower,high:r.tickUpper,lower:r.lowerPrice,upper:r.upperPrice,
     width,units:[position.amount0,position.amount1],liquidity:position.liquidity};
-  const edges=[.85,1.15].map(move=>{
-    const q=marketSnapshot(p);
-    q.prices[q.baseIndex]*=move;
-    q.sqrt*=q.baseIndex===0?Math.sqrt(move):1/Math.sqrt(move);
-    return principalEdge(band,q);
-  });
-  const downside=Math.min(...edges),week=daily*(reward?Math.min(7,calc.days):7);
+  const downside=stressEdge(p,band),week=daily*(reward?Math.min(7,calc.days):7);
   if(![downside,week,r.lowerPrice,r.upperPrice].every(Number.isFinite))return null;
   // A conservative screen, not an expected return. Show both components.
   return {...band,daily,week,downside,score:week*.5+downside};
@@ -136,7 +162,7 @@ export function screen({context,uni=[],policy,settings,now,calibration,marketOnl
       policy.constraints.allowedAnalysisTypes.includes('lp'))){
       const band=alternative(p,10,Math.floor(now/1000),strategy?.kat_usd,calibration);
       if(band)comparisons.push({chain:p.chain,pair:symbol(p,p.baseIndex)+' / '+symbol(p,1-p.baseIndex),
-        fee:p.fee,kind:p.kind,at:quote.observed,week:band.week,downside:band.downside,
+        fee:p.fee,kind:p.kind,at:quote.observed,lower:band.lower,upper:band.upper,week:band.week,downside:band.downside,
         end:p.campaign?.end?p.campaign.end*1000:null});
     }
     if(!['clear','debt'].includes(risk.gate))continue;

@@ -8,7 +8,7 @@ import {buildUniFeeHistory} from '../uni-fee-model.mjs';
 import {readAgentState} from './_agent-store.mjs';
 import {trackedIdentity} from './_agent-auto-analysis.mjs';
 import {marketKey} from './_agent-lp-replay.mjs';
-import {screen} from './_agent-opportunities.mjs';
+import {screen,riskReview} from './_agent-opportunities.mjs';
 import {openAIReview,connected,meterKey,budgetView} from './_agent-openai.mjs';
 import {JOURNAL,updateJournal,recordStudy,mergeStudies} from './_investor-learning.mjs';
 import {updatePapers,openPaper,learnedOrder} from './_agent-paper.mjs';
@@ -200,5 +200,20 @@ export async function analystAction(body,options){
       throw httpError(409,'Monitoring or review settings changed. Check Risk before reviewing again.');
     return {analyst:await analystStatus(store,env,clock(),result.report)};
   }
-  return {analyst:await analystStatus(store,env,clock())};
+  const analyst=await analystStatus(store,env,clock());
+  // Only an open Insights panel asks for this free, read-only check. It
+  // cannot start a review, consume a daily slot, or create a paper trade.
+  if(body.inspect===true&&analyst.enabled&&!analyst.paused&&!analyst.latest?.current){
+    const inputs=await automaticInputs(store);
+    if(inputs.controls.revision!==options.revision||paused(inputs,clock()))return {analyst};
+    try{
+      const context=await (options.loadContext||loadAgentContext)({origin:getAgentOrigin(env),
+        fetcher:options.fetcher,now:clock,timeoutMs:9000,review:true,tracking:true});
+      const at=clock(),risk=riskReview(context,inputs.policy,inputs.settings,at);
+      const latest=await automaticInputs(store);
+      if(latest.controls.revision===inputs.controls.revision&&latest.policy.version===inputs.policy.version&&
+        !paused(latest,clock()))analyst.inspection={at,risk};
+    }catch{analyst.inspection={at:clock(),risk:{gate:'incomplete',gaps:['LP Book','Morpho']}};}
+  }
+  return {analyst};
 }

@@ -6,7 +6,7 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
   const usd=n=>Number.isFinite(n)?n.toLocaleString('en-US',{style:'currency',currency:'USD'}):'—';
   const delta=n=>Number.isFinite(n)?(n>0?'+':'')+usd(n):'—';
   const num=n=>n.toLocaleString('en-US',{maximumSignificantDigits:6});
-  let version=0,value=null,timer,pending=false,running=false,lastRun=null,issue=null,waiting=false;
+  let version=0,value=null,timer,checkedAt=0,inspectPending=false,pending=false,running=false,lastRun=null,issue=null,waiting=false;
   const render=()=>{
     clearTimeout(timer);
     if(!authenticated())return;
@@ -30,8 +30,8 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
     const report=$('analystReport');
     box.replaceChildren();report.replaceChildren();
     $('analystTitle').textContent=t('Portfolio review','投资组合回顾');
-    $('analystHint').textContent=t('Check loan risk and compare LP ranges. Ask Chat about the result.',
-      '检查借贷风险，比较 LP 区间。可以在对话中追问分析结果。');
+    $('analystHint').textContent=t('Positions refresh automatically. Review now compares fresh pool prices.',
+      '持仓会自动更新。选择立即分析以比较最新池价。');
     $('analystMore').textContent=t('Why this result?','为什么得到这个结果？');
     $('analystRun').textContent=running?t('Reviewing…','分析中…'):t('Review now','立即分析');
     $('analystRun').disabled=running||paused||!enabled;
@@ -63,28 +63,76 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
     const reading=monitor(),risk=r?.risk;
     const unavailable=risk?.gate==='incomplete';
     const current=fresh&&!issue;
-    // Show the reason for a just-finished failed check even when the missing
-    // source also invalidated its quote window.
     const justFailed=unavailable&&!issue&&lastRun===r.at&&Date.now()-r.at<90000;
     const showPick=current&&risk.gate==='clear'&&pick;
-    badge.textContent=issue?t('No new result','暂无新结果'):!r?t('Ready','就绪'):
-      !fresh&&!justFailed?t('Previous review','上次分析'):unavailable?t('Waiting for data','等待数据'):
+    const check=[value.inspection,reading,r?.risk&&{at:r.at,risk:r.risk}]
+      .filter(x=>x?.risk&&Number.isFinite(x.at)).sort((a,b)=>b.at-a.at);
+    const latest=check[0],account=check.find(x=>x.risk.lpSummary);
+    const position=account?.risk.lpSummary.nearest;
+    const dataAt=position?.at||account?.at;
+    const outdated=dataAt&&Date.now()-dataAt>90000;
+    const observed=()=>{
+      if(!account)return;
+      stamp((outdated?t('Past risk check · ','历史风险检查 · '):t('Risk check · ','风险检查 · '))+date(dataAt));
+      const edgeUsd=account.risk.lpSummary.vsHoldingUsd;
+      if(Number.isFinite(edgeUsd))note(box,t('Open LPs vs holding, including earnings · ','持仓含收益相对持币 · ')+delta(edgeUsd));
+      if(!position){exposure(box,account.risk);return;}
+      const lower=Math.abs(position.toLowerPct),upper=Math.abs(position.toUpperPct);
+      const near=lower<=upper,move=(near?lower:upper).toFixed(1)+'%';
+      const edge=near?t('lower','下'):t('upper','上');
+      const outside=position.inRange===false;
+      title(position.pair+' · '+position.chain.toUpperCase()+' · '+
+        (outside?t('Outside range','区间外'):position.inRange===true?t('In range','区间内'):t('LP position','LP 仓位')));
+      const prices=node('p','agent-help analyst-position','');
+      prices.append(node('span','',t('Price ','价格 ')+num(position.price)),
+        node('span','',t('Your range ','持仓区间 ')+num(position.lower)+' – '+num(position.upper)));
+      box.append(prices);
+      if(outside)note(box,t('This position earns no new swap fees outside the range. Check the cost of moving it back.',
+        '超出区间时无法赚取新增交易手续费，请评估重新调整的成本。'));
+      else if(position.inRange===true)note(box,zh?'价格'+(near?'下跌':'上涨')+move+' 将触及'+edge+'限。':
+        'A '+move+(near?' fall':' rise')+' reaches the '+edge+' edge. Beyond it, swap fees stop.');
+      exposure(report,account.risk);
+    };
+    badge.textContent=issue?t('No new result','暂无新结果'):!r?t('Position check','仓位检查'):
+      !fresh&&!justFailed?t('Saved review','已保存分析'):unavailable?t('Waiting for data','等待数据'):
       ai==='reviewed'?t('OpenAI reviewed','OpenAI 已分析'):t('Calculated','计算结果');
     if(current&&!unavailable)badge.dataset.state='ready';
-    if(r){
-      const label=issue?t('Previous review','之前的分析'):lastRun===r.at?t('Review complete','分析完成'):t('Last review','上次分析');
-      stamp(label+' · '+date(r.at));
-    }
     if(!current&&!justFailed){
-      if(!issue)title(r?t('Review again for current prices','请重新分析以获取最新价格'):t('Select Review now to start','选择立即分析开始'));
-      // A monitor reading has its own clock. Never relabel an expired quote.
-      if(reading?.risk&&!reading.risk.gaps?.length&&Number.isFinite(reading.at)){
-        stamp((Date.now()-reading.at>600000?t('Past risk check · ','历史风险检查 · '):t('Risk check · ','风险检查 · '))+date(reading.at));
-        exposure(box,reading.risk);
+      observed();
+      if(latest?.risk.gate==='debt'){
+        const loan=latest.risk.loans?.find(l=>l.breach||l.stressBreach);
+        if(loan)note(box,loan.market+t(' · Loan health ',' · 借贷健康度 ')+loan.health.toFixed(2)+
+          t(' falls to ',' 在抵押品下跌 15% 后降至 ')+(loan.stressed??loan.health*.85).toFixed(2)+t(' under a 15% collateral drop. Check Risk first.','。请先查看风险。'));
       }
-      note(report,t('Pool quotes expire within 90 seconds. The background risk check runs separately.',
-        '资金池报价最长有效 90 秒。后台会独立检查风险。'));
+      if(value.inspection?.risk.gate==='incomplete')
+        note(box,t('The new check is incomplete. Each earlier reading keeps its own time.','最新检查尚未完成。历史数据保留原时间。'));
+      if(r){
+        stamp((issue?t('Previous review · ','之前的分析 · '):t('Last review · ','上次分析 · '))+date(r.at));
+        // Keep the decision and why it mattered. Never promote an expired
+        // simulation to an active range or label the old rate as current.
+        if(risk.gate==='debt')note(box,t('Borrowing risk took priority. A loan crossed its limit in the review or stress test.',
+          '上次分析优先提示借贷风险。借贷在当时或压力测试中超出限制。'));
+        else if(risk.gate==='policy')note(box,t('Your limits ruled out a new LP.','当时的限制不允许新增 LP。'));
+        else if(unavailable)note(box,t('That review lacked verified risk data. No personal range was selected.',
+          '当时风险数据未通过核实，未选择个人区间。'));
+        else if(pick){
+          note(box,t('The review compared ','当时比较了 ')+r.screened+t(' pools and highlighted ',' 个池，重点为 ')+
+            pick.chain.toUpperCase()+' · '+pick.pair+' · '+num(pick.fee/10000)+'%'+
+            (Number.isFinite(pick.width)?' (±'+num(pick.width)+'%)':'')+t(' for simulation.',' 的模拟。'));
+          if(pick.downside<0&&pick.daily>0)note(box,t('For each $1,000 then, the estimate was ',
+            '按当时每 $1,000 模拟，预计区间内每日毛收益 ')+usd(pick.daily)+
+            t(' gross per day in range. A 15% move could have left principal ','。价格变动 15% 时，本金可能落后持币 ')+
+            usd(-pick.downside)+t(' behind holding.','。'));
+          note(report,t('Historical simulation at ','历史模拟时间 ')+date(r.at)+t(' · quote expired',' · 报价已过期'));
+          metric(t('Range at the time','当时区间'),num(pick.lower)+' – '+num(pick.upper));
+          metric(t('Est. daily gross per $1,000 then','当时每 $1,000 预计日毛收益'),usd(pick.daily));
+          metric(t('Principal vs holding under ±15% then','当时 ±15% 压力下本金相对持币'),delta(pick.downside));
+        }else note(box,ai==='reviewed'&&r.ai.index===-1?t('The last review favored waiting.','上次分析建议等待。'):
+          t('No suitable pool was verified in that review.','上次分析未确认合适的资金池。'));
+      }else if(!account)note(box,t('Select Review now to compare pools and check your positions.','选择立即分析来比较资金池和检查仓位。'));
+      if(dataAt&&!outdated)timer=setTimeout(render,Math.min(90001,dataAt+90005-Date.now()));
     }else{
+      stamp((lastRun===r.at?t('Review complete · ','分析完成 · '):t('Last review · ','上次分析 · '))+date(r.at));
       timer=setTimeout(render,Math.min(90001,(justFailed?r.at+90000:r.validUntil)-Date.now()+5));
       if(unavailable){
         const reasons={connection:t('unavailable','暂不可用'),timeout:t('timed out','请求超时'),
@@ -95,6 +143,15 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
         if(risk.gaps.some(k=>!k.startsWith('LP')))gaps.push(['Morpho',r.checks?.loans]);
         title(t('Wait for verified risk data','请等待风险数据核实'));
         note(box,gaps.map(([name,code])=>name+' · '+(reasons[code]||t('unverified','尚未核实'))).join(' / '));
+        const example=r.comparisons?.find(c=>[c.lower,c.upper,c.week,c.downside,c.at].every(Number.isFinite)&&
+          c.at+90000>Date.now()&&(!c.end||c.end>Date.now()));
+        if(current&&example){
+          note(report,t('Market example only · ','仅为市场示例 · ')+example.chain.toUpperCase()+' · '+
+            example.pair+' · '+num(example.fee/10000)+'% · '+date(example.at));
+          metric(t('±10% price range','±10% 价格区间'),num(example.lower)+' – '+num(example.upper));
+          metric(t('Up to 7 days gross per $1,000 in range','区间内每 $1,000 最多 7 天预计毛收益'),usd(example.week));
+          metric(t('Principal vs holding at ±15%','±15% 情景下本金相对持币'),delta(example.downside));
+        }
         note(report,t('No personalized range or OpenAI charge for this check. Monitoring continues automatically.',
           '本次未提供个人区间建议，未使用 OpenAI 额度。系统会继续自动监测。'));
       }else if(risk.gate==='debt'){
@@ -112,6 +169,8 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
         }
         box.append(figures);
         note(box,t('Only while in range, before costs. No trade was placed.','仅限区间内，未扣费用。没有执行交易。'));
+        if(Number.isFinite(pick.downside)&&pick.downside<0)note(box,t('With a 15% price move, principal could trail holding by ',
+          '价格波动 15% 时，本金可能落后持币 ')+usd(-pick.downside)+t(' per $1,000 before fees.','（每 $1,000，未计手续费）。'));
         metric(t('7-day gross estimate','7 天预计毛收益'),usd(pick.week));
         metric(t('Worst difference vs holding at ±15%','价格变动 ±15% 时相对持币最差差额'),delta(pick.downside));
         note(report,t('The comparison weighs income against principal losses relative to holding the same tokens. Gas, trading and borrowing costs reduce returns.',
@@ -136,7 +195,8 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
         note(box,t('OpenAI unavailable. Showing calculations only.','OpenAI 暂不可用，仅显示计算结果。'));
       const compared=r.comparisons?.length||r.screened;
       if(compared)note(report,t('Pools compared · ','已比较的资金池 · ')+compared+(r.sources?.length?' · '+r.sources.join(' / '):''));
-      exposure(report,risk);
+      if(position&&!showPick)observed();
+      else exposure(report,risk);
       if(risk.loans?.length){
         const loan=risk.loans.reduce((a,b)=>a.health<b.health?a:b);
         note(risk.gate==='debt'?box:report,loan.market+t(' · health ',' · 健康度 ')+loan.health.toFixed(2)+
@@ -145,7 +205,15 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
     }
     // Keep lifetime results separate from forecasts. A missing value is never zero.
     const history=r?.history,totals=r?.learning?.totals,closed=reading?.closed;
-    const where=current&&!unavailable?report:box;
+    if(current&&position&&showPick)note(report,position.pair+t(' · your range ',' · 持仓区间 ')+num(position.lower)+' – '+num(position.upper));
+    const edge=history?.count?history.edgeUsd:totals?.count?totals.edge:closed?.edge;
+    const count=history?.count||totals?.count||closed?.count;
+    if(count&&Number.isFinite(edge)&&edge!==0){
+      const direction=edge<0?t('Holding finished ahead by ','持币领先 '):t('LPs finished ahead by ','LP 领先 ');
+      note(box,direction+usd(Math.abs(edge))+t(' across ','，共 ')+count+t(' closed LPs.',' 个已平仓 LP。'));
+      note(report,t('Compared with holding the same tokens. Unverified costs are excluded.','与持有相同代币比较。未计入未经核实的成本。'));
+    }
+    const where=history?.count||current&&!unavailable?report:box;
     if(history?.count)note(where,t('LP Book · beat holding on ','LP 账本 · 优于持币 ')+history.beatHold+' / '+history.count+
       t(' closes · ',' 个平仓 · ')+delta(history.edgeUsd)+t(' vs holding',' 相对持币'));
     else if(totals?.count)note(where,t('Recorded LP history · ','已记录 LP 历史 · ')+totals.count+
@@ -160,6 +228,11 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
     if(error.status===409)return /review is (already )?in progress/i.test(error.message)?'busy':'changed';
     return 'connection';
   }
+  function inspect(){
+    if(root.hidden||document.hidden||Date.now()-checkedAt<45000)return;
+    if(pending&&!running){inspectPending=true;return;}
+    if(value?.enabled&&!value.paused)return load();
+  }
   async function load(manual=false){
     // A click takes priority over a background status poll. Only the newest
     // request may publish or change controls, including after sign-out.
@@ -171,7 +244,9 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
     try{
       let analyst;
       try{
-        ({analyst}=await request(manual?'analystReview':'analystStatus',manual?{focus:'balanced'}:{}));
+        const refresh=!manual&&!root.hidden&&!document.hidden&&value?.enabled&&!value.paused&&Date.now()-checkedAt>=45000;
+        if(refresh)checkedAt=Date.now();
+        ({analyst}=await request(manual?'analystReview':'analystStatus',manual?{focus:'balanced'}:refresh?{inspect:true}:{}));
       }catch(error){
         if(!active())return;
         if(!manual){issue??='status';return;}
@@ -195,6 +270,8 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
         issue=manual?'unchanged':issue||'status';return;
       }
       if(before&&analyst.latest?.at<before)return;
+      if(!manual&&!analyst.inspection&&analyst.enabled&&!analyst.paused&&value?.inspection)
+        analyst.inspection=value.inspection;
       value=analyst;
       if(manual||issue==='status'||analyst.latest?.at>before)issue=null;
       if(manual){
@@ -202,12 +279,16 @@ export function installAnalyst({request,authenticated,date,monitor=()=>null}){
         root.querySelector('details').open=false;
       }
     }finally{
-      if(ticket===version){pending=false;running=false;waiting=false;render();}
+      if(ticket===version){
+        pending=false;running=false;waiting=false;render();
+        if(inspectPending){inspectPending=false;inspect();}
+      }
     }
   }
   $('analystRun').addEventListener('click',()=>load(true));
   window.addEventListener('tf-language-change',render);
-  return {load,clear(){
+  return {load,inspect,clear(){
+    checkedAt=0;inspectPending=false;
     version++;pending=false;running=false;waiting=false;issue=null;lastRun=null;value=null;clearTimeout(timer);
     for(const id of ['analystSummary','analystState','analystReport','analystError','analystBudget'])$(id).replaceChildren();
     root.querySelector('details').open=false;
