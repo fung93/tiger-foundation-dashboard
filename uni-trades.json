@@ -9,11 +9,11 @@
       "chainId": 8453,
       "uni": "0xc3de830ea07524a0761646a6a4e4be0e114a3c83",
       "startBlock": 58688016,
-      "cursor": 76948721,
-      "cursorHash": "0xd67c07f13647bd55f851e6b379655280e423db9f7a82968f23a15cce021df638",
-      "head": 76948721,
-      "ts": 1798580119,
-      "readAt": 1798580119,
+      "cursor": 77022588,
+      "cursorHash": "0x4c534c30ba83b0b36e96a3c04ee76a663ef837babed17c90070df29a750db379",
+      "head": 77022588,
+      "ts": 1798594893,
+      "readAt": 1798594893,
       "nonces": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": 4,
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": 132
@@ -26,8 +26,8 @@
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": "0"
       },
       "recentStart": 59427834,
-      "recentCursor": 76948721,
-      "recentHash": "0xd67c07f13647bd55f851e6b379655280e423db9f7a82968f23a15cce021df638",
+      "recentCursor": 77022588,
+      "recentHash": "0x4c534c30ba83b0b36e96a3c04ee76a663ef837babed17c90070df29a750db379",
       "recentOpeningUni": {
         "combined": "13614"
       }
@@ -36,11 +36,11 @@
       "chainId": 56,
       "uni": "0xbf5140a22578168fd562dccf235e5d43a02ce9b1",
       "startBlock": 94965697,
-      "cursor": 142248733,
-      "cursorHash": "0x0a4457327564a60c3ea13a19b5d434a9d8c376a3d7d049dd6ba548ba84c10f49",
-      "head": 142248733,
-      "ts": 1798580123,
-      "readAt": 1798580123,
+      "cursor": 142281556,
+      "cursorHash": "0xa262a3379f2de287399885ebef35de33abcd03e1c7a2e626a386a89ba3ed4bdd",
+      "head": 142281556,
+      "ts": 1798594897,
+      "readAt": 1798594897,
       "nonces": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": 7,
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": 7
@@ -53,8 +53,8 @@
         "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770": "0"
       },
       "recentStart": 134441406,
-      "recentCursor": 142248733,
-      "recentHash": "0x0a4457327564a60c3ea13a19b5d434a9d8c376a3d7d049dd6ba548ba84c10f49",
+      "recentCursor": 142281556,
+      "recentHash": "0xa262a3379f2de287399885ebef35de33abcd03e1c7a2e626a386a89ba3ed4bdd",
       "recentOpeningUni": {
         "combined": "0"
       }
@@ -800,12 +800,6 @@
   ],
   "runs": [
     {
-      "at": 1798329290,
-      "complete": true,
-      "historyComplete": false,
-      "errors": {}
-    },
-    {
       "at": 1798329968,
       "complete": true,
       "historyComplete": false,
@@ -918,22 +912,28 @@
       "complete": true,
       "historyComplete": false,
       "errors": {}
+    },
+    {
+      "at": 1798594893,
+      "complete": true,
+      "historyComplete": false,
+      "errors": {}
     }
   ],
   "quotes": {
     "base": {
-      "priceUsd": 4.520221350406469,
+      "priceUsd": 4.555301397255695,
       "pool": "0x1261d6c23a2d719e2543d2d51aec87656050b70d",
-      "block": 76948721,
-      "ts": 1798580119,
-      "tvl": 132796.45860503495
+      "block": 77022588,
+      "ts": 1798594893,
+      "tvl": 134000.0994331533
     },
     "bnb": {
-      "priceUsd": 4.526612103364835,
+      "priceUsd": 4.555670549471501,
       "pool": "0xbd045175d2a1451a015079f5f3f59ca5c05524ea",
-      "block": 142248733,
-      "ts": 1798580123,
-      "tvl": 65632.67143341155
+      "block": 142281556,
+      "ts": 1798594897,
+      "tvl": 66011.03509110851
     }
   },
   "walletReadings": [
@@ -943,17 +943,17 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1798580119,
-      "block": 76948721
+      "ts": 1798594893,
+      "block": 77022588
     },
     {
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
       "chain": "base",
       "raw": "2314213358327949415",
       "uni": 2.314213358327949,
-      "valueUsd": 10.460756631709852,
-      "ts": 1798580119,
-      "block": 76948721
+      "valueUsd": 10.5419393447391,
+      "ts": 1798594893,
+      "block": 77022588
     },
     {
       "owner": "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1",
@@ -961,8 +961,8 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1798580123,
-      "block": 142248733
+      "ts": 1798594897,
+      "block": 142281556
     },
     {
       "owner": "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770",
@@ -970,11 +970,11 @@
       "raw": "0",
       "uni": 0,
       "valueUsd": 0,
-      "ts": 1798580123,
-      "block": 142248733
+      "ts": 1798594897,
+      "block": 142281556
     }
   ],
-  "lastAttempt": 1798580119,
+  "lastAttempt": 1798594893,
   "errors": {},
   "flows": [
     {
@@ -2745,7 +2745,7 @@
     }
   ],
   "historyErrors": {
-    "bnb": "Earlier transfer history is still syncing"
+    "bnb": "UNI transfer reading limit reached"
   },
   "historyComplete": false
 }
