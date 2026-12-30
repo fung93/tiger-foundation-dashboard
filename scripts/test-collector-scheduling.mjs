@@ -71,9 +71,10 @@ try {
   assert.deepEqual(fixture({event: 'workflow_run', behind: 1}), lp, 'A new but unfinished scan retries immediately');
   assert.deepEqual(fixture({errors: {base: 'timeout'}}), lp, 'A source failure retries immediately');
   assert.deepEqual(fixture({dataAge: 19800}), {lp: 'false', go: 'true'}, 'Full refresh is due at 5.5 hours');
+  assert.deepEqual(fixture({event: 'push', dataAge: 20000}), lp, 'Collector releases immediately refresh just LP history');
   assert.deepEqual(fixture({event: 'workflow_dispatch'}), {lp: 'true', go: 'true'}, 'Manual full refresh bypasses age checks');
   assert.deepEqual(fixture({event: 'workflow_dispatch', lpOnly: true, dataAge: 19801}), lp, 'Manual LP-only stays scoped even if full data is due');
 } finally {
   rmSync(directory, {recursive: true, force: true});
 }
-console.log('Four collector queues and eight dashboard scheduling fixtures passed.');
+console.log('Four collector queues and nine dashboard scheduling fixtures passed.');

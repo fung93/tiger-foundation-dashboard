@@ -82,7 +82,6 @@ try{
     risk:{gate:'incomplete',loans:[],gaps:['LP Book','Morpho']},ai:{status:'data_needed'},sources:[],
     history:{count:0,test:{count:0}},performance:{active:0,results:{},recent:[]}});
   analyst=installAnalyst({request,authenticated:()=>true,date:t=>t===old?'09:48 MYT':'new MYT',monitor:()=>watch.reading});
-  el('analystFocus').value='balanced';
   await analyst.load();
   assert.match(summary(),/09:48 MYT/);
   assert.match(summary(),/Risk check.*500.00/);
@@ -93,7 +92,9 @@ try{
   assert(!el('analystRun').disabled);
   await click();
   releasePoll();await background;
-  assert.match(summary(),/Review complete.*(Calculated range|Review borrowing risk first).*midnight MYT.*Pools compared · [1-9]/);
+  assert.match(summary(),/Review complete.*(Simulated range|Review borrowing risk first).*midnight MYT/);
+  assert.match(contents(el('analystReport')),/Pools compared · [1-9]/);
+  assert.equal(details.open,false);
   assert.doesNotMatch(summary(),/09:48/);
   const fresh=(await call('analystStatus')).analyst.latest;
   assert(fresh.current&&fresh.history.count>0&&fresh.picks.length);

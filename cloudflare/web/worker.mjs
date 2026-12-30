@@ -1,4 +1,4 @@
-/* Public assets are served directly by Cloudflare. Only API paths invoke this Worker. */
+import { lpSnapshot, refreshLpSnapshot } from './lp-snapshot.mjs';
 import lpbook from '../../api/lpbook.mjs';
 import vault from '../../api/vault.mjs';
 import fables from '../../api/fables.mjs';
@@ -23,7 +23,7 @@ const snapshotPaths = new Set([
   '/avkat-events.json', '/katana-revenue.json', '/uni-pools.json', '/uni-bnb-logs.json', '/uni-base-logs.json', '/uni-trades.json', '/uni-strategy.json',
 ]);
 
-function snapshotReader(request, assets) {
+function snapshotReader(request, env) {
   const origin = new URL(request.url).origin;
   return (input, options = {}) => {
     const url = new URL(input, origin), method = options.method || 'GET';
@@ -32,7 +32,8 @@ function snapshotReader(request, assets) {
     }
     // The asset binding avoids a recursive public fetch of this Worker and
     // cannot forward owner cookies or private gateway headers.
-    return assets.fetch(new Request(url, { method, signal: options.signal }));
+    const source = new Request(url, { method, signal: options.signal });
+    return url.pathname === '/lpbook.json' ? lpSnapshot(env,source) : env.ASSETS.fetch(source);
   };
 }
 
@@ -96,8 +97,18 @@ function forClient(response, method) {
 
 export function createDashboardWorker({ handlers = routes, cache } = {}) {
   return {
+    scheduled(_event, env, context) {
+      const run = refreshLpSnapshot(env).then(state => console.log('LP checkpoint',state))
+        .catch(() => { throw Error('LP history refresh failed.'); });
+      context.waitUntil(run);
+      return run;
+    },
     async fetch(request, env, context) {
       const url = new URL(request.url);
+      if (url.pathname === '/lpbook.json') {
+        if (!['GET','HEAD'].includes(request.method)) return error(405,'Read-only endpoint.');
+        return lpSnapshot(env, request);
+      }
       if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
       if (retiredRoutes.has(url.pathname)) return error(410, 'This agent has been retired.');
       if (url.pathname === '/api/agent-investor') return privateService(request, env);
@@ -120,11 +131,14 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
       // a cache lookup and write. Leave space for the normal GET cache.
       const poolHistory=url.pathname==='/api/uni'&&!url.searchParams.has('view');
       const vaultHistory=url.pathname==='/api/vkat'&&url.searchParams.get('view')==='compounding';
+      const lpStoreRead = env.INVESTOR_SERVICE?.fetch && (['/api/lp','/api/lpbook','/api/vault'].includes(url.pathname)
+        || url.pathname==='/api/uni' && url.searchParams.get('view')==='strategy');
+      const limit = poolHistory||vaultHistory ? 44 : url.pathname==='/api/lp' ? 45 : 46;
       const response = await withPublicReadContext(env,async () => {
         try {
           const response = await invokeNodeHandler(handler,
             new Request(forwarded, { method: 'GET' }), { privateResponse: false,
-              snapshotFetch: snapshotReader(request, env.ASSETS) });
+              snapshotFetch: snapshotReader(request, env) });
           response.headers.set('x-dashboard-upstream-requests',String(publicReadStats().used));
           const seconds = cacheSeconds(response);
           if (seconds) response.headers.set('x-dashboard-complete', '1');
@@ -138,7 +152,7 @@ export function createDashboardWorker({ handlers = routes, cache } = {}) {
         } catch {
           return error(502, 'The live reading could not be refreshed.');
         }
-      },{limit:poolHistory||vaultHistory?44:url.pathname==='/api/lp'?45:46});
+      },{limit:limit - (lpStoreRead ? 1 : 0)});
       return forClient(response, request.method);
     },
   };

@@ -111,14 +111,17 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=guideCh
       /^[a-z]{1,15}$/.test(key)&&Number.isSafeInteger(count)&&count>0));
     const backlog=Object.keys(remainingBlocks).length>0&&!Object.keys(sourceFailures).length;
     const requests=Number(response.headers.get('x-dashboard-upstream-requests'));
-    return {path,status:response.status,ok,...(response.headers.has('x-dashboard-upstream-requests')&&Number.isInteger(requests)&&requests>=0&&requests<=46?{upstreamRequests:requests}:{}),...(!ok?{reason:response.ok&&!value?.error?(backlog?'history_backlog':'incomplete_reading'):failureCategory(value?.error||text)}:{}),
+    const snapshot = response.headers.get('x-lp-snapshot');
+    const automaticAt=Number(response.headers.get('x-lp-automatic-at'));
+    return {path,status:response.status,ok,...(path==='/lpbook.json' && ['repository','cloudflare'].includes(snapshot)?{snapshot}:{}),...(response.headers.has('x-dashboard-upstream-requests')&&Number.isInteger(requests)&&requests>=0&&requests<=46?{upstreamRequests:requests}:{}),...(!ok?{reason:response.ok&&!value?.error?(backlog?'history_backlog':'incomplete_reading'):failureCategory(value?.error||text)}:{}),
       ...(sourceAt!==null?{sourceAt}:{}),
+      ...(path==='/lpbook.json'&&Number.isSafeInteger(automaticAt)&&automaticAt>=1e9&&automaticAt*1000<=Date.now()+60000?{automaticAt}:{}),
       ...(path===agentStatus?{analystAvailable:readinessFlag(value?.readiness?.analyst),
         agentConfigured:readinessFlag(value?.configured),monitorConfigured:readinessFlag(value?.readiness?.monitor),
         ownerConfigured:readinessFlag(value?.readiness?.owner),storageConfigured:readinessFlag(value?.readiness?.storage),
         reviewInputs:readinessFlag(value?.readiness?.reviewInputs),
         automaticLearning:readinessFlag(value?.readiness?.automaticLearning),notifications:readinessFlag(value?.readiness?.notifications),
-        chatAvailable:readinessFlag(value?.readiness?.chat),openaiVerified:readinessFlag(value?.readiness?.openaiVerified),
+        groundedChat:readinessFlag(value?.readiness?.groundedChat),chatAvailable:readinessFlag(value?.readiness?.chat),openaiVerified:readinessFlag(value?.readiness?.openaiVerified),
         openaiKeyPresent:readinessFlag(value?.readiness?.openaiKey),recentTick:readinessFlag(value?.readiness?.recentTick)}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
       ...(Object.keys(remainingBlocks).length?{remainingBlocks}:{}),
@@ -190,18 +193,18 @@ export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=2
     if(!page)try{
       const html=await read('/agent.html');
       const module=html.includes('id="chatPanel"')&&html.includes('id="bell"')&&html.includes('id="notifications"')&&
-        !html.includes('id="tabLearning"')&&html.includes('agent.js?v=247')&&await read('/investor-chat.mjs?v=247');
+        !html.includes('id="tabLearning"')&&!html.includes('id="answerMode"')&&!html.includes('id="analystFocus"')&&html.includes('agent.js?v=248')&&await read('/investor-chat.mjs?v=248');
       page=!!module&&module.includes('export function installChat');
     }catch{}
     service=await probe(agentStatus,{origin,fetcher,timeoutMs:8000});
-    if(page&&service.chatAvailable&&service.automaticLearning&&service.notifications&&service.reviewInputs===true)break;
+    if(page&&service.chatAvailable&&service.groundedChat&&service.automaticLearning&&service.notifications&&service.reviewInputs===true)break;
     if(i+1<attempts)await pause(15000);
   }
-  return {path:'/agent.html',chatPage:page,service:service?.chatAvailable===true,owner:service?.ownerConfigured===true,
+  return {path:'/agent.html',chatPage:page,groundedChat:service?.groundedChat===true,service:service?.chatAvailable===true,owner:service?.ownerConfigured===true,
     keyPresent:service?.openaiKeyPresent===true,openaiVerified:service?.openaiVerified??null,
     reviewInputs:service?.reviewInputs??null,
     automaticLearning:service?.automaticLearning===true,notifications:service?.notifications===true,
-    ok:page&&service?.ok===true&&service.chatAvailable===true&&service.automaticLearning===true&&service.notifications===true};
+    ok:page&&service?.ok===true&&service.chatAvailable===true&&service.groundedChat===true&&service.automaticLearning===true&&service.notifications===true};
 }
 
 export function reportProbe(result,{log=console.log,actions=process.env.GITHUB_ACTIONS==='true',level}={}){
@@ -216,9 +219,10 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   checks.push(lastShell||{path:'/sw.js',status:0,ok:false,reason:'missing_source_version'});
   reportProbe(checks[0],{actions:false});
   let failed=!ready;
+  const firstTickDeadline=Date.now()+310000;
   // The public and private Workers deploy independently. Check both without
   // starting an owner session or spending any of the monthly allowance.
-  const chatCheck=ready&&version==='tiger-v247'&&WEBSITE===VERIFICATION_WEBSITES[0]?
+  const chatCheck=ready&&version==='tiger-v248'&&WEBSITE===VERIFICATION_WEBSITES[0]?
     verifyChatRelease().then(result=>{
       reportProbe(result,{level:result.ok&&result.reviewInputs!==true?'warning':undefined});
       return result;
@@ -239,6 +243,21 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
     if(!chat.ok)failed=true;
     const finalStatus=await probe(agentStatus);
     if(finalStatus.status===200)checks[index]=finalStatus;
+  }
+  // Only the initial deployment needs to await its first independent tick.
+  // A new repository file can be newer than a successful scheduled replay.
+  const lpIndex=checks.findIndex(c=>c.path==='/lpbook.json');
+  if(ready&&checks[lpIndex]?.snapshot==='repository'&&!checks[lpIndex].automaticAt){
+    while(Date.now()<firstTickDeadline){
+      await new Promise(resolve=>setTimeout(resolve,20000));
+      const latest=await probe('/lpbook.json',{timeoutMs:8000});
+      if(latest.automaticAt){
+        checks[lpIndex]=latest;
+        failed=checks.some(c=>!c.ok);
+        break;
+      }
+    }
+    if(!checks[lpIndex].automaticAt)reportProbe({path:'/lpbook.json',reason:'first_automatic_reading_pending'},{level:'warning'});
   }
   reportProbe({ok:!failed,checks},{level:failed?'error':'notice'});
   if(failed)process.exitCode=1;

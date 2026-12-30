@@ -7,7 +7,6 @@ export function installChat({request,authenticated,date,analyst}){
   const node=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
   const panels={Chat:'chatPanel',Insights:'agentAnalyst',Risk:'riskPanel'};
   let state=null,pending=false,epoch=0,retry=null,sending=null;
-  let draftMode='personal',drafts={};
   function show(name){
     for(const [tab,panel] of Object.entries(panels)){
       $(panel).hidden=tab!==name;
@@ -40,6 +39,9 @@ export function installChat({request,authenticated,date,analyst}){
     if(turn.gate==='debt')block.append(node('p','agent-help',t('Review borrowing risk before adding exposure.','增加风险敞口前请检查借贷风险。')));
     if(turn.gate==='incomplete')block.append(node('p','agent-help',t('Some readings were unavailable. Check coverage before acting.','部分数据不可用，操作前请核实。')));
     block.append(node('p','chat-answer',turn.answer));
+    if(turn.research&&turn.research!=='cited')block.append(node('p','agent-help',
+      turn.research==='budget'?t('Web search skipped to stay within your budget.','本次未进行网页搜索，以免超出预算。'):
+      t('I couldn’t verify current web sources for this answer.','未能核实本次回答的最新网络资料。')));
     if(turn.study)block.append(node('p','agent-state',t('Paper study saved · ','模拟研究已保存 · ')+turn.study));
     for(const ref of turn.links||[]){
       const link=node('a','',ref.title);
@@ -55,17 +57,14 @@ export function installChat({request,authenticated,date,analyst}){
     return block;
   }
 
-  function renderMode(){
-    const web=$('answerMode').value==='web';
-    $('question').placeholder=web?t('Ask a public question without personal details','询问公开信息，请勿包含个人资料'):
-      state?.turns.length?t('Continue the conversation…','继续对话…'):t('Ask anything about investing…','投资方面的问题都可以问我…');
+  function renderHelp(){
+    $('question').placeholder=state?.turns.length?t('Continue the conversation…','继续对话…'):t('Ask anything about investing…','投资方面的问题都可以问我…');
     $('question').setAttribute('aria-label',$('question').placeholder);
     $('chatHelp').textContent=!state?.configured?
       t('To chat, add INVESTOR_OPENAI_KEY to the private Worker. You can still use Insights and Risk.',
         '请在私人 Worker 设置 INVESTOR_OPENAI_KEY 来启用对话。洞察和风险仍可使用。'):
-      web?t('One web search through OpenAI. Only this question is sent. Omit private information.','通过 OpenAI 搜索一次，仅发送本次问题。请勿包含私人资料。'):
-      t('I remember investment preferences from chat. See or forget them in Insights. OpenAI uses relevant readings for personal questions.',
-        '我会自动记住投资偏好，您可在洞察中查看或删除。OpenAI 会根据需要参考相关数据。');
+      t('OpenAI uses your dashboard for every question. Only public topics go to web search.',
+        'OpenAI 每次回答都会参考您的投资数据。网页搜索仅使用公开主题。');
     $('chatState').textContent=!state?.configured?t('Chat needs an OpenAI key','对话需要 OpenAI 密钥'):
       t('Read-only · no trades','只读 · 无法交易');
   }
@@ -73,7 +72,7 @@ export function installChat({request,authenticated,date,analyst}){
   function controls(){
     const disabled=pending||!state;
     $('clearChat').disabled=disabled;
-    $('sendQuestion').disabled=$('answerMode').disabled=disabled||!state?.configured;
+    $('sendQuestion').disabled=disabled||!state?.configured;
     $('question').readOnly=pending;
     $('sendQuestion').textContent=pending?t('Thinking…','思考中…'):t('Send','发送');
   }
@@ -87,20 +86,14 @@ export function installChat({request,authenticated,date,analyst}){
     $('clearChat').textContent=t('Clear chat','清除对话');
     $('clearChat').hidden=!state?.turns.length;
     $('learningTitle').textContent=t('Remembered from chat','对话记忆')+' · '+(state?.notes.length||0);
-    $('memoryHelp').textContent=t('Your own statements help tailor answers. They never change risk limits. Public research is excluded.','您的陈述只用于个性化分析，不会更改风险限制。公开搜索内容不会加入记忆。');
+    $('memoryHelp').textContent=t('Your own statements help tailor answers. They never change risk limits. You can forget them here.','您的陈述只用于个性化分析，不会更改风险限制。您可以在这里删除记忆。');
     const labels={goal:t('Goal','目标'),risk:t('Risk tolerance','风险承受度'),range:t('Preferred range','偏好区间'),
       decision:t('Decision','决策'),outcome:t('Outcome','结果')};
-    $('answerMode').setAttribute('aria-label',t('Answer with','答复方式'));
-    const modes={personal:t('Chat','对话'),web:t('Public research','公开搜索')};
-    for(const option of $('answerMode').options){
-      option.textContent=modes[option.value];
-    }
-    draftMode=$('answerMode').value;
     $('thread').replaceChildren(...(state?.turns||[]).map(drawTurn));
     if(sending){
       const progress=node('article','chat-turn','');
       progress.append(node('p','chat-question',sending.question),node('span','agent-state',
-        sending.mode==='web'?t('Searching…','搜索中…'):t('Thinking…','思考中…')));
+        t('Thinking…','思考中…')));
       $('thread').append(progress);
     }
     $('thread').scrollTop=$('thread').scrollHeight;
@@ -114,7 +107,7 @@ export function installChat({request,authenticated,date,analyst}){
     }
     const budget=state?.budget;
     $('chatBudget').textContent=budget?t('Shared monthly reserve · $','本月共用预留 · $')+budget.reservedUsd.toFixed(2)+' / $'+budget.monthlyUsd:'';
-    controls();renderMode();
+    controls();renderHelp();
   }
 
   async function load(){
@@ -157,12 +150,7 @@ export function installChat({request,authenticated,date,analyst}){
         return;
       }
       if(action==='ask'){
-        $('question').value='';delete drafts[args.mode];retry=null;
-        // Require a fresh choice before sending another public research query.
-        if(args.mode==='web'){
-          $('answerMode').value='personal';
-          $('question').value=drafts.personal||'';
-        }
+        $('question').value='';retry=null;
       }
       $('chatNotice').textContent='';
       render();
@@ -179,18 +167,11 @@ export function installChat({request,authenticated,date,analyst}){
     }finally{if(ticket===epoch){pending=false;controls();}}
   }
 
-  $('answerMode').onchange=()=>{
-    // Switching the destination never sends an existing draft by surprise.
-    drafts[draftMode]=$('question').value;
-    draftMode=$('answerMode').value;
-    $('question').value=drafts[draftMode]||'';
-    renderMode();
-  };
   $('askForm').addEventListener('submit',e=>{
     e.preventDefault();
-    const question=$('question').value.trim(),mode=$('answerMode').value;
+    const question=$('question').value.trim();
     if(!question||pending||!state?.configured)return;
-    if(retry?.question!==question||retry.mode!==mode)retry={question,mode,id:crypto.randomUUID(),lang:zh()?'zh-CN':'en'};
+    if(retry?.question!==question)retry={question,id:crypto.randomUUID(),lang:zh()?'zh-CN':'en'};
     return change('ask',retry);
   });
   $('question').addEventListener('keydown',e=>{
@@ -201,10 +182,10 @@ export function installChat({request,authenticated,date,analyst}){
   };
   window.addEventListener('tf-language-change',render);
   return {load,show,clear(){
-    ++epoch;state=null;pending=false;retry=null;sending=null;drafts={};draftMode='personal';show('Chat');
+    ++epoch;state=null;pending=false;retry=null;sending=null;show('Chat');
     for(const id of ['thread','savedNotes','chatNotice','chatState','chatBudget','chatHelp'])$(id).replaceChildren();
     $('question').value='';
-    $('answerMode').value='personal';$('memory').open=false;
+    $('memory').open=false;
     $('tabRisk').classList.toggle('attention',false);
     controls();
   }};

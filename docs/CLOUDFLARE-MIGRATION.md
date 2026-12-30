@@ -77,7 +77,10 @@ configuration. This preserves same-origin authentication on the new domain.
 Sign in again on the new website. Browser cookies belong to their original
 domain.
 
-The website has no Cron triggers. The private agent now runs the five-minute risk schedule, adaptive portfolio observations and [investment analyst](INVESTMENT-ANALYST.md). The owner can pause tracking from Agent. The legacy review runner remains disabled.
+The website checks the public LP Book every five minutes, offset from the private monitor. After the first successful run, a verified reading younger than 15 minutes skips chain reads. If the repository collector falls behind, the website replays on-chain events and ranges and checks current blocks, rewards and open positions. All three chains must pass before publishing. The private service binding stores one public checkpoint and separate recovery progress in the `lp_checkpoint` table in existing D1. No credentials or new public database binding are required.
+
+Both `/lpbook.json` and the dashboard APIs use the verified copy. The `x-lp-snapshot` response header identifies `cloudflare` or `repository`. A storage outage falls back to the original repository ledger with its original timestamp. GitHub Actions still preserves long-term history and also refreshes the ledger on collector releases. The 90-minute health gate applies to either source.
+The private agent now runs the five-minute risk schedule, adaptive portfolio observations and [investment analyst](INVESTMENT-ANALYST.md). The owner can pause tracking from Agent. The legacy review runner remains disabled.
 
 ## Local evidence and Free-plan verification
 

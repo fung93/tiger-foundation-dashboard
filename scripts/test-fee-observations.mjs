@@ -126,8 +126,9 @@ try {
   globalThis[fixtureKey] = core;
   const writerURL = new URL('./lpbook.mjs', import.meta.url);
   const writerSource = readFileSync(writerURL, 'utf8')
-    .replace(/import \{ CFG, startBook, advanceBook, merklLp, bookLiveRows, feeTotals, bookPnl, positionFees, BOOK_VERSION \} from '\.\.\/api\/_core\.mjs';/,
-      `const { CFG, startBook, advanceBook, merklLp, bookLiveRows, feeTotals, bookPnl, positionFees, BOOK_VERSION } = globalThis.${fixtureKey};`)
+    .replace(/import \{ CFG, startBook, advanceBook, merklLp, bookLiveRows, positionFees, BOOK_VERSION \} from '\.\.\/api\/_core\.mjs';/,
+      `const { CFG, startBook, advanceBook, merklLp, bookLiveRows, positionFees, BOOK_VERSION } = globalThis.${fixtureKey};`)
+    .replace("'../api/_lp-sample.mjs'", JSON.stringify(new URL('../api/_lp-sample.mjs', import.meta.url).href))
     .replace("'../api/_fee-observations.mjs'", JSON.stringify(new URL('../api/_fee-observations.mjs', import.meta.url).href));
   const fixtureWriter = join(root, 'fixture-writer.mjs');
   writeFileSync(fixtureWriter, writerSource);

@@ -13,6 +13,11 @@ await probe('/api/morpho',{origin:verificationWebsite('https://tigerfoundation.e
 }});
 eq(selectedAddress,'https://tigerfoundation.evalissol.workers.dev/api/morpho','A selected new address reaches that website rather than silently checking the old one');
 const checkpoint={runs:[{ts:Math.floor(Date.now()/1000),behind:{katana:0,robinhood:0,base:0}}]};
+const published=await probe('/lpbook.json',{fetcher:async()=>Response.json(checkpoint,{headers:{
+ 'x-lp-snapshot':'cloudflare','x-lp-automatic-at':String(checkpoint.runs[0].ts)
+}})});
+eq(published.automaticAt,checkpoint.runs[0].ts,'Report the Cron source time separately');
+eq(published.snapshot,'cloudflare','Verify the deployed LP source');
 eq((await probe('/lpbook.json',{fetcher:response(checkpoint)})).ok,true,'The deployed static LP checkpoint must be fresh and complete');
 eq((await probe('/lpbook.json',{fetcher:response({runs:[{...checkpoint.runs[0],ts:checkpoint.runs[0].ts-7200}]})})).ok,false,'A successful collector cannot conceal an old deployed snapshot');
 eq((await probe('/lpbook.json',{fetcher:response({runs:[{...checkpoint.runs[0],behind:{katana:0,robinhood:0,base:1}}]})})).ok,false,'An incomplete deployed checkpoint is not marked healthy');

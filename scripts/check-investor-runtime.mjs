@@ -17,9 +17,29 @@ const common = {
   modules: true, compatibilityDate: config.compatibility_date, compatibilityFlags: config.compatibility_flags,
   outboundService: async () => new Response('{}',{status:503}),
 };
+// Use an empty position set to run real three-chain log scans and head checks
+// without any network or synthetic financial observations in the repository.
+const archive=JSON.parse(readFileSync(new URL('../lpbook.json',import.meta.url),'utf8'));
+const seed={version:archive.version,started:archive.started,wallets:archive.wallets,tokens:{},positions:{},
+  events:[],fee_series:[],claims:[],carried:{},merkl_claimed:{},reward_native:{},reward_rollovers:[],
+  last_block:{katana:100,robinhood:100,base:100},
+  runs:[{ts:Math.floor(Date.now()/1000)-7200,behind:{katana:0,robinhood:0,base:0}}]};
+let simulateChains=false, count=0;
+async function simulatedRead(request) {
+  if (!simulateChains) return new Response('{}',{status:503});
+  count++;
+  if(request.method==='GET')return Response.json([]);
+  const {id,method}=await request.json();
+  const values={eth_chainId:request.url.includes('robinhood')?'0x1237':'0x2105',
+    eth_getLogs:[],eth_blockNumber:'0x66',eth_getBlockByNumber:{number:'0x66',timestamp:'0x'+Math.floor(Date.now()/1000).toString(16)}};
+  assert(method in values,method);
+  return Response.json({jsonrpc:'2.0',id,result:values[method]});
+}
 const options = { workers: [
   { ...common, name:website.name, script:readFileSync(webBundle,'utf8'),
-    serviceBindings:Object.fromEntries(website.services.map(x=>[x.binding,x.service])) },
+    outboundService:simulatedRead,
+    serviceBindings:{...Object.fromEntries(website.services.map(x=>[x.binding,x.service])),
+      ASSETS:async req=>new URL(req.url).pathname==='/lpbook.json'?Response.json(seed):new Response(null,{status:404})} },
   { ...common, name:config.name, script:readFileSync(privateBundle,'utf8'),
     serviceBindings:Object.fromEntries(config.services.map(x=>[x.binding,x.service])),
     bindings:{...config.vars, INVESTOR_ACCESS_KEY:accessKey}, d1Databases:config.d1_databases.map(db=>db.binding),
@@ -71,6 +91,20 @@ try {
   assert.equal((await call('status')).watch.controls.enabled,false);
   assert.equal((await call('logout')).authenticated,false);
   assert.equal((await call('status')).authenticated,false);
+  const site=await mf.getWorker(website.name);
+  const snapshot=()=>mf.dispatchFetch(origin+'/lpbook.json');
+  assert.equal((await snapshot()).headers.get('x-lp-snapshot'),'repository');
+  simulateChains=true;
+  await site.scheduled({cron:website.triggers.crons[0]});
+  const published=await snapshot();
+  assert.equal(published.headers.get('x-lp-snapshot'),'cloudflare');
+  const book=await published.json();
+  assert.deepEqual(book.last_block,{katana:102,robinhood:102,base:102});
+  assert(book.runs.at(-1).ts>seed.runs[0].ts && count>10 && count<=44);
+  const reads=count;
+  await site.scheduled({cron:website.triggers.crons[0]});
+  assert.equal(count,reads,'A second trigger skips the fresh reading');
+  console.log('LP schedule published through the private binding with '+reads+' simulated chain reads.');
   console.log('Local workerd service binding, fresh D1, first start, Cron, Workflow, data gaps and logout passed.');
 } finally {
   await mf.dispose();

@@ -1,3 +1,4 @@
+import { LP_STORE, lpStore } from './lp-store.mjs';
 import { invokeNodeHandler } from './http.mjs';
 import { investorHandler, INVESTOR_PATH, scheduledCheck } from '../api/_investor.mjs';
 
@@ -8,6 +9,7 @@ const failure = (status, error) => Response.json({ error }, { status, headers: {
 export function createInvestmentWorker(options = {}) {
   return {
     async fetch(request, env) {
+      if (request.url === LP_STORE) return lpStore(request, env.INVESTOR_DB);
       const url = new URL(request.url);
       if (url.pathname !== INVESTOR_PATH) return failure(410, 'This agent has been retired.');
       if (url.origin !== env.INVESTOR_ORIGIN) return failure(403, 'Open the agent through your dashboard.');

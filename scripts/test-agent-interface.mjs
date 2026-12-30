@@ -39,6 +39,7 @@ const fetch = async (path, opts) => {
     await new Promise(resolve => { finishReview = resolve; });
   }
   if (action==='ask') {
+    assert(!('mode' in JSON.parse(opts.body)));
     assert.equal(JSON.parse(opts.body).question,'Private draft');
     return {ok:true,status:200,json:async()=>({conversation:{turns:[],notes:[],configured:true,issue:'limited'}})};
   }
@@ -74,11 +75,9 @@ assert.equal(readThrough,1);
 assert.ok(nodes.unread.hidden && nodes.markRead.hidden);
 nodes.tabChat.onclick();
 nodes.question.value='Private draft';
-nodes.answerMode.value='web';
-nodes.answerMode.onchange();
-assert.equal(nodes.question.value,'');
-nodes.answerMode.value='personal';
-nodes.answerMode.onchange();
+assert(!nodes.answerMode && !nodes.analystFocus);
+nodes.tabInsights.onclick();
+nodes.tabChat.onclick();
 assert.equal(nodes.question.value,'Private draft');
 const sending=nodes.askForm.listeners.submit({preventDefault(){}});
 assert(nodes.sendQuestion.disabled && nodes.thread.children.length===1);

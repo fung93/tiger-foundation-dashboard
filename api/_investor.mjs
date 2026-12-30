@@ -69,6 +69,7 @@ export function investorHandler(env, { clock = Date.now, fetcher = investorFetch
         // Expiring readiness flags only. A configured key is not proof of a reply.
         // Never read the private report, cookies or a wallet on this path.
         available.chat = true;
+        available.groundedChat = true;
         available.automaticLearning = true;
         available.notifications = true;
         available.openaiVerified = null;

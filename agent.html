@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/lpcards.css?v=196">
 <link rel="stylesheet" href="/lpbook.css">
 <link rel="stylesheet" href="/theme.css">
-<link rel="stylesheet" href="/agent.css?v=247">
+<link rel="stylesheet" href="/agent.css?v=248">
 <script src="/i18n-zh.js?v=227"></script>
 <script src="/i18n.js?v=227"></script>
 <link rel="stylesheet" href="/i18n.css?v=227">
@@ -74,10 +74,6 @@
       <form id="askForm" autocomplete="off">
         <textarea id="question" rows="3" maxlength="1200" required></textarea>
         <div class="investor-row">
-          <select id="answerMode">
-            <option value="personal">Chat</option>
-            <option value="web">Public research</option>
-          </select>
           <button type="submit" id="sendQuestion" class="agent-button agent-primary" disabled>Send</button>
         </div>
       </form>
@@ -85,25 +81,18 @@
       <div class="investor-row"><span class="agent-state" id="chatState"></span><span class="agent-help" id="chatBudget"></span></div>
     </section>
     <section class="card" id="agentAnalyst" hidden>
-      <div class="investor-row"><h3 id="analystTitle">Investment analyst</h3><span class="agent-state" id="analystState"></span></div>
+      <div class="investor-row"><h3 id="analystTitle">Portfolio review</h3><span class="agent-state" id="analystState"></span></div>
       <div class="investor-actions">
-        <select id="analystFocus" aria-label="Analysis focus">
-          <option value="balanced">Balanced</option><option value="risk">Risk first</option>
-          <option value="income">LP income</option><option value="learning">Past decisions</option>
-        </select>
+        <p class="agent-help" id="analystHint">Check loan risk and compare LP ranges.</p>
         <button type="button" class="agent-button agent-primary" id="analystRun" disabled>Review now</button>
       </div>
       <p class="agent-help" id="analystError" role="status"></p>
       <div id="analystSummary" aria-live="polite"></div>
-      <details><summary id="analystMore">Compare pools &amp; track results</summary><div id="analystReport"></div></details>
-      <details id="evidence"><summary id="evidenceTitle">Results and weekly review</summary>
-        <div id="learningReport"></div>
-      </details>
+      <details id="reviewDetails"><summary id="analystMore">Why this result?</summary><div id="analystReport"></div><p class="agent-help" id="analystBudget"></p></details>
       <details id="memory"><summary id="learningTitle">Remembered from chat</summary>
         <p class="agent-help" id="memoryHelp"></p>
         <div id="savedNotes"></div>
       </details>
-      <p class="agent-help" id="analystBudget"></p>
     </section>
     <aside class="card" id="riskPanel" hidden>
       <div class="investor-row"><h3 id="watchTitle">Risk monitor</h3><span id="watchState" class="agent-state"></span></div>
@@ -126,6 +115,6 @@
     <p class="agent-help" id="chatNotice" role="status"></p>
   </div>
 </main>
-<script type="module" src="/agent.js?v=247"></script>
+<script type="module" src="/agent.js?v=248"></script>
 </body>
 </html>

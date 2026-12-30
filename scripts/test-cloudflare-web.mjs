@@ -138,17 +138,21 @@ try {
   eq(sourceFailed.headers.get('cache-control'), 'no-store', 'A source failure cannot be cached as fresh');
   eq((await sourceWorker.fetch(req('/api/lpbook'), sourceEnv)).status, 200, 'The next source attempt recovers without a failure cache');
   for(const [path,snapshots,limit]of [['/api/lp',['/positions.json','/data.json','/lpbook.json'],45],['/api/vault',['/data.json','/lpbook.json'],46]]){
-    let external=0,assets=0,cacheCalls=0;
-    globalThis.fetch=async()=>{external++;return Response.json({result:0});};
-    const budgetWorker=createDashboardWorker({cache:{async match(){cacheCalls++;},async put(){cacheCalls++;}},handlers:new Map([[path,async(req,res)=>{
-      for(const source of snapshots)await (await req.snapshotFetch('https://web.test'+source)).text();
-      for(let i=0;i<60;i++)try{await (await publicReadFetch('https://public.fixture.test')).text();}catch(e){if(e.budgetExhausted)break;throw e;}
-      res.setHeader('cache-control','public, s-maxage=3');res.json({checked:true});
-    }]])});
-    const answer=await budgetWorker.fetch(req(path),{...env,ASSETS:{async fetch(){assets++;return Response.json({});}}});
-    eq(answer.status,200,'The endpoint can report a bounded reading without hitting the platform limit');
-    eq(external,limit,'The external allowance leaves room for this endpoint’s actual snapshot count');
-    eq(external+assets+cacheCalls,50,'RPCs, snapshots and cache operations together fit Cloudflare Free’s subrequest ceiling');
+    for(const withStore of [false,true]){
+      let external=0,assets=0,cacheCalls=0,storage=0;
+      globalThis.fetch=async()=>{external++;return Response.json({result:0});};
+      const budgetWorker=createDashboardWorker({cache:{async match(){cacheCalls++;},async put(){cacheCalls++;}},handlers:new Map([[path,async(req,res)=>{
+        for(const source of snapshots)await (await req.snapshotFetch('https://web.test'+source)).text();
+        for(let i=0;i<60;i++)try{await (await publicReadFetch('https://public.fixture.test')).text();}catch(e){if(e.budgetExhausted)break;throw e;}
+        res.setHeader('cache-control','public, s-maxage=3');res.json({checked:true});
+      }]])});
+      const checkpoint=withStore?{INVESTOR_SERVICE:{async fetch(){storage++;return Response.json({});}}}:{};
+      const answer=await budgetWorker.fetch(req(path),{...env,...checkpoint,ASSETS:{async fetch(){assets++;return Response.json({});}}});
+      eq(answer.status,200,'The endpoint can report a bounded reading without hitting the platform limit');
+      eq(storage,Number(withStore),'The LP store is read only once when connected');
+      eq(external,limit-storage,'The external allowance leaves room for this endpoint’s actual snapshot count');
+      eq(external+assets+storage+cacheCalls,50,'RPCs, snapshots and cache operations together fit Cloudflare Free’s subrequest ceiling');
+    }
   }
 } finally { globalThis.fetch = originalFetch; }
 
@@ -173,10 +177,10 @@ try {
 } finally { await rm(temp, { recursive: true, force: true }); }
 
 const config = JSON.parse((await readFile(join(root, 'cloudflare/web/wrangler.jsonc'), 'utf8')));
-eq(config.assets.run_worker_first, ['/api/*'], 'Static assets bypass billed Worker execution');
+eq(config.assets.run_worker_first, ['/api/*','/lpbook.json'], 'Only live APIs and the LP checkpoint enter the Worker');
 eq(config.assets.html_handling, 'none', 'Existing .html routes keep their paths');
 eq(config.define['import.meta.url'], '"file:///api/worker.mjs"', 'The bundled snapshot adapter has a valid virtual file base');
-ok(!config.triggers && !config.d1_databases, 'The website does not create schedules or a replacement private database');
+ok(config.triggers.crons.length===1 && !config.d1_databases, 'One independent LP schedule with no public database binding');
 ok(!Object.hasOwn(config.vars, 'AGENT_GATEWAY_SECRET'), 'The gateway credential remains a deployment secret');
 
 console.log('Cloudflare website, caching, authentication and public asset boundaries: ' + checks + ' assertions passed.');
