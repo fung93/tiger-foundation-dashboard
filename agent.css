@@ -91,8 +91,18 @@ html.tiger .agent-launch-button{background:#101827;color:#fbbf24;border-color:#a
 .agent-bell:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .agent-count{position:absolute;right:-4px;top:-4px;min-width:18px;padding:1px 4px;border-radius:12px;background:#ff8875;color:#290d07;font:600 10px/16px Inter,system-ui,sans-serif;text-align:center}
 .agent-count[hidden]{display:none}
-#tigerAgentBell{position:fixed;right:calc(max(22px,env(safe-area-inset-right)) + 103px);bottom:max(22px,env(safe-area-inset-bottom));z-index:1000;background:#12100d;color:#d6b97b;border-color:#766345;box-shadow:0 8px 35px #0005}
-html.tiger #tigerAgentBell{color:#fbbf24;background:#101827}
+.tf-header-actions .agent-bell{flex:0 0 auto;background:transparent;width:36px;height:36px;padding:0;color:var(--gold,#d6b97b)}
+.tf-header-actions .agent-bell svg{width:18px;height:18px}
+.tf-header-actions .agent-count{right:-3px;top:-5px;letter-spacing:0}
+@media(max-width:400px){
+  .tf-header-actions:has(.agent-bell){gap:6px}
+  .tf-header-actions .agent-bell,.tf-header-actions:has(.agent-bell) .tf-language-compact{min-width:34px;min-height:36px;width:34px;height:36px;padding:0;font-size:11px}
+  .tf-header-actions:has(.agent-bell) .stamp{flex:none}
+}
+@media(max-width:359px){
+  html.tiger .hdr.tf-status-header:has(.agent-bell) h1{font-size:12px}
+  .hdr .tf-header-actions:has(.agent-bell) .ts{min-width:8.2ch}
+}
 #alerts{max-height:53vh;overflow:auto;margin:14px 0 22px;overscroll-behavior:contain}
 #alerts article{padding:14px 16px;border-bottom:1px solid var(--line);border-left:2px solid transparent;font:400 12px/1.55 Inter,system-ui,sans-serif}
 #alerts article[data-unread=true]{border-left-color:var(--gold);background:color-mix(in srgb,var(--gold) 5%,transparent)}

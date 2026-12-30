@@ -6,6 +6,9 @@
   "workers_dev": false,
   "preview_urls": false,
   "keep_vars": false,
+  "services": [
+    { "binding": "INVESTOR_DATA", "service": "tiger-foundation-web" }
+  ],
   "workflows": [
     { "binding": "INVESTOR_REVIEWS", "name": "tiger-investment-reviews", "class_name": "InvestmentReview" }
   ],

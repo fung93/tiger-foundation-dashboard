@@ -21,6 +21,7 @@ const options = { workers: [
   { ...common, name:website.name, script:readFileSync(webBundle,'utf8'),
     serviceBindings:Object.fromEntries(website.services.map(x=>[x.binding,x.service])) },
   { ...common, name:config.name, script:readFileSync(privateBundle,'utf8'),
+    serviceBindings:Object.fromEntries(config.services.map(x=>[x.binding,x.service])),
     bindings:{...config.vars, INVESTOR_ACCESS_KEY:accessKey}, d1Databases:config.d1_databases.map(db=>db.binding),
     workflows:Object.fromEntries(config.workflows.map(w=>[w.binding,{name:w.name,className:w.class_name}])) }
 ] };
@@ -64,6 +65,7 @@ try {
   assert(latest.learning?.weekly);
   assert.equal((await call('analystReview',{focus:'risk'})).analyst.latest.risk.gate,'incomplete');
   assert.equal((await call()).readiness.recentTick,true);
+  assert.equal((await call()).readiness.reviewInputs,false);
   assert.equal((await call('tracking',{enabled:false,revision:1})).watch.controls.enabled,false);
   await worker.scheduled({cron:config.triggers.crons[0]});
   assert.equal((await call('status')).watch.controls.enabled,false);

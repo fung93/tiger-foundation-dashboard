@@ -55,8 +55,8 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
     if(!manual&&prior?.slot===slot&&!daily)return {status:'not_due'};
     if(!manual&&prior?.retryAfter>started)return {status:'not_due'};
     if(manual){
-      if(await store.increment('analyst:manual:minute',60)>2||await store.increment('analyst:manual:'+day,172800)>4)
-        throw httpError(429,'Manual analysis is limited to four reviews per Malaysian day. Scheduled reviews continue.');
+      if(await store.increment('analyst:manual:minute',60)>2)
+        throw httpError(429,'Wait one minute before requesting another review.');
     }else focus=weekly?'weekly':daily?'daily':'balanced';
     const origin=getAgentOrigin(env);
     const loadChain=chain=>readAgentJSON(origin+'/api/uni?chain='+chain,{fetcher,timeoutMs:12000}).catch(()=>null);
@@ -64,13 +64,16 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
     const readArchive=file=>readAgentJSON(origin+'/'+file,{fetcher,timeoutMs:5000}).catch(()=>null);
     const evidence=learning?await readAgentState(store,[JOURNAL,'watch:debt','conversation:v1','notes:v1','chat:studies']):{};
     const [snapshot,base,bnb,book,market,uni,holdings]=await Promise.all([reuse?context:loadContext({origin,fetcher,now:clock,
-      timeoutMs:12000,needs:['strategy'],tracking:true}),loadChain('base'),loadChain('bnb'),
+      timeoutMs:14000,needs:['strategy'],tracking:true,review:learning}),loadChain('base'),loadChain('bnb'),
       readArchive('lpbook.json'),readArchive('uni-pool-history.json'),learning?readArchive('uni-strategy.json'):null,
       learning?readArchive('api/vkat?view=holdings'):null]);
     let historyData=null;
     try{if(book)historyData=buildUniFeeHistory(book);}catch{}
     const now=clock();
-    const data=screen({context:snapshot,uni:[base,bnb],calibration:{history:historyData,market},policy,settings,now});
+    const data=screen({context:snapshot,uni:[base,bnb],calibration:{history:historyData,market},policy,settings,now,marketOnly:learning});
+    // Timeouts do not spend a daily review or reserve model credit.
+    if(manual&&data.risk.gate!=='incomplete'&&await store.increment('analyst:manual:'+day,172800)>4)
+      throw httpError(429,'Manual analysis is limited to four reviews per Malaysian day. Scheduled reviews continue.');
     const watched=(snapshot.tracking?.positions||[]).filter(p=>p.pool&&trackedIdentity(p));
     const feedbackKeys=watched.map(p=>'automation:feedback:'+autoHash([trackedIdentity(p),policy.version]));
     if(feedbackKeys.length){
@@ -120,11 +123,12 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
          policy.version!==latest.policy.version||JSON.stringify(latest.settings)!==JSON.stringify(settings))return {status:'superseded'};
       const {groups,...history}=data.history;
       const picks=data.shortlist.map(viewRow);
+      const comparisons=data.comparisons.filter(c=>at-c.at<90000&&(!c.end||at<c.end));
       const verifiedTimes=[snapshot.lp?.ts,snapshot.lending?.ts,...(snapshot.lending?.markets||[]).map(m=>m.ts)]
         .map(t=>Date.parse(t)).filter(Number.isFinite);
-      const validUntil=Math.min(Math.min(now,...verifiedTimes,...data.shortlist.map(r=>r.observed),
+      const validUntil=Math.min(Math.min(now,...verifiedTimes,...data.shortlist.map(r=>r.observed),...comparisons.map(c=>c.at),
         ...(snapshot.tracking?.positions||[]).map(p=>Date.parse(p.observedAt)).filter(Number.isFinite))+90000,
-        ...data.shortlist.filter(r=>r.end).map(r=>r.end));
+        ...[...data.shortlist,...comparisons].filter(r=>r.end).map(r=>r.end));
       const index=!['clear','debt'].includes(data.risk.gate)||validUntil<=at||!picks.length?-1:
         ai.status==='reviewed'?ai.index:0;
       const report={id,at,validUntil,focus,index,picks,risk:data.risk,history,ai,revision:input.controls.revision,
@@ -132,6 +136,8 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
       const entries=[];
       if(learning){
         report.learning=journal?.view||null;
+        report.comparisons=comparisons;
+        report.checks=snapshot.checks;
         report.sourceHealth={lp:snapshot.lp?.status||'unavailable',loans:snapshot.lending?.status||'unavailable',
           positions:snapshot.tracking?.enumerationComplete===true};
         if(journal){

@@ -135,6 +135,7 @@ try{
       lpWarning:!!document.getElementById('lpHealth')?.textContent.trim(),
       historyVisible:!!document.querySelector('#tradeNetwork,#tradeHealth,#tradeHistory,.uni-trade-table')};
    },path);
+   state.headerBell=await page.locator('.tf-header-actions .tf-language-bar + #tigerAgentBell').isVisible();
    state.clockAtTopRight=await page.evaluate(()=>{
     const header=document.querySelector('.tf-status-header'),clock=header?.querySelector('.stamp,.ts');
     if(!clock||getComputedStyle(header).position!=='sticky')return false;
@@ -170,7 +171,7 @@ try{
     await page.locator('#lendingTitle').waitFor({timeout:15000});
     state.backToKatana=true;
    }
-   checks.push({path,status:response.status(),ok:response.ok()&&state.live&&state.rendered&&state.clockAtTopRight&&runtimeErrors===0
+   checks.push({path,status:response.status(),ok:response.ok()&&state.live&&state.rendered&&state.headerBell&&state.clockAtTopRight&&runtimeErrors===0
     &&(path==='/'||(path!=='/uni-trade.html'?!state.healthWarning:state.hasCapital&&state.hasValue&&state.hasPnl&&!state.historyVisible&&!state.strategyWarning&&!state.lpWarning)),...state,runtimeErrors,
     ...(failures.size?{failedSources:Object.fromEntries(failures)}:{})});
   }catch(error){checks.push({path,status:0,ok:false,reason:failureCategory(String(error)),runtimeErrors});}

@@ -329,7 +329,7 @@ function lpView(sample, now) {
       ? { start: row.apr_detail.start_ts, end: row.apr_detail.end_ts, hours: row.apr_detail.elapsed_hours,
         katEarned: nonnegative(row.apr_detail.earned_tokens['KAT@katana']),
         carryExcluded: true, source: '/api/lpbook', basis: 'Same carry-adjusted native token delta used by the LP Book APR.' } : null,
-    canonical: (Array.isArray(sample.position_data) ? sample.position_data : []).find(position => position?.chain === row.chain
+    canonical: (Array.isArray(sample.position_data) ? sample.position_data : []).find(position => record(position) && position.chain === row.chain
       && String(position.id) === String(row.id).replace(/^#/, '')) || null,
   }));
   return { status, ts, cards: Object.fromEntries(cardFields.map(key => [key, numeric(sample.cards[key])])),
@@ -357,10 +357,70 @@ function portfolioView(sample) {
     summary: boundedMetric(sample.summary) };
 }
 
-export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now, timeoutMs = 15000, needs = [], tracking = false, conversation = false } = {}) {
+function trackingView(sample, lp) {
+    const rows = Array.isArray(sample?.position_data) ? sample.position_data : [];
+    const positions = rows.filter(record).slice(0, 60);
+    return { positions,
+      enumerationComplete: lp.status === 'fresh' && positions.length === rows.length && rows.length === sample?.cards?.open,
+      closed: (Array.isArray(sample?.alltime?.history) ? sample.alltime.history : []).slice(0, 100),
+      closedOmitted: (sample?.alltime?.history?.length || 0) > 100,
+      claims: (Array.isArray(sample?.claims) ? sample.claims : []).slice(0, 100) };
+}
+
+// Risk and Insights need a current loan and LP reading, not the saved
+// portfolio/calendar. Retry only the bad feed and validate every new response.
+// A complete read is never assembled from pieces of different snapshots.
+async function reviewInputs({base,fetcher,now,timeoutMs,selected}) {
+  const start=clockValue(now);
+  const read=async (name,path)=>{
+    let result;
+    for(let attempt=0;attempt<3;attempt++){
+      const remaining=27000-(clockValue(now)-start);
+      if(remaining<1000)break;
+      let sample,reason;
+      try{
+        sample=await readAgentJSON(base+path,{fetcher,timeoutMs:Math.min(remaining,timeoutMs),
+          maxBytes:name==='lp'?2000000:350000,init:{redirect:'manual'}});
+      }catch(error){
+        reason=/timed out/.test(error.message)?'timeout':'connection';
+      }
+      const at=clockValue(now);
+      const view=name==='lp'?lpView(sample,at):lendingView(sample,at);
+      const tracking=name==='lp'?trackingView(sample,view):null;
+      if(!reason){
+        if(!freshAt(view.ts,at))reason=view.ts?'expired':'invalid';
+        else if(name==='lp'){
+          if(Object.values(sample.health?.behind||{}).some(n=>n>0))reason='sync';
+          else if(sample.health?.unread?.length||sample.health?.unpriced?.length)reason='prices';
+          else if(view.status!=='fresh')reason='incomplete';
+          else if(!tracking.enumerationComplete||tracking.positions.some(p=>p?.status!=='observed'||
+            !freshAt(p.observedAt,at)||!p.pool||!Number.isFinite(p.principalUsd)||p.principalUsd<=0))reason='position';
+        }else if(view.status!=='fresh'||view.markets.some(m=>m.debt_amount>0&&
+          ![m.ltv,m.lltv,m.health].every(n=>Number.isFinite(n)&&n>=0)))reason='incomplete';
+      }
+      // Preserve useful partial evidence if the next attempt fails completely.
+      if(!result||view.status!=='unavailable')result={view,tracking,reason};
+      result.attempts=attempt+1;
+      if(!reason||attempt>=1&&reason!=='sync')break;
+    }
+    return result;
+  };
+  const [loans,book,extra]=await Promise.all([
+    read('lending','/api/morpho'),read('lp','/api/lpbook'),
+    selected.length?loadAgentSupplementalContext({origin:base,fetcher,context:{sources:[]},needs:selected,now,timeoutMs})
+      .catch(()=>({sources:[]})):{sources:[]}
+  ]);
+  const asOf=new Date(clockValue(now)).toISOString();
+  const sources=[{name:'lending',status:loans.view.status,ts:loans.view.ts},{name:'lp',status:book.view.status,ts:book.view.ts},...extra.sources];
+  return {...extra,asOf,sources,timezone:'Asia/Kuala_Lumpur',lending:loans.view,lp:book.view,tracking:book.tracking,
+    checks:{lp:book.reason||null,loans:loans.reason||null,lpReads:book.attempts,loanReads:loans.attempts}};
+}
+
+export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now, timeoutMs = 15000, needs = [], tracking = false, conversation = false, review = false } = {}) {
   const selected = requestedNeeds(needs), base = validOrigin(origin);
   const at = clockValue(now);
   if (!Number.isFinite(at)) throw new Error('A valid agent reading time is required.');
+  if (review) return reviewInputs({base,fetcher,now,timeoutMs,selected});
   const paths = ['/api/morpho', '/api/lpbook', '/data.json', '/history.json'];
   const results = await Promise.allSettled(paths.map(path => readAgentJSON(base + path, { fetcher, timeoutMs })));
   const value = index => results[index].status === 'fulfilled' ? results[index].value : null;
@@ -393,14 +453,7 @@ export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now
       if (match) row.metrics = pickNumbers(match, ['netUsd','earnedUsd','claimedUsd','unclaimedUsd','costUsd']);
     }
   }
-  if (tracking) {
-    const sample = value(1), rows = Array.isArray(sample?.position_data) ? sample.position_data : [];
-    context.tracking = { positions: rows.slice(0, 60),
-      enumerationComplete: lp.status === 'fresh' && rows.length <= 60 && rows.length === sample?.cards?.open,
-      closed: (Array.isArray(sample?.alltime?.history) ? sample.alltime.history : []).slice(0, 100),
-      closedOmitted: (sample?.alltime?.history?.length || 0) > 100,
-      claims: (Array.isArray(sample?.claims) ? sample.claims : []).slice(0, 100) };
-  }
+  if (tracking) context.tracking = trackingView(value(1), lp);
   return selected.length ? loadAgentSupplementalContext({ origin: base, needs: selected, context, fetcher, now, timeoutMs }) : context;
 }
 

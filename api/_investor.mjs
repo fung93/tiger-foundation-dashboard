@@ -21,6 +21,22 @@ const ownerKey = env => typeof env.INVESTOR_ACCESS_KEY === 'string' &&
   env.INVESTOR_ACCESS_KEY.length >= 24 && env.INVESTOR_ACCESS_KEY.length <= 512 &&
   !safeEqual(env.INVESTOR_ACCESS_KEY, env.INVESTOR_OPENAI_KEY);
 
+// Use the website's data handlers directly. The only reverse calls allowed
+// across the binding are fixed public GETs. Never forward a user request,
+// cookies, authorization, or a call to the investor endpoint itself.
+const dataPaths = new Set(['/api/morpho','/api/lpbook','/api/uni','/api/strategy','/api/vkat',
+  '/lpbook.json','/uni-pool-history.json','/uni-strategy.json','/data.json','/history.json','/claims.json']);
+export function investorFetch(env, external = fetch) {
+  if (!env.INVESTOR_DATA?.fetch) return external;
+  return (url, init = {}) => {
+    const target = new URL(url);
+    if (target.origin !== env.INVESTOR_ORIGIN) return external(url, init);
+    if (!dataPaths.has(target.pathname) || target.username || target.password || (init.method || 'GET') !== 'GET')
+      throw Error('Invalid dashboard read.');
+    return env.INVESTOR_DATA.fetch(new Request(target, {signal:init.signal, redirect:'manual'}));
+  };
+}
+
 // Only these fields go to the calculators, never legacy provider credentials.
 function analysisEnv(env) {
   return { AGENT_ORIGIN: env.INVESTOR_ORIGIN, AGENT_ANALYST_ENABLED: 'true', INVESTOR_LEARNING: true,
@@ -43,7 +59,7 @@ async function initialize(env, store) {
   ]);
   await store.set('automation:controls', { schemaVersion: AUTO_SCHEMA, enabled: env.INVESTOR_START_ON_DEPLOY === 'true', revision: 1 }, { nx: true });
 }
-export function investorHandler(env, { clock = Date.now, fetcher = fetch, loadContext = loadAgentContext } = {}) {
+export function investorHandler(env, { clock = Date.now, fetcher = investorFetch(env), loadContext = loadAgentContext } = {}) {
   return async (req, res) => {
     try {
       const available = readiness(env), configured = available.origin && available.storage && available.owner;
@@ -59,10 +75,11 @@ export function investorHandler(env, { clock = Date.now, fetcher = fetch, loadCo
         if (available.storage) {
           try {
             const store = createInvestorStore(env.INVESTOR_DB, { now: clock });
-            const keys = ['service:tick'];
+            const keys = ['service:tick','service:inputs'];
             if (available.openaiKey && available.owner) keys.push(connectionRecord(analysisEnv(env)));
-            const [tick, connection] = await store.getMany(keys);
+            const [tick, inputs, connection] = await store.getMany(keys);
             available.recentTick = tick === true;
+            available.reviewInputs = typeof inputs === 'boolean' ? inputs : null;
             if (connection) available.openaiVerified = connection === 'verified';
           } catch { /* Initial startup can precede table creation. */ }
         }
@@ -140,7 +157,7 @@ export function investorHandler(env, { clock = Date.now, fetcher = fetch, loadCo
 
 // Independent risk checks never use OpenAI. Only a separately dispatched,
 // current Workflow or an authenticated owner can initiate a paid review.
-export async function scheduledCheck(env, { clock = Date.now, fetcher = fetch, loadContext = loadAgentContext } = {}) {
+export async function scheduledCheck(env, { clock = Date.now, fetcher = investorFetch(env), loadContext = loadAgentContext } = {}) {
   const ready = readiness(env);
   const firstStart = env.INVESTOR_START_ON_DEPLOY === 'true';
   if (!ready.origin || !ready.storage || (!ready.owner && !firstStart)) return 'setup';
@@ -160,7 +177,7 @@ export async function scheduledCheck(env, { clock = Date.now, fetcher = fetch, l
   if (await store.increment('watch:tick:' + bucket, 900) > 1) return 'duplicate';
   let risk, snapshot;
   try {
-    snapshot = await loadContext({ origin: env.INVESTOR_ORIGIN, tracking: true, fetcher, now: clock, timeoutMs: 12000 });
+    snapshot = await loadContext({ origin: env.INVESTOR_ORIGIN, tracking: true, review: true, fetcher, now: clock, timeoutMs: 12000 });
     risk = riskReview(snapshot, initial.policy, initial.settings, clock());
   } catch {
     risk = { gate: 'incomplete', gaps: ['LP Book', 'Morpho'], loans: [] };
@@ -181,6 +198,8 @@ export async function scheduledCheck(env, { clock = Date.now, fetcher = fetch, l
       ...(signals ? [{ key: 'watch:yield', value: { revision, baseline: signals.baseline } }] : []),
       { key: 'watch:last', value: reading },
       { key: 'service:tick', value: true, ttlSeconds: 660 },
+      // Readiness only. Never expose the report, positions or any risk level.
+      { key: 'service:inputs', value: risk.gaps.length === 0, ttlSeconds: 660 },
     ]);
   } finally { await owner.release(); }
   if (!ready.monitor || !ready.owner) return 'risk_only';
@@ -189,7 +208,7 @@ export async function scheduledCheck(env, { clock = Date.now, fetcher = fetch, l
   return 'queued';
 }
 
-export async function scheduledReview(env, params, { clock = Date.now, fetcher = fetch, loadContext = loadAgentContext } = {}) {
+export async function scheduledReview(env, params, { clock = Date.now, fetcher = investorFetch(env), loadContext = loadAgentContext } = {}) {
   const { revision, bucket } = params || {};
   if (!ownerKey(env) || !Number.isSafeInteger(revision) || revision < 1 ||
       !Number.isSafeInteger(bucket) || Math.floor(clock() / 300000) !== bucket) return 'expired';

@@ -1,5 +1,5 @@
-import { installAnalyst } from '/agent-analyst.mjs?v=245';
-import { installChat } from '/investor-chat.mjs?v=245';
+import { installAnalyst } from '/agent-analyst.mjs?v=246';
+import { installChat } from '/investor-chat.mjs?v=246';
 
 const $ = id => document.getElementById(id);
 const t = (en, zh) => document.documentElement.lang === 'zh-CN' ? zh : en;
@@ -9,6 +9,8 @@ const endpoint = '/api/agent-investor';
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tiger-investor') : null;
 let view = 'pending', watch = null, generation = 0, timer, busy = false, setup = null;
 let openInbox=false, marking=false;
+// Embedded views hide their own dashboard header.
+if(document.documentElement.classList?.contains('agent-embedded'))$('agentTools').prepend($('bell'));
 const analyst = installAnalyst({ request, authenticated: () => view === 'private', date });
 
 const chat = installChat({ request, authenticated: () => view === 'private', date, analyst });
@@ -143,25 +145,53 @@ function renderInbox(){
     list.append(block);
   }
 }
-$('bell').onclick=()=>chat.show($('notifications').hidden?'Notifications':'Chat');
-$('viewRisk').onclick=()=>chat.show('Risk');
-$('markRead').onclick=async()=>{
+function announceInbox(){
+  const inbox=watch?.inbox;
+  if(inbox)channel?.postMessage({unread:inbox.unread,through:inbox.read});
+}
+function applyRead(through){
+  const inbox=watch?.inbox;
+  if(!inbox||!Number.isSafeInteger(through)||through<=inbox.read)return;
+  inbox.read=through;
+  inbox.unread=inbox.items.filter(row=>row.id>through).length;
+}
+function acknowledgeVisible(){
   const through=watch?.inbox?.items[0]?.id,ticket=generation;
-  if(!through||marking)return;
+  if(!through||!watch.inbox.unread||marking||$('notifications').hidden)return;
+  // A closed drawer still has a live document. Only acknowledge a visible
+  // inbox after its contents have rendered, through the captured item id.
+  requestAnimationFrame(()=>{
+    if(ticket!==generation||view!=='private'||document.hidden||$('notifications').hidden||
+      window.frameElement?.closest('dialog')?.open===false||$('alerts').scrollTop>0)return;
+    if(through>watch.inbox.read)markRead(through);
+  });
+}
+function showNotifications(){
+  chat.show('Notifications');
+  $('alerts').scrollTop=0;
+  acknowledgeVisible();
+}
+$('bell').onclick=()=>$('notifications').hidden?showNotifications():chat.show('Chat');
+$('viewRisk').onclick=()=>chat.show('Risk');
+$('markRead').onclick=()=>markRead(watch?.inbox?.items[0]?.id);
+document.addEventListener('visibilitychange',acknowledgeVisible);
+$('alerts').addEventListener('scroll',acknowledgeVisible);
+async function markRead(through){
+  if(!through||marking||view!=='private')return;
+  const ticket=generation;
   marking=true;
-  renderInbox();
+  $('markRead').disabled=true;
   try{
     const {inbox}=await request('markRead',{through});
     if(ticket!==generation)return;
-    if(inbox.items[0].id>=watch.inbox.items[0].id)watch.inbox=inbox;
-    else{
-      watch.inbox.read=through;
-      watch.inbox.unread=watch.inbox.items.filter(row=>row.id>through).length;
-    }
-    channel?.postMessage({unread:watch.inbox.unread});
+    const read=Math.max(inbox.read,watch.inbox.read);
+    if(inbox.items[0]?.id>=watch.inbox.items[0]?.id)watch.inbox=inbox;
+    applyRead(read);
+    announceInbox();
+    $('notice').textContent='';
   }catch(e){if(ticket===generation)$('notice').textContent=e.message;}
   finally{if(ticket===generation){marking=false;renderInbox();}}
-};
+}
 
 async function request(action, args = {}) {
   const epoch = generation;
@@ -191,14 +221,12 @@ async function update(action = 'status', args = {}) {
     if (!response.authenticated) return reset('login');
     const through=watch?.inbox?.read||0;
     watch = response.watch;
-    if(watch.inbox&&through>watch.inbox.read){
-      watch.inbox.read=through;
-      watch.inbox.unread=watch.inbox.items.filter(item=>item.id>through).length;
-    }
+    applyRead(through);
     view = 'private';
-    if(openInbox){chat.show('Notifications');openInbox=false;}
-    channel?.postMessage({unread:watch.inbox?.unread||0});
+    announceInbox();
     render();
+    if(openInbox){showNotifications();openInbox=false;}
+    else acknowledgeVisible();
     if (action === 'tracking') analyst.clear();
     await Promise.all([analyst.load(),chat.load()]);
   } catch (e) {
@@ -242,7 +270,13 @@ $('signOut').onclick = async () => {
 $('retry').onclick = connect;
 $('refresh').onclick = () => update();
 $('tracking').onclick = () => update('tracking', { revision:watch.controls.revision, enabled:!watch.controls.enabled });
-channel?.addEventListener('message', e => { if (e.data === 'logout') reset('login'); });
+channel?.addEventListener('message', e => {
+  if(e.data==='logout')reset('login');
+  else if(view==='private'&&e.data?.through>watch.inbox?.read){
+    applyRead(e.data.through);
+    renderInbox();
+  }
+});
 window.addEventListener('tf-language-change', render);
 window.addEventListener('pagehide', () => reset('pending'));
 window.addEventListener('pageshow', e => { if (e.persisted) connect(); });
@@ -250,7 +284,7 @@ window.addEventListener('message', e => {
   if (e.origin !== location.origin || e.source !== window.parent || e.data?.type !== 'tiger-agent-focus') return;
   openInbox=e.data.inbox===true;
   if(view==='private'){
-    chat.show(openInbox?'Notifications':'Chat');
+    if(openInbox)showNotifications();else chat.show('Chat');
     (openInbox?$('bell'):$('question')).focus();
     openInbox=false;
     update();

@@ -20,6 +20,8 @@ const document = { ...element(), createElement:element, getElementById(id) {
 const window = element();
 let enabled = false, authenticated = false, count = 0, finishReview;
 const calls = [];
+let readThrough = 0;
+const inbox = () => ({items:[{id:1,kind:'missing',name:'LP Book',at:Date.now()}],unread:readThrough?0:1,read:readThrough});
 const fetch = async (path, opts) => {
   assert.ok(path.startsWith('/api/agent-investor'));
   assert.equal(opts.cache,'no-store');
@@ -28,6 +30,10 @@ const fetch = async (path, opts) => {
   if (action === 'login') authenticated = true;
   if (action === 'logout') authenticated = false;
   if (action === 'tracking') enabled = true;
+  if (action === 'markRead') {
+    readThrough = JSON.parse(opts.body).through;
+    return {ok:true,status:200,json:async()=>({inbox:inbox()})};
+  }
   if (action === 'analystReview') {
     count++;
     await new Promise(resolve => { finishReview = resolve; });
@@ -39,13 +45,13 @@ const fetch = async (path, opts) => {
   const answer = action==='conversation' ? {conversation:{turns:[],notes:[],configured:true,budget:{reservedUsd:0,monthlyUsd:10}}}
     : action?.startsWith('analyst')
     ? { analyst:{enabled:true,configured:true,paused:!enabled,budget:{reservedUsd:0,monthlyUsd:10}} }
-    : { authenticated,configured:true,watch:{controls:{revision:1,enabled},monitor:true,reading:null} };
+    : { authenticated,configured:true,watch:{inbox:inbox(),controls:{revision:1,enabled},monitor:true,reading:null} };
   return {ok:true,status:200,json:async()=>answer};
 };
 const source = read('agent-analyst.mjs').replace('export function','function') + '\n' +
   read('investor-chat.mjs').replace('export function','function') + '\n' +
   read('agent.js').replace(/^import .*$/gm,'');
-vm.runInNewContext(source,{document,window,fetch,AbortSignal,crypto:{randomUUID:()=>"test-id"},setTimeout:()=>0,clearTimeout:()=>{}});
+vm.runInNewContext(source,{document,window,fetch,AbortSignal,requestAnimationFrame:fn=>setImmediate(fn),crypto:{randomUUID:()=>"test-id"},setTimeout:()=>0,clearTimeout:()=>{}});
 const settle = () => new Promise(resolve=>setImmediate(resolve));
 await settle();
 assert.ok(!nodes.login.hidden && nodes.workspace.hidden);
@@ -55,6 +61,18 @@ await settle();
 assert.ok(!nodes.workspace.hidden && nodes.analystRun.disabled && !nodes.investorKey.value);
 assert.equal(count,0);
 assert(!nodes.chatPanel.hidden && nodes.agentAnalyst.hidden && !nodes.learningPanel && nodes.riskPanel.hidden);
+assert.equal(nodes.unread.textContent,'1');
+document.hidden=true;
+nodes.bell.onclick();
+await settle();
+assert.equal(readThrough,0);
+document.hidden=false;
+document.listeners.visibilitychange();
+await settle();
+await settle();
+assert.equal(readThrough,1);
+assert.ok(nodes.unread.hidden && nodes.markRead.hidden);
+nodes.tabChat.onclick();
 nodes.question.value='Private draft';
 nodes.answerMode.value='web';
 nodes.answerMode.onchange();
@@ -83,5 +101,5 @@ await pending;
 assert.ok(nodes.workspace.hidden && !nodes.login.hidden && !nodes.analystBudget.textContent);
 assert.ok(!nodes.latest.children.length && !nodes.analystReport.children.length);
 assert.ok(!nodes.question.value && !nodes.thread.children.length);
-assert.deepEqual(calls,[undefined,'status','login','status','analystStatus','conversation','ask','tracking','analystStatus','conversation','analystReview','logout']);
+assert.deepEqual(calls,[undefined,'status','login','status','analystStatus','conversation','markRead','ask','tracking','analystStatus','conversation','analystReview','logout']);
 console.log('Fresh login, opt-in, explicit review and logout during a pending request passed.');

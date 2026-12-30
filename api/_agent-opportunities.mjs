@@ -99,10 +99,10 @@ function alternative(p,width,now,katUsd,calibration){
 export function studyBands(p,now,katUsd,calibration){
   return widths.map(w=>alternative(p,w,now,katUsd,calibration)).filter(Boolean).sort((a,b)=>b.score-a.score);
 }
-export function screen({context,uni=[],policy,settings,now,calibration}){
+export function screen({context,uni=[],policy,settings,now,calibration,marketOnly=false}){
   const risk=riskReview(context,policy,settings,now),strategy=context.strategy;
   const history=replayClosed(context.tracking?.closed||[],now);
-  const pools=[],sources=[],quotes={},rows=[];
+  const pools=[],sources=[],quotes={},rows=[],comparisons=[];
   for(const chain of ['base','bnb']){
     const v=uni.find(v=>v?.chains?.some(c=>c.key===chain)),c=v?.chains?.find(c=>c.key===chain);
     const verified=(v?.pools||[]).filter(p=>p.chain===chain&&p.status==='fresh'&&p.block===c?.block&&p.at===c?.at&&Number.isSafeInteger(p.at)&&p.at>0&&p.at<1e11&&
@@ -122,7 +122,17 @@ export function screen({context,uni=[],policy,settings,now,calibration}){
   for(const p of pools){
     const quote=marketSnapshot(p);
     quotes[quote.key]=quote;
-    if(!['clear','debt'].includes(risk.gate)||!permitted(p,policy.constraints||{}))continue;
+    if(!permitted(p,policy.constraints||{}))continue;
+    // A missing portfolio gate can never produce a ranked idea. Provide a
+    // fixed-width, unranked comparison of independent verified quotes only.
+    if(marketOnly&&risk.gate==='incomplete'&&(!policy.constraints?.allowedAnalysisTypes?.length||
+      policy.constraints.allowedAnalysisTypes.includes('lp'))){
+      const band=alternative(p,10,Math.floor(now/1000),strategy?.kat_usd,calibration);
+      if(band)comparisons.push({chain:p.chain,pair:symbol(p,p.baseIndex)+' / '+symbol(p,1-p.baseIndex),
+        fee:p.fee,kind:p.kind,at:quote.observed,week:band.week,downside:band.downside,
+        end:p.campaign?.end?p.campaign.end*1000:null});
+    }
+    if(!['clear','debt'].includes(risk.gate))continue;
     const options=studyBands(p,Math.floor(now/1000),strategy?.kat_usd,calibration);
     if(!options.length)continue;
     const lesson=history.groups[quote.key];
@@ -136,5 +146,5 @@ export function screen({context,uni=[],policy,settings,now,calibration}){
     const top=rows.find(r=>r.chain===chain);
     if(top&&!shortlist.includes(top))shortlist.push(top);
   }
-  return {risk,history,quotes,sources,shortlist,screened:rows.length};
+  return {risk,history,quotes,sources,shortlist,comparisons,screened:rows.length};
 }

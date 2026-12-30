@@ -55,15 +55,32 @@ export function installAnalyst({request,authenticated,date}){
     box.append(node('span','review-date',lead+' · '+date(r.at)+' · '+(fresh?t('Current','当前'):t('Historical snapshot','历史快照'))));
     const title=risk.gate==='debt'?t('Review borrowing risk first','优先检查借贷风险'):
       risk.gate==='policy'?t('Your limits block a new LP suggestion','个人限制暂停新 LP 建议'):
-      risk.gate==='incomplete'?t('No new suggestion · missing verified data','缺少已验证数据，暂无新建议'):
+      risk.gate==='incomplete'?(r.comparisons?.length?t('Market comparison','市场比较'):t('Portfolio review','投资组合回顾')):
       pick?t('Paper study','模拟研究')+' · '+pick.chain.toUpperCase()+' · '+pick.pair:
       ai==='reviewed'&&r.ai.index===-1?t('OpenAI chose to wait','OpenAI 建议等待'):
       r.screened?t('No current range selected','未选出当前区间'):t('No verified pool to compare','暂无可比较的已验证资金池');
     box.append(node('strong','analyst-lead',title));
     if(risk.gaps.length){
-      note(box,t('Missing or stale · ','数据缺失或过期 · ')+risk.gaps.join(', '));
-      if(r.sourceHealth?.lp==='stale')note(box,t('LP Book could not verify all live values or wallet history.','LP 账本的实时估值或钱包历史未全部核实。'));
-      note(box,t('Risk checks continue every 5 minutes while monitoring is on. The next scheduled analysis will retry.','监测开启时每 5 分钟检查一次风险。下次自动分析会重试。'));
+      const reasons={
+        connection:t('service unavailable','服务暂不可用'),timeout:t('request timed out','请求超时'),
+        expired:t('reading expired','读数已过期'),sync:t('wallet history is syncing','钱包历史同步中'),
+        prices:t('some prices are missing','部分价格缺失'),position:t('open positions could not be reconciled','未能核对所有持仓'),
+        invalid:t('invalid response','返回数据无效'),incomplete:t('incomplete reading','数据不完整')
+      };
+      const msg=(name,code)=>name+' · '+(reasons[code]||reasons.incomplete);
+      if(risk.gaps.some(s=>s.startsWith('LP')))note(box,msg('LP Book',r.checks?.lp));
+      if(risk.gaps.some(s=>!s.startsWith('LP')))note(box,msg('Morpho',r.checks?.loans));
+      if(r.comparisons?.length){
+        note(box,t('For each $1,000 in a simulated ±10% range, estimated gross income over seven days if conditions hold.','按每笔 $1,000、±10% 模拟区间估算，假设市场条件不变，展示七天毛收益。'));
+        for(const c of r.comparisons){
+          const line=node('div','analyst-line','');
+          line.append(node('span','',c.chain.toUpperCase()+' · '+c.pair+' · '+num(c.fee/10000)+'%'),
+            node('strong','',(c.kind==='rewards'?t('Rewards ','奖励 '):t('Fees ','手续费 '))+usd(c.week)));
+          box.append(line);
+        }
+        if(!fresh)note(box,t('Historical comparison. Refresh for current prices.','历史比较，请刷新获取现价。'));
+      }
+      note(box,t('Personalized ranges wait for verified risk readings. This check used no OpenAI credit.','核实风险后再提供个人区间建议。本次检查未使用 OpenAI 额度。'));
     }else if(!fresh)box.append(node('p','agent-help review-warning',t('These quotes have expired. Review again for current prices.','报价已过期，请重新分析以获取现价。')));
     if(risk.gate==='debt')note(box,t('Check loan headroom before adding exposure. Ranges are simulations only.','增加敞口前请先检查借贷安全余量。区间仅用于模拟。'));
     if(!r.screened&&risk.gate==='clear')note(box,t('No eligible pool had a fresh quote and a usable income estimate.','暂无同时具备有效报价与收益估算的合适资金池。'));
@@ -90,7 +107,7 @@ export function installAnalyst({request,authenticated,date}){
       concentration:t('Much of your LP capital is in one pool.','LP 资金集中于单个池。')};
     if(caution[r.ai.caution])note(box,caution[r.ai.caution]);
     if(['unavailable','invalid','key_rejected','limited'].includes(ai))note(box,t('OpenAI review unavailable. Showing calculations only.','OpenAI 暂不可用，仅显示计算结果。'));
-    note(box,t('Pools compared · ','已比较的资金池 · ')+r.screened+(r.sources.length?' · '+r.sources.join(' / '):''));
+    note(box,t('Pools compared · ','已比较的资金池 · ')+(r.comparisons?.length||r.screened)+(r.sources.length?' · '+r.sources.join(' / '):''));
     if(r.history.count)note(box,t('LP Book · beat holding on ','LP 账本 · 优于持币 ')+r.history.beatHold+' / '+r.history.count+
       t(' closes · ',' 个平仓 · ')+delta(r.history.edgeUsd)+t(' vs holding',' 相对持币'));
     if(!fresh&&r.picks.length)note(report,t('Historical estimates from ','历史估算时间 ')+date(r.at));
@@ -157,12 +174,14 @@ export function installAnalyst({request,authenticated,date}){
     }
     const h=r.history,b=h.test;
     heading(t('LP Book · closed positions','LP 账本 · 已关闭仓位'));
-    metric(t('Beat holding','优于持币'),h.beatHold+' / '+h.count);
-    metric(t('Income','收益'),usd(h.incomeUsd));
-    metric(t('Book result','账本损益'),delta(h.bookNetUsd));
-    metric(t('Difference from holding','相对持币差额'),delta(h.edgeUsd));
-    note(report,t('Historical totals exclude unverified costs.','历史汇总未扣未核实成本。')+
-      (r.omitted?t(' Limited to 100 recent closes.',' 仅含最近 100 个平仓。'):''));
+    if(h.count){
+      metric(t('Beat holding','优于持币'),h.beatHold+' / '+h.count);
+      metric(t('Income','收益'),usd(h.incomeUsd));
+      metric(t('Book result','账本损益'),delta(h.bookNetUsd));
+      metric(t('Difference from holding','相对持币差额'),delta(h.edgeUsd));
+      note(report,t('Historical totals exclude unverified costs.','历史汇总未扣未核实成本。')+
+        (r.omitted?t(' Limited to 100 recent closes.',' 仅含最近 100 个平仓。'):''));
+    }else note(report,t('No verified closed positions available for this review.','本次分析没有可用的已核实平仓记录。'));
     if(b.count){
       metric(t('Paper rule vs actual LPs','模拟规则与实际 LP 差额'),delta(b.vsAlwaysLpUsd));
       note(report,t('After three prior closing dates in the same pool, LP only if prior results beat holding. Tested on ','同池有三个历史平仓日期后，仅在过去表现优于持币时选择 LP。测试仓位数 ')+b.count+
@@ -192,7 +211,7 @@ export function installAnalyst({request,authenticated,date}){
     if(!authenticated()||pending)return;
     const ticket=++version;pending=true;running=manual;
     $('analystRun').disabled=true;
-    if(manual)$('analystError').textContent='';
+    if(manual){lastRun=null;$('analystError').textContent='';}
     if(manual)render();
     try{
       const {analyst}=await request(manual?'analystReview':'analystStatus',manual?{focus:$('analystFocus').value}:{});
