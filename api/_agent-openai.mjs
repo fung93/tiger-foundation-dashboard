@@ -14,8 +14,10 @@ const instructions='You review read-only liquidity scenarios. Pick one supplied 
   'Weigh high concentration, repayment headroom, recent sampled containment, historical weakness and ending rewards. '+
   'Prefer resilience under stress over headline APR. The stress edge excludes fees and compares the same tokens held. '+
   'Income assumes unchanged conditions. A poor historical rule test is evidence against using that rule. '+
+  'Use anonymous owner preferences and weekly evidence as context only. Prefer wider comparisons after poor containment. '+
+  'Give less weight to yield after overestimates or weak results versus holding. Never relax a safety constraint. '+
   'Select the most useful caution to show alongside this comparison. Never assume available cash.';
-function payload(screen,focus,lessons){
+function payload(screen,focus,lessons,guidance){
   const {risk,shortlist,history}=screen;
   const candidates=shortlist.map((r,i)=>{
     const o=r.options[0],l=lessons[r.key];
@@ -23,7 +25,7 @@ function payload(screen,focus,lessons){
       dailyGrossUsd:round(o.daily),worstPrincipalEdgeUsd:round(o.downside),priorCloses:r.prior,
       historicalTilt:r.tilt,coverage:l?.samples?round(l.insideSum/l.samples):null,widened:!!r.widened};
   });
-  const details={focus,gate:risk.gate,lpConcentrationPct:round(risk.concentration),outside:risk.outside,
+  const details={focus,guidance,gate:risk.gate,lpConcentrationPct:round(risk.concentration),outside:risk.outside,
     stressHealth:risk.loans.map(l=>round(l.stressed)),closed:history.count,beatHold:history.beatHold,
     pastRuleBeatAlwaysLP:history.test.count?history.test.vsAlwaysLpUsd>0:null,candidates};
   const choices=['wait',...candidates.map(c=>c.id)];
@@ -46,11 +48,11 @@ export async function reserveAttempt(store,now,requestId,units=1){
   return Number.isSafeInteger(count)&&count>=units&&count<=MAX_CALLS?null:'budget';
 }
 
-export async function openAIReview({env,store,screen,lessons,focus,now,fetcher=fetch,requestId}){
+export async function openAIReview({env,store,screen,lessons,focus,now,fetcher=fetch,requestId,guidance}){
   if(!connected(env))return {status:'key_missing'};
   if(screen.risk.gate==='incomplete'||screen.risk.gate==='policy'||screen.risk.gate==='clear'&&!screen.shortlist.length)
     return {status:'data_needed'};
-  const {body,choices,cautions}=payload(screen,focus,lessons),encoded=JSON.stringify(body);
+  const {body,choices,cautions}=payload(screen,focus,lessons,guidance),encoded=JSON.stringify(body);
   if(new TextEncoder().encode(encoded).length>12000)return {status:'input_limit'};
   // Durable reservation before sending, including ambiguous network failures.
   // Per-attempt allowance exceeds the bounded prompt/output at documented rates.

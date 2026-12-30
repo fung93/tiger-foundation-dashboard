@@ -1,5 +1,5 @@
-import { installAnalyst } from '/agent-analyst.mjs?v=244';
-import { installChat } from '/investor-chat.mjs?v=244';
+import { installAnalyst } from '/agent-analyst.mjs?v=245';
+import { installChat } from '/investor-chat.mjs?v=245';
 
 const $ = id => document.getElementById(id);
 const t = (en, zh) => document.documentElement.lang === 'zh-CN' ? zh : en;
@@ -8,6 +8,7 @@ const date = n => new Date(n).toLocaleString('en-GB', { timeZone:'Asia/Kuala_Lum
 const endpoint = '/api/agent-investor';
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tiger-investor') : null;
 let view = 'pending', watch = null, generation = 0, timer, busy = false, setup = null;
+let openInbox=false, marking=false;
 const analyst = installAnalyst({ request, authenticated: () => view === 'private', date });
 
 const chat = installChat({ request, authenticated: () => view === 'private', date, analyst });
@@ -18,6 +19,10 @@ function reset(next) {
   view = next;
   busy = false;
   watch = null;
+  $('alerts').replaceChildren();
+  $('inboxHelp').textContent=$('unread').textContent='';
+  $('unread').hidden=true;
+  marking=false;
   analyst.clear();
   chat.clear();
   $('investorKey').value = '';
@@ -30,7 +35,7 @@ function reset(next) {
 function render() {
   const signed = view === 'private';
   $('title').textContent = t('Investment agent', '投资助手');
-  $('signOut').hidden = $('workspace').hidden = !signed;
+  $('bell').hidden = $('signOut').hidden = $('workspace').hidden = !signed;
   $('welcome').hidden = signed;
   $('signOut').textContent = t('Sign out', '退出登录');
   $('retry').hidden = !['setup','offline'].includes(view);
@@ -51,6 +56,7 @@ function render() {
     [$('welcomeTitle').textContent,$('welcomeNote').textContent] = labels[view];
     return;
   }
+  renderInbox();
   const { controls, reading, monitor } = watch;
   const on = controls.enabled;
   $('workspace').dataset.inactive = String(!on);
@@ -63,7 +69,7 @@ function render() {
     !reading || reading.revision !== controls.revision ? t('Starting','启动中') :
     Date.now() - reading.at > 600000 ? t('Delayed','延迟') : t('Running','运行中');
   const warning = on && reading?.revision === controls.revision && Date.now()-reading.at <= 600000 &&
-    (reading.risk.gate==='debt' || reading.alerts?.length || reading.risk.concentration >= 50);
+    (reading.risk.gaps.length || reading.risk.gate==='debt' || reading.alerts?.length || reading.risk.concentration >= 50);
   $('tabRisk').classList.toggle('attention', !!warning);
   $('schedule').textContent = t('Checks risk every 5 minutes and reviews LP ideas about every 4 hours. Starting enables OpenAI usage when connected, with a $10 monthly app allowance.',
     '每 5 分钟检查风险，约每 4 小时评估 LP。启动后如已连接 OpenAI 将使用 API 额度，每月应用预留上限 10 美元。');
@@ -91,6 +97,72 @@ function render() {
   }
 }
 
+function alertLabel(item){
+  const label={
+    loan:t('Loan limit crossed','借贷已超过限制'),stress:t('Loan limit at risk after a 15% drop','下跌 15% 可能超过借贷限制'),
+    pool:t('High LP concentration','LP 集中度过高'),near:t('Within 1% of a range edge','距区间边界约 1%'),
+    outside:t('Outside LP range','已超出 LP 区间'),decline:t('APR fell at least 20%','年化收益率下降至少 20%'),
+    missing:t('Readings unavailable','部分数据不可用')
+  };
+  if(item.kind==='ended')return item.previous==='missing'?t('Readings restored','数据已恢复'):
+    t('Alert ended · ','警报已解除 · ')+label[item.previous];
+  return label[item.kind]||t('Risk update','风险更新');
+}
+function renderInbox(){
+  const {items=[],unread=0,read=0}=watch.inbox||{};
+  const title=t('Notifications','通知中心');
+  $('inboxTitle').textContent=title;
+  $('unread').hidden=!unread;
+  $('unread').textContent=unread?String(unread):'';
+  $('bell').setAttribute('aria-label',title+' · '+unread+t(' unread',' 条未读'));
+  $('markRead').textContent=t('Mark all as read','全部标为已读');
+  $('markRead').disabled=marking;
+  $('markRead').hidden=!unread;
+  $('viewRisk').textContent=t('View current risk','查看当前风险');
+  const current=watch.controls.enabled&&watch.reading?.revision===watch.controls.revision;
+  const status=!watch.controls.enabled?t('Monitoring paused.','监测已暂停。'):
+    !current?t('Waiting for first check.','等待首次检查。'):
+    Date.now()-watch.reading.at>600000?t('Checks delayed.','监测延迟。'):
+    t('Last check · ','上次检查 · ')+date(watch.reading.at);
+  $('inboxHelp').textContent=status+' '+t('The latest 60 alerts stay here. No phone push.','保留最近 60 条站内通知，不发送手机推送。');
+  const list=$('alerts');
+  list.replaceChildren();
+  const line=(parent,tag,text)=>{const el=document.createElement(tag);el.textContent=text;parent.append(el);};
+  if(!items.length)line(list,'p',t('No notifications yet.','暂无通知。'));
+  for(const item of items){
+    const block=document.createElement('article');
+    block.dataset.unread=String(item.id>read);
+    block.dataset.kind=item.kind;
+    line(block,'strong',alertLabel(item));
+    const details=[item.name];
+    if(Number.isFinite(item.health))details.push(t('Health ','健康度 ')+item.health.toFixed(2)+' → '+item.stressed.toFixed(2)+t(' under stress','（压力测试）'));
+    if(Number.isFinite(item.share))details.push(item.share.toFixed(1)+t('% of principal in one pool','% 本金集中于单个池'));
+    if(item.kind==='decline')details.push(item.before.toFixed(1)+'% → '+item.after.toFixed(1)+'%');
+    if(details.some(Boolean))line(block,'p',details.filter(Boolean).join(' · '));
+    line(block,'small',(item.id>read?t('Unread · ','未读 · '):'')+date(item.at));
+    list.append(block);
+  }
+}
+$('bell').onclick=()=>chat.show($('notifications').hidden?'Notifications':'Chat');
+$('viewRisk').onclick=()=>chat.show('Risk');
+$('markRead').onclick=async()=>{
+  const through=watch?.inbox?.items[0]?.id,ticket=generation;
+  if(!through||marking)return;
+  marking=true;
+  renderInbox();
+  try{
+    const {inbox}=await request('markRead',{through});
+    if(ticket!==generation)return;
+    if(inbox.items[0].id>=watch.inbox.items[0].id)watch.inbox=inbox;
+    else{
+      watch.inbox.read=through;
+      watch.inbox.unread=watch.inbox.items.filter(row=>row.id>through).length;
+    }
+    channel?.postMessage({unread:watch.inbox.unread});
+  }catch(e){if(ticket===generation)$('notice').textContent=e.message;}
+  finally{if(ticket===generation){marking=false;renderInbox();}}
+};
+
 async function request(action, args = {}) {
   const epoch = generation;
   const response = await fetch(endpoint, { method:'POST', credentials:'same-origin', cache:'no-store',
@@ -117,8 +189,15 @@ async function update(action = 'status', args = {}) {
     const response = await request(action, args);
     if (ticket !== generation) return;
     if (!response.authenticated) return reset('login');
+    const through=watch?.inbox?.read||0;
     watch = response.watch;
+    if(watch.inbox&&through>watch.inbox.read){
+      watch.inbox.read=through;
+      watch.inbox.unread=watch.inbox.items.filter(item=>item.id>through).length;
+    }
     view = 'private';
+    if(openInbox){chat.show('Notifications');openInbox=false;}
+    channel?.postMessage({unread:watch.inbox?.unread||0});
     render();
     if (action === 'tracking') analyst.clear();
     await Promise.all([analyst.load(),chat.load()]);
@@ -168,8 +247,14 @@ window.addEventListener('tf-language-change', render);
 window.addEventListener('pagehide', () => reset('pending'));
 window.addEventListener('pageshow', e => { if (e.persisted) connect(); });
 window.addEventListener('message', e => {
-  if (e.origin === location.origin && e.source === window.parent && e.data?.type === 'tiger-agent-focus')
-    (view === 'login' ? $('investorKey') : $('question')).focus();
+  if (e.origin !== location.origin || e.source !== window.parent || e.data?.type !== 'tiger-agent-focus') return;
+  openInbox=e.data.inbox===true;
+  if(view==='private'){
+    chat.show(openInbox?'Notifications':'Chat');
+    (openInbox?$('bell'):$('question')).focus();
+    openInbox=false;
+    update();
+  }else if(view==='login')$('investorKey').focus();
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && window.parent !== window)

@@ -7,7 +7,7 @@ export function installAnalyst({request,authenticated,date}){
   const delta=n=>Number.isFinite(n)?(n>0?'+':'')+usd(n):'—';
   const num=n=>n.toLocaleString('en-US',{maximumSignificantDigits:6});
   const pct=n=>Number.isFinite(n)?n.toFixed(1)+'%':'—';
-  let version=0,value=null,timer,pending=false;
+  let version=0,value=null,timer,pending=false,running=false,lastRun=null;
   const render=()=>{
     clearTimeout(timer);
     if(!authenticated()||!value)return;
@@ -21,8 +21,9 @@ export function installAnalyst({request,authenticated,date}){
     $('learningReport').replaceChildren();
     box.replaceChildren();report.replaceChildren();
     $('analystTitle').textContent=t('Investment analyst','投资分析');
+    $('evidenceTitle').textContent=t('Results and weekly review','实际表现与每周回顾');
     $('analystMore').textContent=t('Compare pools and ranges','比较资金池与区间');
-    $('analystRun').textContent=pending?t('Reviewing…','分析中…'):t('Review now','立即分析');
+    $('analystRun').textContent=running?t('Reviewing…','分析中…'):t('Review now','立即分析');
     $('analystRun').disabled=pending||paused||!enabled;
     $('analystFocus').setAttribute('aria-label',t('Analysis focus','分析重点'));
     const choices=[t('Balanced','综合分析'),t('Risk first','风险优先'),t('LP income','LP 收益'),t('Past decisions','历史决策')];
@@ -36,26 +37,43 @@ export function installAnalyst({request,authenticated,date}){
     const note=(el,s)=>el.append(node('p','agent-help',s));
     const heading=s=>report.append(node('h4','analyst-subtitle',s));
     const metric=(name,n)=>{const row=node('div','analyst-line','');row.append(node('span','',name),node('strong','',n));report.append(row);};
+    if(running){
+      badge.textContent=t('Checking readings…','核实数据中…');
+      note(box,t('Checking loans, LP positions and pool quotes…','正在检查借贷、LP 仓位及资金池报价…'));
+      return;
+    }
     if(!enabled||paused)note(box,t('Scheduled analysis is off.','自动分析已暂停。'));
     else if(!r)note(box,t('Review current lending risk and compare LP ranges across three chains.','查看当前借贷风险，比较三条链的 LP 区间。'));
     if(!configured)note(box,t('Add INVESTOR_OPENAI_KEY to the private Worker. Calculations work without it.','请在私有 Worker 配置 INVESTOR_OPENAI_KEY。基础计算仍可使用。'));
-    if(!r)return;
+    if(!r){
+      note($('learningReport'),t('Your first review will show the available LP history here.','首次分析后将在此显示可用的 LP 历史。'));
+      return;
+    }
     if(fresh)timer=setTimeout(render,Math.min(90001,r.validUntil-Date.now()+5));
     const risk=r.risk;
-    const title=!fresh?t('Saved review · refresh before acting','已存分析 · 请先刷新'):risk.gate==='debt'?t('Review borrowing risk first','优先检查借贷风险'):
+    const lead=lastRun===r.at?t('Review complete','分析完成'):t('Last review','上次分析');
+    box.append(node('span','review-date',lead+' · '+date(r.at)+' · '+(fresh?t('Current','当前'):t('Historical snapshot','历史快照'))));
+    const title=risk.gate==='debt'?t('Review borrowing risk first','优先检查借贷风险'):
       risk.gate==='policy'?t('Your limits block a new LP suggestion','个人限制暂停新 LP 建议'):
-      risk.gate==='incomplete'?t('Waiting for verified readings','等待读数验证')+' · '+risk.gaps.join(', '):
+      risk.gate==='incomplete'?t('No new suggestion · missing verified data','缺少已验证数据，暂无新建议'):
       pick?t('Paper study','模拟研究')+' · '+pick.chain.toUpperCase()+' · '+pick.pair:
-      r.screened?t('Wait and reassess','等待下次评估'):t('No verified pool to compare','暂无可比较的已验证资金池');
+      ai==='reviewed'&&r.ai.index===-1?t('OpenAI chose to wait','OpenAI 建议等待'):
+      r.screened?t('No current range selected','未选出当前区间'):t('No verified pool to compare','暂无可比较的已验证资金池');
     box.append(node('strong','analyst-lead',title));
-    if(fresh&&risk.gate==='debt')note(box,t('LP ranges below are tracked on paper only. Review loan headroom before deploying capital.','下方仅模拟跟踪 LP 区间。请先检查借贷安全余量。'));
+    if(risk.gaps.length){
+      note(box,t('Missing or stale · ','数据缺失或过期 · ')+risk.gaps.join(', '));
+      if(r.sourceHealth?.lp==='stale')note(box,t('LP Book could not verify all live values or wallet history.','LP 账本的实时估值或钱包历史未全部核实。'));
+      note(box,t('Risk checks continue every 5 minutes while monitoring is on. The next scheduled analysis will retry.','监测开启时每 5 分钟检查一次风险。下次自动分析会重试。'));
+    }else if(!fresh)box.append(node('p','agent-help review-warning',t('These quotes have expired. Review again for current prices.','报价已过期，请重新分析以获取现价。')));
+    if(risk.gate==='debt')note(box,t('Check loan headroom before adding exposure. Ranges are simulations only.','增加敞口前请先检查借贷安全余量。区间仅用于模拟。'));
+    if(!r.screened&&risk.gate==='clear')note(box,t('No eligible pool had a fresh quote and a usable income estimate.','暂无同时具备有效报价与收益估算的合适资金池。'));
     if(risk.loans.length){
       const loan=risk.loans.reduce((a,b)=>a.health<b.health?a:b),weakest=loan.health;
       note(box,loan.market+' · '+t('Lowest loan health ','最低借贷健康度 ')+weakest.toFixed(2)+t(' → ',' → ')+(weakest*.85).toFixed(2)+
         t(' if collateral falls 15% against debt.','（抵押品相对债务下跌 15%）。'));
       note(box,'LTV '+pct(loan.ltvPct)+' / '+pct(loan.lltvPct)+t(' liquidation threshold · oracle buffer ',' 清算线 · 预言机缓冲 ')+pct(loan.bufferPct));
     }
-    if(pick&&fresh&&risk.gate==='clear'){
+    if(pick&&risk.gate==='clear'){
       const numbers=node('div','analyst-figures','');
       for(const [k,v] of [[t('Price range','价格区间'),num(pick.lower)+' – '+num(pick.upper)],
         [t('Gross / day in range','区间内日毛收益'),usd(pick.daily)]]){
@@ -70,9 +88,13 @@ export function installAnalyst({request,authenticated,date}){
       costs:t('Check whether fees cover entry and reset costs.','请检查手续费收入能否覆盖建仓及调整成本。'),
       campaign:t('Rewards end with the campaign.','激励活动结束后奖励将停止。'),
       concentration:t('Much of your LP capital is in one pool.','LP 资金集中于单个池。')};
-    if(fresh&&caution[r.ai.caution])note(box,caution[r.ai.caution]);
+    if(caution[r.ai.caution])note(box,caution[r.ai.caution]);
     if(['unavailable','invalid','key_rejected','limited'].includes(ai))note(box,t('OpenAI review unavailable. Showing calculations only.','OpenAI 暂不可用，仅显示计算结果。'));
-    note(box,date(r.at)+' · '+t('Pools compared ','已比较的资金池 ')+r.screened+' · '+(r.sources.join(' / ')||'—'));
+    note(box,t('Pools compared · ','已比较的资金池 · ')+r.screened+(r.sources.length?' · '+r.sources.join(' / '):''));
+    if(r.history.count)note(box,t('LP Book · beat holding on ','LP 账本 · 优于持币 ')+r.history.beatHold+' / '+r.history.count+
+      t(' closes · ',' 个平仓 · ')+delta(r.history.edgeUsd)+t(' vs holding',' 相对持币'));
+    if(!fresh&&r.picks.length)note(report,t('Historical estimates from ','历史估算时间 ')+date(r.at));
+
     heading(t('LP exposure','LP 风险敞口'));
     metric(t('Largest share of open LP principal','最大单池本金占比'),pct(risk.concentration));
     if(!risk.gaps.length)metric(t('Positions outside range','区间外仓位'),risk.outside);
@@ -90,9 +112,53 @@ export function installAnalyst({request,authenticated,date}){
       }
     }
     report=$('learningReport');
+    const learned=r.learning;
+    if(learned){
+      const w=learned.weekly,totals=learned.totals;
+      heading(t('Week ending ','截至 ')+date(w.until-60000).split(',')[0]);
+      if(w.current.count){
+        metric(t('Closed LPs · net','已平仓 LP · 净损益'),w.current.count+' · '+delta(w.current.net));
+        metric(t('Income · vs holding','收益 · 相对持币'),usd(w.current.income)+' · '+delta(w.current.edge));
+      }else note(report,t('No verified closes recorded for that week.','该周没有已验证的平仓记录。'));
+      if(w.previous.count)metric(t('Previous week vs holding','上周相对持币'),delta(w.previous.edge));
+      metric(t('Openings · previous → last week','开仓 · 前一周 → 上周'),w.priorActions.open+' → '+w.actions.open);
+      metric(t('Possible resets · previous → last week','可能调整区间 · 前一周 → 上周'),w.priorActions.reset+' → '+w.actions.reset);
+      if(w.paperChecks)metric(t('7-day simulations behind holding','7 天模拟落后持币'),w.paperMisses+' / '+w.paperChecks);
+      if(w.sample)note(report,t('Review uses up to 30 closes through week end.','回顾参考周末前最近 30 个平仓。'));
+      if(w.caution)note(report,t('Recent LPs lagged holding. Compare against holding before chasing fees.','近期 LP 落后持币。追求手续费前先比较持币表现。'));
+      if(w.wider)note(report,t('Time in range averaged below 80%. Compare wider ranges.','平均区间内时间低于 80%，应比较更宽的区间。'));
+      if(w.overestimated)note(report,t('Earlier forecasts overstated income. Give less weight to headline APR.','以往预测高估收益，降低对预估年化的依赖。'));
+      if(!w.caution&&!w.wider&&!w.overestimated)note(report,t('No change suggested by the evidence this week.','本周证据未提示需要调整。'));
+      const names={open:t('Opened','开仓'),close:t('Closed','平仓'),add:t('Added','追加'),remove:t('Reduced','减仓'),
+        reset:t('Possible range reset','可能调整区间'),buy:t('Bought','买入'),sell:t('Sold','卖出'),
+        debtUp:t('Debt shares rose','借款份额增加'),debtDown:t('Debt shares fell','借款份额减少'),
+        avUp:t('Balance rose','持仓增加'),avDown:t('Balance fell','持仓减少')};
+      heading(t('Recent activity','近期动态'));
+      if(learned.missing.length)note(report,t('Latest readings unavailable · ','最新数据不可用 · ')+learned.missing.join(', '));
+      for(const item of learned.recent.slice(0,5)){
+        metric(names[item.kind]+' · '+item.name,Number.isFinite(item.usd)?usd(item.usd):item.amount??'');
+        note(report,date(item.at)+(item.discussedAt?t(' · related chat, link unconfirmed · ',' · 相关对话，关联未证实 · ')+date(item.discussedAt):''));
+      }
+      if(!learned.recent.length)note(report,t('Waiting for verified activity.','等待已验证的动态。'));
+      heading(t('Recorded outcomes','已记录的实际表现'));
+      metric(t('Average time in range','平均区间内时间')+' · '+totals.ranged,pct(totals.inside));
+      metric(t('Principal vs holding before income','不含收益的本金相对持币差额'),delta(totals.il));
+      metric(t('Matching studies · same pool and ticks','匹配研究 · 同池同区间'),totals.matched);
+      if(totals.measured)metric(t('Actual minus estimated APR','实际年化减预估年化')+' · '+totals.measured,
+        totals.error.toFixed(2)+t(' pp',' 个百分点'));
+      else note(report,t('APR accuracy needs a fee estimate saved before entry, a matching range within 24 hours and at least one hour at unchanged capital.','年化准确度需要开仓前保存的手续费预测，24 小时内区间相符且本金不变至少一小时。'));
+      for(const x of learned.last.slice(0,3)){
+        metric(x.name+' · '+date(x.at),delta(x.net));
+        note(report,t('Income ','收益 ')+usd(x.income)+t(' · vs holding ',' · 相对持币 ')+delta(x.edge)+t(' · in range ',' · 区间内 ')+pct(x.inside)+
+          (x.actual!==null?t(' · booked APR ',' · 实际年化 ')+pct(x.actual):'')+(x.estimate!==null?t(' · estimated ',' · 预计 ')+pct(x.estimate):''));
+        if(x.identifiedGas)note(report,t('Identified transaction gas · ','已识别交易网络费 · ')+
+          x.identifiedGas.amount.toPrecision(4)+' '+x.identifiedGas.token+t(' · excluded from net',' · 未从净损益中扣除'));
+      }
+    }
     const h=r.history,b=h.test;
     heading(t('LP Book · closed positions','LP 账本 · 已关闭仓位'));
     metric(t('Beat holding','优于持币'),h.beatHold+' / '+h.count);
+    metric(t('Income','收益'),usd(h.incomeUsd));
     metric(t('Book result','账本损益'),delta(h.bookNetUsd));
     metric(t('Difference from holding','相对持币差额'),delta(h.edgeUsd));
     note(report,t('Historical totals exclude unverified costs.','历史汇总未扣未核实成本。')+
@@ -124,23 +190,34 @@ export function installAnalyst({request,authenticated,date}){
   };
   async function load(manual=false){
     if(!authenticated()||pending)return;
-    const ticket=++version;pending=true;
+    const ticket=++version;pending=true;running=manual;
     $('analystRun').disabled=true;
-    $('analystError').textContent='';
+    if(manual)$('analystError').textContent='';
     if(manual)render();
     try{
       const {analyst}=await request(manual?'analystReview':'analystStatus',manual?{focus:$('analystFocus').value}:{});
-      if(ticket===version&&authenticated())value=analyst;
+      if(ticket===version&&authenticated()){
+        value=analyst;
+        if(manual){
+          lastRun=analyst.latest?.at;
+          if(analyst.latest?.picks?.length)root.querySelector('details').open=true;
+        }else if(!lastRun)$('analystError').textContent='';
+      }
     }catch(e){
-      if(ticket===version&&authenticated())$('analystError').textContent=manual?e.message:'The private analyst service is unavailable.';
-    }finally{if(ticket===version){pending=false;render();}}
+      if(ticket===version&&authenticated()){
+        const zh=document.documentElement.lang==='zh-CN';
+        $('analystError').textContent=manual?(zh?(/limited to four/.test(e.message)?'每天最多手动分析四次，自动分析仍会继续。':'本次分析未完成，请稍后重试。'):e.message):
+          (zh?'投资分析暂时不可用。':'The private analyst service is unavailable.');
+      }
+    }finally{if(ticket===version){pending=false;running=false;render();}}
   }
   $('analystRun').addEventListener('click',()=>load(true));
   window.addEventListener('tf-language-change',render);
   return {load,clear(){
-    version++;pending=false;value=null;clearTimeout(timer);
+    version++;pending=false;running=false;lastRun=null;value=null;clearTimeout(timer);
     for(const id of ['analystSummary','analystState','analystReport','analystError','analystBudget','learningReport'])$(id).replaceChildren();
     root.querySelector('details').open=false;
+    $('evidence').open=false;
     $('analystRun').disabled=true;
   }};
 }

@@ -7,6 +7,8 @@ import { loadAgentContext } from './_agent-context.mjs';
 import { riskReview } from './_agent-opportunities.mjs';
 import { chatAction, connectionRecord, verifyChatOnce } from './_investor-chat.mjs';
 import { positionSignals } from './_investor-facts.mjs';
+import { INBOX, inboxView, updateInbox } from './_investor-alerts.mjs';
+import { debtObservations } from './_investor-learning.mjs';
 import { connected } from './_agent-openai.mjs';
 import { analystAction, runAnalyst } from './_agent-analyst.mjs';
 
@@ -21,7 +23,7 @@ const ownerKey = env => typeof env.INVESTOR_ACCESS_KEY === 'string' &&
 
 // Only these fields go to the calculators, never legacy provider credentials.
 function analysisEnv(env) {
-  return { AGENT_ORIGIN: env.INVESTOR_ORIGIN, AGENT_ANALYST_ENABLED: 'true',
+  return { AGENT_ORIGIN: env.INVESTOR_ORIGIN, AGENT_ANALYST_ENABLED: 'true', INVESTOR_LEARNING: true,
     OPENAI_API_KEY: env.INVESTOR_OPENAI_KEY };
 }
 function readiness(env) {
@@ -50,6 +52,8 @@ export function investorHandler(env, { clock = Date.now, fetcher = fetch, loadCo
         // Expiring readiness flags only. A configured key is not proof of a reply.
         // Never read the private report, cookies or a wallet on this path.
         available.chat = true;
+        available.automaticLearning = true;
+        available.notifications = true;
         available.openaiVerified = null;
         available.recentTick = null;
         if (available.storage) {
@@ -88,19 +92,35 @@ export function investorHandler(env, { clock = Date.now, fetcher = fetch, loadCo
         return json(res, 200, { authenticated: true });
       }
       if (!key || !await store.get(key)) {
-        if (body.action === 'status') return json(res, 200, publicState);
+        if (['status','badge'].includes(body.action)) return json(res, 200, publicState);
         throw httpError(401, 'Sign in to your investment agent.');
       }
-      if (['conversation','ask','saveMemory','forget','clearChat'].includes(body.action)) {
+      if (['conversation','ask','forget','clearChat'].includes(body.action)) {
         const conversation = await chatAction(body, { store, clock, fetcher, loadContext, session: key,
           env: analysisEnv(env), accessKey: env.INVESTOR_ACCESS_KEY });
         return json(res, 200, { conversation });
       }
+      if (body.action === 'badge') {
+        const { unread } = inboxView(await store.get(INBOX));
+        return json(res, 200, { authenticated: true, unread });
+      }
+      if (body.action === 'markRead') {
+        const owner = await store.lock('owner', 10);
+        if (!owner) throw httpError(409, 'A risk check is finishing. Try again shortly.');
+        try {
+          const inbox = await store.get(INBOX);
+          if (!inbox || !Number.isSafeInteger(body.through) || body.through < 1 || body.through > inbox.seq)
+            throw httpError(400, 'Choose an existing notification.');
+          inbox.read = Math.max(inbox.read, body.through);
+          await owner.commit([{key:INBOX,value:inbox}]);
+          return json(res, 200, {inbox:inboxView(inbox)});
+        } finally { await owner.release(); }
+      }
       if (body.action === 'tracking')
         await saveAutomaticControls(store, { enabled: body.enabled, expectedRevision: body.revision }, { now: clock() });
       if (body.action === 'status' || body.action === 'tracking') {
-        const { controls, raw } = await automaticInputs(store, ['watch:last']);
-        return json(res, 200, { authenticated: true, watch: { controls, monitor: available.monitor, reading: raw['watch:last'] ?? null } });
+        const { controls, raw } = await automaticInputs(store, ['watch:last',INBOX]);
+        return json(res, 200, { authenticated: true, watch: { controls, monitor: available.monitor, inbox: inboxView(raw[INBOX]), reading: raw['watch:last'] ?? null } });
       }
       if (body.action === 'analystStatus' || body.action === 'analystReview') {
         const controls = await store.get('automation:controls');
@@ -148,14 +168,18 @@ export async function scheduledCheck(env, { clock = Date.now, fetcher = fetch, l
   const owner = await store.lock('owner', 12);
   if (!owner) return 'busy';
   try {
-    const check = await automaticInputs(store, ['watch:last','watch:yield']);
+    const check = await automaticInputs(store, ['watch:last','watch:yield',INBOX,'watch:debt']);
     if (check.controls.revision !== revision || !check.controls.enabled) return 'inactive';
     if (check.raw['watch:last']?.bucket >= bucket) return 'superseded';
     const prior = check.raw['watch:yield'];
-    const signals = snapshot && !risk.gaps.length ? positionSignals(snapshot, prior?.revision === revision ? prior.baseline : null, clock()) : null;
+    const signals = snapshot?.tracking?.enumerationComplete && !risk.gaps.includes('LP position') && !risk.gaps.includes('LP Book') ? positionSignals(snapshot, prior?.revision === revision ? prior.baseline : null, clock()) : null;
+    const reading = { bucket, revision, at: clock(), risk, alerts: signals?.alerts || [] };
+    const debt = debtObservations(check.raw['watch:debt'], snapshot?.lending, revision, reading.at);
     await owner.commit([
+      { key: INBOX, value: updateInbox(check.raw[INBOX], reading) },
+      { key: 'watch:debt', value: debt },
       ...(signals ? [{ key: 'watch:yield', value: { revision, baseline: signals.baseline } }] : []),
-      { key: 'watch:last', value: { bucket, revision, at: clock(), risk, alerts: signals?.alerts || [] } },
+      { key: 'watch:last', value: reading },
       { key: 'service:tick', value: true, ttlSeconds: 660 },
     ]);
   } finally { await owner.release(); }

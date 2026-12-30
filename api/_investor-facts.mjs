@@ -272,7 +272,7 @@ function katanaFacts(h,v,now,{add,missing,t}){
   });
 }
 
-function guideFacts(context,uni,book,market,policy,settings,now,question,{add,missing,t}){
+function guideFacts(context,uni,book,market,policy,settings,now,question,{add,missing,t},studies){
   const calibration={history:book?buildUniFeeHistory(book):null,market};
   const view=screen({context,uni,policy,settings,now,calibration});
   const source=t('LP Guide / Strategy','LP 指南 / 策略');
@@ -314,8 +314,12 @@ function guideFacts(context,uni,book,market,policy,settings,now,question,{add,mi
   }
   for(const r of view.shortlist){
     const option=r.options[0];
+    // Only quoted standard ranges are eligible for automatic paper tracking.
+    // Keys and token identities stay server-side, separate from model evidence.
+    const code=studies&&view.risk.gate==='clear'?'P'+studies.length:'';
+    if(code)studies.push({code,row:r,quote:view.quotes[r.key],policyVersion:policy.version});
     add(r.chain==='katana'?t('Katana Strategy','Katana 策略'):t('LP Guide','LP 指南'),r.observed,
-      label(r.chain)+' · '+label(r.pair)+' · '+fmt(r.fee/10000,3)+'% · '+fmt(r.price,6)+
+      (code?'['+code+'] ':'')+label(r.chain)+' · '+label(r.pair)+' · '+fmt(r.fee/10000,3)+'% · '+fmt(r.price,6)+
       t(' · paper $1,000 range ',' · 模拟 $1,000 区间 ')+fmt(option.lower,6)+' – '+fmt(option.upper,6)+
       (r.kind==='rewards'?t(' · rewards/day ',' · 每日奖励 '):t(' · fees/day ',' · 每日手续费 '))+usd(option.daily)+
       t(' in range · worst ±15% principal vs holding ','（区间内）· ±15% 情景最差本金与持币差额 ')+usd(option.downside)+
@@ -324,7 +328,7 @@ function guideFacts(context,uni,book,market,policy,settings,now,question,{add,mi
   if(named&&!view.sources.includes(named))missing(source+' · '+named);
 }
 
-export async function questionFacts({question,requested,zh,loadContext,origin,fetcher,clock,policy,settings,latest}){
+export async function questionFacts({question,requested,zh,loadContext,origin,fetcher,clock,policy,settings,latest,studies}){
   const collector=makeCollector(zh),{add,missing,t}=collector;
   const want=Object.fromEntries(sections.map(name=>[name,requested.includes(name)]));
   // The host is fixed by the private Worker. Batch optional reads after core
@@ -357,7 +361,7 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
       t(' · added ',' · 追加 ')+usd(u.addedUsd)+t(' · withdrawn ',' · 取出 ')+usd(u.withdrawnUsd),5);
   });
   if(want.guide)safe('LP Guide',()=>guideFacts(context,[data['/api/uni?chain=base'],data['/api/uni?chain=bnb']],
-    data['/lpbook.json'],data['/uni-pool-history.json'],policy,settings,now,question,collector));
+    data['/lpbook.json'],data['/uni-pool-history.json'],policy,settings,now,question,collector,studies));
   if(latest?.performance&&(want.learning||want.lp||want.guide)){
     for(const [name,series] of [['OpenAI',latest.performance.reviewed],[t('Calculator','计算器'),latest.performance.results]])
       for(const days of [1,7,14,30]){

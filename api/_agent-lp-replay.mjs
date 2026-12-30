@@ -12,7 +12,7 @@ function signal(rows){
   return {count:rows.length,days,edgeUsd:edge,edgePct:cost?100*edge/cost:null,
     tilt:days<3?'unrated':edge>0?'positive':'caution'};
 }
-export function replayClosed(rows=[],now=Date.now()){
+export function verifiedCloses(rows=[],now=Date.now()){
   const history=[],seen=new Set();
   for(const r of rows){
     const c=r?.comparison,start=Date.parse(r?.opened),end=Date.parse(r?.closed);
@@ -23,10 +23,13 @@ export function replayClosed(rows=[],now=Date.now()){
     const id=[r.chain,r.contract,r.wallet_address,r.id].join(':').toLowerCase();
     if(seen.has(id))continue;
     seen.add(id);
-    history.push({key:marketKey(r.chain,r.pool),start,end,edge:c.difference_usd,capital:r.cost_usd,
+    history.push({row:r,key:marketKey(r.chain,r.pool),start,end,edge:c.difference_usd,capital:r.cost_usd,
       net:r.net_usd,income:r.fee_usd});
   }
-  history.sort((a,b)=>a.start-b.start);
+  return history.sort((a,b)=>a.start-b.start);
+}
+export function replayClosed(rows=[],now=Date.now()){
+  const history=verifiedCloses(rows,now);
   const test=[];
   for(const row of history){
     const past=history.filter(r=>r.key===row.key&&r.end<row.start);

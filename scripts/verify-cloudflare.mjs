@@ -116,6 +116,7 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=guideCh
       ...(path===agentStatus?{analystAvailable:readinessFlag(value?.readiness?.analyst),
         agentConfigured:readinessFlag(value?.configured),monitorConfigured:readinessFlag(value?.readiness?.monitor),
         ownerConfigured:readinessFlag(value?.readiness?.owner),storageConfigured:readinessFlag(value?.readiness?.storage),
+        automaticLearning:readinessFlag(value?.readiness?.automaticLearning),notifications:readinessFlag(value?.readiness?.notifications),
         chatAvailable:readinessFlag(value?.readiness?.chat),openaiVerified:readinessFlag(value?.readiness?.openaiVerified),
         openaiKeyPresent:readinessFlag(value?.readiness?.openaiKey),recentTick:readinessFlag(value?.readiness?.recentTick)}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
@@ -177,7 +178,7 @@ export async function waitForShell(expected,{origin=WEBSITE,fetcher=fetch,attemp
 }
 
 // Only read static assets and public readiness. A GET never calls OpenAI.
-export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=26,
+export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=16,
   pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
   let page=false,service;
   const read=async path=>{
@@ -187,16 +188,18 @@ export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=2
   for(let i=0;i<attempts;i++){
     if(!page)try{
       const html=await read('/agent.html');
-      const module=html.includes('id="chatPanel"')&&html.includes('agent.js?v=244')&&await read('/investor-chat.mjs?v=244');
+      const module=html.includes('id="chatPanel"')&&html.includes('id="bell"')&&html.includes('id="notifications"')&&
+        !html.includes('id="tabLearning"')&&html.includes('agent.js?v=245')&&await read('/investor-chat.mjs?v=245');
       page=!!module&&module.includes('export function installChat');
     }catch{}
     service=await probe(agentStatus,{origin,fetcher,timeoutMs:8000});
-    if(page&&service.chatAvailable&&(!service.ownerConfigured||!service.openaiKeyPresent||service.openaiVerified!==null))break;
+    if(page&&service.chatAvailable&&service.automaticLearning&&service.notifications)break;
     if(i+1<attempts)await pause(15000);
   }
   return {path:'/agent.html',chatPage:page,service:service?.chatAvailable===true,owner:service?.ownerConfigured===true,
     keyPresent:service?.openaiKeyPresent===true,openaiVerified:service?.openaiVerified??null,
-    ok:page&&service?.ok===true&&service.chatAvailable===true&&service.openaiVerified===true};
+    automaticLearning:service?.automaticLearning===true,notifications:service?.notifications===true,
+    ok:page&&service?.ok===true&&service.chatAvailable===true&&service.automaticLearning===true&&service.notifications===true};
 }
 
 export function reportProbe(result,{log=console.log,actions=process.env.GITHUB_ACTIONS==='true',level}={}){
@@ -211,11 +214,11 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   checks.push(lastShell||{path:'/sw.js',status:0,ok:false,reason:'missing_source_version'});
   reportProbe(checks[0],{actions:false});
   let failed=!ready;
-  // This release has one owner-authorized private model check. Poll alongside
-  // the independent dashboard checks to allow for the five-minute Cron.
-  const chatCheck=ready&&version==='tiger-v244'&&WEBSITE===VERIFICATION_WEBSITES[0]?
+  // The public and private Workers deploy independently. Check both without
+  // starting an owner session or spending any of the monthly allowance.
+  const chatCheck=ready&&version==='tiger-v245'&&WEBSITE===VERIFICATION_WEBSITES[0]?
     verifyChatRelease().then(result=>{
-      reportProbe(result,{level:result.openaiVerified===null?'warning':undefined});
+      reportProbe(result);
       return result;
     }):null;
   for(const [path]of CHECKS){const result=await probeWithRecovery(path);checks.push(result);reportProbe(result,{actions:false});failed||=!result.ok;}
@@ -231,7 +234,7 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
     checks.push(chat);
     // A later run may be outside the 24-hour proof window. Report it as
     // unverified without treating an optional provider as a website outage.
-    if(!chat.chatPage||!chat.service||chat.openaiVerified===false)failed=true;
+    if(!chat.ok)failed=true;
     const finalStatus=await probe(agentStatus);
     if(finalStatus.status===200)checks[index]=finalStatus;
   }

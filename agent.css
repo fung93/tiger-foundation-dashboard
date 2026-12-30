@@ -52,8 +52,8 @@ html.tiger .agent-launch-button{background:#101827;color:#fbbf24;border-color:#a
 .investor-tabs .attention:after{content:"";display:inline-block;background:var(--gold);border-radius:100%;width:6px;height:6px;margin-left:4px;vertical-align:middle}
 .agent-content button:hover:not(.agent-primary),.text-action:hover,.chat-turn a{color:var(--gold)}
 .agent-content :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-#askForm,#noteForm{padding:12px;margin-top:16px;background:var(--bg);border:1px solid var(--line);border-radius:14px}
-#askForm:focus-within,#noteForm:focus-within{border-color:var(--gold)}
+#askForm{padding:12px;margin-top:16px;background:var(--bg);border:1px solid var(--line);border-radius:14px}
+#askForm:focus-within{border-color:var(--gold)}
 .agent-content textarea{font:400 16px/1.55 Inter,system-ui,sans-serif;display:block;resize:vertical;background:none;border:0;width:100%;min-height:64px;max-height:200px;color:var(--text);padding:3px;margin-bottom:10px}
 .agent-content textarea:focus-visible{outline:none}
 .agent-content form select{font:500 12px/1.5 Inter,sans-serif;min-height:38px;max-width:100%;border:0;background:var(--bg);color:var(--gold)}
@@ -72,7 +72,7 @@ html.tiger .agent-launch-button{background:#101827;color:#fbbf24;border-color:#a
 @media(max-width:420px){
   .investor-tabs button{font-size:12px}
   .agent-page .agent-content .card{padding:14px}
-  #askForm,#noteForm{padding:9px}
+  #askForm{padding:9px}
   .investor-row{gap:6px}
   #sendQuestion,#saveNote{min-width:64px;padding:9px}
   .agent-content form select{min-width:0;flex-shrink:1}
@@ -83,3 +83,26 @@ html.tiger .agent-launch-button{background:#101827;color:#fbbf24;border-color:#a
   .investor-head h2{font-size:clamp(24px,7.3vw,32px)}
   #signOut{font-size:12px;min-height:38px;padding:7px 10px}
 }
+
+.agent-tools{display:flex;align-items:center;gap:10px}
+.agent-bell{display:grid;place-items:center;position:relative;cursor:pointer;isolation:isolate;width:43px;height:43px;border-radius:50%;border:1px solid var(--line,#604b30);background:var(--bg,#12100d);color:var(--gold,#d6b97b)}
+.agent-bell svg{width:20px;height:20px}
+.agent-bell:hover,.agent-bell[aria-pressed=true]{border-color:currentColor;background:color-mix(in srgb,currentColor 8%,transparent)}
+.agent-bell:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.agent-count{position:absolute;right:-4px;top:-4px;min-width:18px;padding:1px 4px;border-radius:12px;background:#ff8875;color:#290d07;font:600 10px/16px Inter,system-ui,sans-serif;text-align:center}
+.agent-count[hidden]{display:none}
+#tigerAgentBell{position:fixed;right:calc(max(22px,env(safe-area-inset-right)) + 103px);bottom:max(22px,env(safe-area-inset-bottom));z-index:1000;background:#12100d;color:#d6b97b;border-color:#766345;box-shadow:0 8px 35px #0005}
+html.tiger #tigerAgentBell{color:#fbbf24;background:#101827}
+#alerts{max-height:53vh;overflow:auto;margin:14px 0 22px;overscroll-behavior:contain}
+#alerts article{padding:14px 16px;border-bottom:1px solid var(--line);border-left:2px solid transparent;font:400 12px/1.55 Inter,system-ui,sans-serif}
+#alerts article[data-unread=true]{border-left-color:var(--gold);background:color-mix(in srgb,var(--gold) 5%,transparent)}
+#alerts strong{font-weight:500;font-size:14px}
+#alerts [data-kind=loan] strong,#alerts [data-kind=outside] strong{color:#ff9680}
+#alerts article[data-kind=ended] strong{color:#87cdb0}
+#alerts p,#alerts small{color:var(--dim);margin:5px 0;font-size:12px}
+#alerts small{font-size:11px}
+#analystSummary{margin-bottom:16px}
+#analystSummary .review-date{display:block;color:var(--dim);font:400 11px/1.6 Inter,sans-serif}
+#analystSummary .review-warning{color:var(--gold);margin:7px 0}
+#agentAnalyst details+details{margin-top:12px}
+@media(max-width:460px){.agent-tools{gap:6px}.agent-tools #signOut{padding-inline:8px;font-size:11px}.agent-page .investor-head h2{flex:1;min-width:110px}}

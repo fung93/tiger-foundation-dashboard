@@ -10,6 +10,7 @@ import {trackedIdentity} from './_agent-auto-analysis.mjs';
 import {marketKey} from './_agent-lp-replay.mjs';
 import {screen} from './_agent-opportunities.mjs';
 import {openAIReview,connected,meterKey,budgetView} from './_agent-openai.mjs';
+import {JOURNAL,updateJournal,recordStudy,mergeStudies} from './_investor-learning.mjs';
 import {updatePapers,openPaper,learnedOrder} from './_agent-paper.mjs';
 
 const SLOT=4*3600000,ACTIVE='analyst:papers',LATEST='analyst:latest';
@@ -45,6 +46,7 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
   const lease=await store.lock('analyst',55);
   if(!lease)return {status:'busy'};
   try{
+    const learning=env.INVESTOR_LEARNING===true;
     const input=await automaticInputs(store,[ACTIVE,'analyst:schedule']);
     if(paused(input,started)||revision!==undefined&&input.controls.revision!==revision)return {status:'paused'};
     const {policy,settings}=input,prior=input.raw['analyst:schedule'];
@@ -60,9 +62,13 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
     const loadChain=chain=>readAgentJSON(origin+'/api/uni?chain='+chain,{fetcher,timeoutMs:12000}).catch(()=>null);
     const reuse=context&&started-Date.parse(context.asOf)<45000;
     const readArchive=file=>readAgentJSON(origin+'/'+file,{fetcher,timeoutMs:5000}).catch(()=>null);
-    const [snapshot,base,bnb,historyData,market]=await Promise.all([reuse?context:loadContext({origin,fetcher,now:clock,
+    const evidence=learning?await readAgentState(store,[JOURNAL,'watch:debt','conversation:v1','notes:v1','chat:studies']):{};
+    const [snapshot,base,bnb,book,market,uni,holdings]=await Promise.all([reuse?context:loadContext({origin,fetcher,now:clock,
       timeoutMs:12000,needs:['strategy'],tracking:true}),loadChain('base'),loadChain('bnb'),
-      readArchive('lpbook.json').then(buildUniFeeHistory).catch(()=>null),readArchive('uni-pool-history.json')]);
+      readArchive('lpbook.json'),readArchive('uni-pool-history.json'),learning?readArchive('uni-strategy.json'):null,
+      learning?readArchive('api/vkat?view=holdings'):null]);
+    let historyData=null;
+    try{if(book)historyData=buildUniFeeHistory(book);}catch{}
     const now=clock();
     const data=screen({context:snapshot,uni:[base,bnb],calibration:{history:historyData,market},policy,settings,now});
     const watched=(snapshot.tracking?.positions||[]).filter(p=>p.pool&&trackedIdentity(p));
@@ -76,7 +82,8 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
       data.shortlist=data.shortlist.filter(r=>!rejected.has(r.key));
     }
     const old=input.raw[ACTIVE];
-    const {state,completed}=updatePapers(old,data.quotes,now,policy.version);
+    const merged=learning?mergeStudies(old,evidence['chat:studies'],policy.version,now):{state:old};
+    const {state,completed}=updatePapers(merged.state,data.quotes,now,policy.version);
     if(old?.policyVersion!==policy.version)state.lessons={};
     state.policyVersion=policy.version;
     if(env.AGENT_LEARNING_ENABLED!=='false')learnedOrder(data.shortlist,state.lessons);
@@ -92,7 +99,17 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
       const controls=await store.get('automation:controls');
       if(!controls?.enabled||controls.revision!==revision)return {status:'superseded'};
     }
-    const ai=await openAIReview({env,store,screen:data,focus,lessons:state.lessons,now,fetcher,requestId:id});
+    let journal=null;
+    if(learning)try{
+      journal=updateJournal({prior:evidence[JOURNAL]||{},snapshot,book,uni,holdings,now,studies:merged.studies,completed,
+        revision:input.controls.revision,debt:evidence['watch:debt'],turns:evidence['conversation:v1']||[]});
+    }catch{/* Unavailable optional archives must not suppress the risk review. */}
+    const week=journal?.view.weekly;
+    const guidance=week?{behindHolding:week.caution,poorContainment:week.wider,overestimatedIncome:week.overestimated,
+      recentCloses:week.current.count,priorCloses:week.previous.count,possibleResets:week.actions.reset,paperChecks:week.paperChecks,paperMisses:week.paperMisses,
+      preferences:[...new Set((evidence['notes:v1']||[]).map(n=>n.preference)
+        .filter(p=>['wider','lower_risk','income','liquidity','low_maintenance'].includes(p)))]}:undefined;
+    const ai=await openAIReview({env,store,screen:data,focus,lessons:state.lessons,now,fetcher,requestId:id,guidance});
     if(ai.status==='duplicate')return {status:'duplicate'};
     const at=clock();
     const owner=await store.lock('owner',15);
@@ -105,13 +122,25 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
       const picks=data.shortlist.map(viewRow);
       const verifiedTimes=[snapshot.lp?.ts,snapshot.lending?.ts,...(snapshot.lending?.markets||[]).map(m=>m.ts)]
         .map(t=>Date.parse(t)).filter(Number.isFinite);
-      const validUntil=Math.min(Math.min(now,...verifiedTimes,...data.shortlist.map(r=>r.observed))+90000,
+      const validUntil=Math.min(Math.min(now,...verifiedTimes,...data.shortlist.map(r=>r.observed),
+        ...(snapshot.tracking?.positions||[]).map(p=>Date.parse(p.observedAt)).filter(Number.isFinite))+90000,
         ...data.shortlist.filter(r=>r.end).map(r=>r.end));
       const index=!['clear','debt'].includes(data.risk.gate)||validUntil<=at||!picks.length?-1:
         ai.status==='reviewed'?ai.index:0;
       const report={id,at,validUntil,focus,index,picks,risk:data.risk,history,ai,revision:input.controls.revision,
         policyVersion:policy.version,screened:data.screened,sources:data.sources,omitted:snapshot.tracking?.closedOmitted===true};
       const entries=[];
+      if(learning){
+        report.learning=journal?.view||null;
+        report.sourceHealth={lp:snapshot.lp?.status||'unavailable',loans:snapshot.lending?.status||'unavailable',
+          positions:snapshot.tracking?.enumerationComplete===true};
+        if(journal){
+          entries.push({key:JOURNAL,value:journal.state});
+          // Keep a dated weekly checkpoint, even with no paid reviewer or a missed Monday.
+          if(evidence[JOURNAL]?.week!==week.until)entries.push({key:'investor:week:'+week.until,value:week,immutable:true});
+          journal.state.week=week.until;
+        }
+      }
       if(!manual&&!['incomplete','policy'].includes(data.risk.gate)){
         if(daily)entries.push({key:'analyst:day:'+day,value:report,immutable:true});
         if(weekly)entries.push({key:'analyst:week:'+day,value:report,immutable:true});
@@ -122,6 +151,7 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
         // Same initial quote and policy cannot produce multiple lessons.
         if(!state.active.some(p=>p.key===idea.key&&p.policyVersion===policy.version&&p.at===idea.at)){
           state.active.push(idea);
+          if(journal)recordStudy(journal.state,row,at);
           entries.push({key:'analyst:original:'+id,value:{...report,idea},immutable:true});
         }
       }
@@ -143,7 +173,7 @@ export async function analystAction(body,options){
     if(Object.keys(body).some(k=>!['action','focus'].includes(k))||
       !['balanced','risk','income','learning'].includes(body.focus))throw httpError(400,'Choose a review focus.');
     const result=await runAnalyst({...options,manual:true,focus:body.focus});
-    if(['duplicate','busy','superseded'].includes(result.status))
+    if(result.status!=='ready')
       throw httpError(409,'Another review is in progress or this minute has already been checked. Refresh shortly.');
   }
   return {analyst:await analystStatus(store,env)};

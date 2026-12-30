@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createInvestmentWorker} from '../cloudflare/worker.mjs';
 import {createDashboardWorker} from '../cloudflare/web/worker.mjs';
 import {createInvestorStore} from '../api/_agent-store.mjs';
+import {queueStudy,mergeStudies} from '../api/_investor-learning.mjs';
 import {meterKey} from '../api/_agent-openai.mjs';
 import {bookView} from '../api/_core.mjs';
 import {loadAgentContext} from '../api/_agent-context.mjs';
@@ -64,7 +65,8 @@ async function fetcher(url,options){
   const web=body.tools?.[0]?.type==='web_search',annotations=web&&!noCitation?[
     {type:'url_citation',url:'javascript:alert(1)'},{type:'url_citation',title:'central bank',url:'https://example.test/rates'}]:[];
   return Response.json({status:'completed',output:[...(web?[{type:'web_search_call',status:'completed'}]:[]),
-    {type:'message',role:'assistant',content:[{type:'output_text',text:web?'Public research.':'Generated response '+calls.length,annotations}]}]});
+    {type:'message',role:'assistant',content:[{type:'output_text',text:web?'Public research.':JSON.stringify({
+      answer:'Generated response '+calls.length,kind:'goal',quote:'My goal is to protect the emergency fund.',preference:'liquidity'}),annotations}]}]});
 }
 const ask=(question,extra={})=>questionFacts({question,requested:sections,loadContext,clock,origin,fetcher,policy:{},settings:{},...extra});
 const detail=answer=>answer.facts.map(x=>x.detail).join('\n');
@@ -119,6 +121,22 @@ guide.tracking={positions:guide.lp.positions.map(p=>p.canonical),enumerationComp
 const comparison=await ask('Compare pools in LP Guide and Katana Strategy',{clock:()=>guideClock,loadContext:async()=>guide});
 assert(comparison.facts.some(f=>f.source==='LP Guide'&&f.detail.includes('paper $1,000')));
 assert(comparison.facts.some(f=>f.source==='Katana Strategy'&&f.detail.includes('paper $1,000')));
+const eligible=structuredClone(guide),studies=[];
+for(const loan of eligible.lending.markets)loan.debt_amount=0;
+const reviewed=await ask('Compare verified pools',{clock:()=>guideClock,loadContext:async()=>eligible,requested:['guide'],
+  studies,policy:{version:1,constraints:{}}});
+assert.equal(reviewed.gate,'clear');
+assert(studies.length>0&&reviewed.facts.some(row=>row.detail.startsWith('[P0]')));
+assert(!/0x[0-9a-f]{40}/i.test(JSON.stringify(reviewed)));
+const study=studies[0],turn={at:guideClock,id:randomUUID()};
+const pending=queueStudy(null,study,turn);
+assert.equal(pending.length,1);
+assert.equal(queueStudy(pending,study,{...turn,id:randomUUID()}),null);
+assert.equal(queueStudy(null,study,{...turn,at:guideClock+91000}),null);
+const merged=mergeStudies(null,pending,1,guideClock);
+assert.equal(merged.state.active.length,1);
+assert.equal(mergeStudies(merged.state,pending,1,guideClock).studies.length,0);
+assert.equal(mergeStudies(null,pending,2,guideClock).studies.length,0);
 const custom='LP Guide Base $500 range 4 to 6';
 const guideArgs={clock:()=>guideClock,loadContext:async()=>guide};
 assert.match(detail(await ask(custom,guideArgs)),/base .* simulated \$500.00 .*fees\/day/);
@@ -159,15 +177,18 @@ try{
   await call('ask',question(accessKey),400);
   await call('ask',question('0x'+'7'.repeat(40)),400);
   assert.equal(calls.length,0);
-  const note={id:randomUUID(),kind:'goal',text:'Protect the emergency fund'};
-  await call('saveMemory',note);
+  const note={kind:'goal',text:'My goal is to protect the emergency fund.'};
+  await call('saveMemory',note,400);
   // An arbitrary question without API keywords is answered by the provider.
   // Follow-ups use complete user and assistant messages with no magic wording.
-  const q=question('How does duration affect a ladder of municipal bonds when yields invert?');
+  const q=question(note.text+' How does duration affect a ladder of municipal bonds when yields invert?');
   const before=reads.length;
   const state=await call('ask',q);
   assert.equal(state.turns.at(-1).answer,'Generated response 1');
   assert.equal(state.budget.reservedUsd,.02);
+  assert.equal(state.notes[0].text,note.text);
+  assert.equal(state.notes[0].id,q.id);
+  assert(calls[0].text.format.strict);
   assert.equal(calls.length,1);
   assert.equal(reads.length,before);
   assert.equal(calls[0].input.at(-1).content,q.question);
@@ -186,6 +207,8 @@ try{
   assert.equal(calls.length,3);
   assert.deepEqual(calls[1].input.slice(-3),[{role:'user',content:q.question},{role:'assistant',content:'Generated response 1'},
     {role:'user',content:follow.question}]);
+  assert.match(calls[1].input[0].content,/Owner statements/);
+  assert.equal(response.notes.length,1);
   assert.equal(calls[2].tool_choice,'none');
   assert.equal(calls[2].input.at(-1).type,'function_call_output');
   assert.equal(calls[2].input.at(-1).call_id,'call_test');
@@ -222,7 +245,7 @@ try{
   assert.equal((await call('ask',question('rates','web'))).issue,'budget');
   assert.equal(calls.length,9);
   assert.equal((await call('clearChat')).notes[0].text,note.text);
-  assert.equal((await call('forget',{id:note.id})).notes.length,0);
+  assert.equal((await call('forget',{id:q.id})).notes.length,0);
   assert.equal((await call('conversation')).turns.length,0);
   await call('logout');await call('conversation',{},401);
   console.log('Private conversation, budget, sources, loan risk and '+results.count+' actual LP closes verified without network access.');

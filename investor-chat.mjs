@@ -5,7 +5,7 @@ export function installChat({request,authenticated,date,analyst}){
   const zh=()=>window.TFI18n?.getLanguage()==='zh-CN'||document.documentElement.lang==='zh-CN';
   const t=(en,cn)=>zh()?cn:en;
   const node=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};
-  const panels={Chat:'chatPanel',Insights:'agentAnalyst',Risk:'riskPanel',Learning:'learningPanel'};
+  const panels={Chat:'chatPanel',Insights:'agentAnalyst',Risk:'riskPanel'};
   let state=null,pending=false,epoch=0,retry=null,sending=null;
   let draftMode='personal',drafts={};
   function show(name){
@@ -13,6 +13,8 @@ export function installChat({request,authenticated,date,analyst}){
       $(panel).hidden=tab!==name;
       $('tab'+tab).setAttribute('aria-pressed',String(tab===name));
     }
+    $('notifications').hidden=name!=='Notifications';
+    $('bell').setAttribute('aria-pressed',String(name==='Notifications'));
     if(name==='Chat')$('thread').scrollTop=$('thread').scrollHeight;
   }
   for(const name of Object.keys(panels))$('tab'+name).onclick=()=>show(name);
@@ -38,6 +40,7 @@ export function installChat({request,authenticated,date,analyst}){
     if(turn.gate==='debt')block.append(node('p','agent-help',t('Review borrowing risk before adding exposure.','增加风险敞口前请检查借贷风险。')));
     if(turn.gate==='incomplete')block.append(node('p','agent-help',t('Some readings were unavailable. Check coverage before acting.','部分数据不可用，操作前请核实。')));
     block.append(node('p','chat-answer',turn.answer));
+    if(turn.study)block.append(node('p','agent-state',t('Paper study saved · ','模拟研究已保存 · ')+turn.study));
     for(const ref of turn.links||[]){
       const link=node('a','',ref.title);
       link.href=ref.url;link.rel='noopener noreferrer';link.target='_blank';
@@ -58,40 +61,35 @@ export function installChat({request,authenticated,date,analyst}){
       state?.turns.length?t('Continue the conversation…','继续对话…'):t('Ask anything about investing…','投资方面的问题都可以问我…');
     $('question').setAttribute('aria-label',$('question').placeholder);
     $('chatHelp').textContent=!state?.configured?
-      t('To chat, add INVESTOR_OPENAI_KEY to the private Worker. You can still use Insights, Risk and Learning.',
-        '请在私人 Worker 设置 INVESTOR_OPENAI_KEY 来启用对话。洞察、风险和学习仍可使用。'):
+      t('To chat, add INVESTOR_OPENAI_KEY to the private Worker. You can still use Insights and Risk.',
+        '请在私人 Worker 设置 INVESTOR_OPENAI_KEY 来启用对话。洞察和风险仍可使用。'):
       web?t('One web search through OpenAI. Only this question is sent. Omit private information.','通过 OpenAI 搜索一次，仅发送本次问题。请勿包含私人资料。'):
-      t('OpenAI uses recent conversation, saved notes and relevant readings when needed. Check figures before acting.',
-        'OpenAI 会根据需要参考最近对话、已保存的备注和相关读数。操作前请核实数据。');
+      t('I remember investment preferences from chat. See or forget them in Insights. OpenAI uses relevant readings for personal questions.',
+        '我会自动记住投资偏好，您可在洞察中查看或删除。OpenAI 会根据需要参考相关数据。');
     $('chatState').textContent=!state?.configured?t('Chat needs an OpenAI key','对话需要 OpenAI 密钥'):
       t('Read-only · no trades','只读 · 无法交易');
   }
 
   function controls(){
     const disabled=pending||!state;
-    $('saveNote').disabled=$('clearChat').disabled=$('noteKind').disabled=disabled;
+    $('clearChat').disabled=disabled;
     $('sendQuestion').disabled=$('answerMode').disabled=disabled||!state?.configured;
-    $('question').readOnly=$('noteText').readOnly=pending;
+    $('question').readOnly=pending;
     $('sendQuestion').textContent=pending?t('Thinking…','思考中…'):t('Send','发送');
   }
 
   function render(){
     if(!authenticated())return;
     $('sections').setAttribute('aria-label',t('Investment agent','投资助手'));
-    const names=[t('Chat','对话'),t('Insights','洞察'),t('Risk','风险'),t('Learning','学习')];
+    const names=[t('Chat','对话'),t('Insights','洞察'),t('Risk','风险')];
     Object.keys(panels).forEach((name,i)=>$('tab'+name).textContent=names[i]);
     $('chatTitle').textContent=t('Ask about your investments','咨询您的投资');
     $('clearChat').textContent=t('Clear chat','清除对话');
     $('clearChat').hidden=!state?.turns.length;
-    $('learningTitle').textContent=t('What to remember','长期记忆');
-    $('memoryHelp').textContent=t('Save goals, decisions and outcomes for future answers. These notes do not change risk controls. Never enter secrets.','保存目标、决策及结果，供以后回答参考。备注不会更改风险控制。请勿输入密钥。');
-    $('noteText').placeholder=t('For example, keep six months of expenses liquid.','例如，保留六个月的流动生活费。');
-    $('noteText').setAttribute('aria-label',$('noteText').placeholder);
-    $('noteKind').setAttribute('aria-label',t('Note category','备注分类'));
-    $('saveNote').textContent=t('Remember','保存');
+    $('learningTitle').textContent=t('Remembered from chat','对话记忆')+' · '+(state?.notes.length||0);
+    $('memoryHelp').textContent=t('Your own statements help tailor answers. They never change risk limits. Public research is excluded.','您的陈述只用于个性化分析，不会更改风险限制。公开搜索内容不会加入记忆。');
     const labels={goal:t('Goal','目标'),risk:t('Risk tolerance','风险承受度'),range:t('Preferred range','偏好区间'),
       decision:t('Decision','决策'),outcome:t('Outcome','结果')};
-    for(const option of $('noteKind').options)option.textContent=labels[option.value];
     $('answerMode').setAttribute('aria-label',t('Answer with','答复方式'));
     const modes={personal:t('Chat','对话'),web:t('Public research','公开搜索')};
     for(const option of $('answerMode').options){
@@ -166,7 +164,6 @@ export function installChat({request,authenticated,date,analyst}){
           $('question').value=drafts.personal||'';
         }
       }
-      if(action==='saveMemory')$('noteText').value='';
       $('chatNotice').textContent='';
       render();
       if(action==='ask')analyst.load();
@@ -199,20 +196,15 @@ export function installChat({request,authenticated,date,analyst}){
   $('question').addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('askForm').requestSubmit();}
   });
-  $('noteForm').addEventListener('submit',e=>{
-    e.preventDefault();
-    const text=$('noteText').value.trim();
-    if(text)return change('saveMemory',{id:crypto.randomUUID(),kind:$('noteKind').value,text});
-  });
   $('clearChat').onclick=()=>{
-    if(window.confirm(t('Clear the last 12 exchanges? Saved notes stay in Learning.','清除最近 12 轮对话？已保存备注会保留。')))change('clearChat');
+    if(window.confirm(t('Clear the last 12 exchanges? Memories stay in Insights.','清除最近 12 轮对话？洞察中的记忆会保留。')))change('clearChat');
   };
   window.addEventListener('tf-language-change',render);
-  return {load,clear(){
+  return {load,show,clear(){
     ++epoch;state=null;pending=false;retry=null;sending=null;drafts={};draftMode='personal';show('Chat');
     for(const id of ['thread','savedNotes','chatNotice','chatState','chatBudget','chatHelp'])$(id).replaceChildren();
-    $('question').value=$('noteText').value='';
-    $('answerMode').value='personal';$('noteKind').value='goal';
+    $('question').value='';
+    $('answerMode').value='personal';$('memory').open=false;
     $('tabRisk').classList.toggle('attention',false);
     controls();
   }};

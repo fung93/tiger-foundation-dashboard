@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="/lpcards.css?v=196">
 <link rel="stylesheet" href="/lpbook.css">
 <link rel="stylesheet" href="/theme.css">
-<link rel="stylesheet" href="/agent.css?v=244">
+<link rel="stylesheet" href="/agent.css?v=245">
 <script src="/i18n-zh.js?v=227"></script>
 <script src="/i18n.js?v=227"></script>
 <link rel="stylesheet" href="/i18n.css?v=227">
@@ -39,7 +39,13 @@
 <main class="book-content agent-content" data-i18n-skip>
   <div class="investor-head">
     <h2 id="title">Investment agent</h2>
-    <button id="signOut" type="button" class="agent-button" hidden>Sign out</button>
+    <div class="agent-tools">
+      <button type="button" id="bell" class="agent-bell" aria-label="Notifications" aria-controls="notifications" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10a6 6 0 0 0-12 0c0 5-2 5-2 7h16c0-2-2-2-2-7M10 20a2.3 2.3 0 0 0 4 0M12 2v2"/></svg>
+        <span id="unread" class="agent-count" aria-live="polite" hidden></span>
+      </button>
+      <button id="signOut" type="button" class="agent-button" hidden>Sign out</button>
+    </div>
   </div>
   <p id="notice" class="agent-help" role="status" aria-live="polite"></p>
   <section class="card investor-access" id="welcome">
@@ -57,7 +63,6 @@
       <button type="button" id="tabChat" aria-controls="chatPanel" aria-pressed="true">Chat</button>
       <button type="button" id="tabInsights" aria-controls="agentAnalyst" aria-pressed="false">Insights</button>
       <button type="button" id="tabRisk" aria-controls="riskPanel" aria-pressed="false">Risk</button>
-      <button type="button" id="tabLearning" aria-controls="learningPanel" aria-pressed="false">Learning</button>
     </div>
     <section class="card" id="chatPanel">
       <div class="investor-row">
@@ -80,7 +85,6 @@
     </section>
     <section class="card" id="agentAnalyst" hidden>
       <div class="investor-row"><h3 id="analystTitle">Investment analyst</h3><span class="agent-state" id="analystState"></span></div>
-      <div id="analystSummary" aria-live="polite"></div>
       <div class="investor-actions">
         <select id="analystFocus" aria-label="Analysis focus">
           <option value="balanced">Balanced</option><option value="risk">Risk first</option>
@@ -89,7 +93,15 @@
         <button type="button" class="agent-button agent-primary" id="analystRun" disabled>Review now</button>
       </div>
       <p class="agent-help" id="analystError" role="status"></p>
+      <div id="analystSummary" aria-live="polite"></div>
       <details><summary id="analystMore">Compare pools &amp; track results</summary><div id="analystReport"></div></details>
+      <details id="evidence"><summary id="evidenceTitle">Results and weekly review</summary>
+        <div id="learningReport"></div>
+      </details>
+      <details id="memory"><summary id="learningTitle">Remembered from chat</summary>
+        <p class="agent-help" id="memoryHelp"></p>
+        <div id="savedNotes"></div>
+      </details>
       <p class="agent-help" id="analystBudget"></p>
     </section>
     <aside class="card" id="riskPanel" hidden>
@@ -102,26 +114,17 @@
       </div>
       <p class="agent-help" id="scope"></p>
     </aside>
-    <section class="card" id="learningPanel" hidden>
-      <h3 id="learningTitle">What to remember</h3>
-      <p class="agent-help" id="memoryHelp"></p>
-      <div id="savedNotes"></div>
-      <form id="noteForm" autocomplete="off">
-        <textarea id="noteText" maxlength="220" rows="2" required></textarea>
-        <div class="investor-row">
-          <select id="noteKind">
-            <option value="goal">Goal</option><option value="risk">Risk tolerance</option>
-            <option value="range">Preferred range</option><option value="decision">Decision</option>
-            <option value="outcome">Outcome</option>
-          </select>
-          <button type="submit" class="agent-button agent-primary" id="saveNote">Remember</button>
-        </div>
-      </form>
-      <div id="learningReport"></div>
+    <section class="card" id="notifications" hidden>
+      <div class="investor-row"><h3 id="inboxTitle">Notifications</h3>
+        <button type="button" id="markRead" class="text-action">Mark all as read</button>
+      </div>
+      <p class="agent-help" id="inboxHelp"></p>
+      <div id="alerts"></div>
+      <button type="button" id="viewRisk" class="agent-button">View current risk</button>
     </section>
     <p class="agent-help" id="chatNotice" role="status"></p>
   </div>
 </main>
-<script type="module" src="/agent.js?v=244"></script>
+<script type="module" src="/agent.js?v=245"></script>
 </body>
 </html>

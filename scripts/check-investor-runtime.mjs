@@ -42,11 +42,11 @@ try {
   assert.ok(cookie.startsWith('tiger_investor='));
   assert.equal((await call('status')).watch.controls.enabled,true);
   const id='1587a654-30ad-4457-8be0-948e675e61cc';
-  assert.equal((await call('saveMemory',{kind:'goal',text:'Preserve capital',id})).conversation.notes.length,1);
+  assert.equal((await call('badge')).unread,0);
   const reply = await call('ask',{id,mode:'personal',question:'What is my loan risk?'});
   assert.equal(reply.conversation.issue,'key_missing');
   assert.equal(reply.conversation.turns.length,0);
-  assert.equal((await call('clearChat')).conversation.notes.length,1);
+  assert.equal((await call('clearChat')).conversation.notes.length,0);
   assert.equal((await call('forget',{id})).conversation.notes.length,0);
   const worker = await mf.getWorker(config.name);
   assert.equal((await call('status')).watch.reading,null);
@@ -59,6 +59,9 @@ try {
   }
   assert.ok((await call('status')).watch.reading);
   assert.equal(latest?.risk.gate,'incomplete');
+  assert.equal((await call('badge')).unread,1);
+  assert.equal((await call('markRead',{through:1})).inbox.unread,0);
+  assert(latest.learning?.weekly);
   assert.equal((await call('analystReview',{focus:'risk'})).analyst.latest.risk.gate,'incomplete');
   assert.equal((await call()).readiness.recentTick,true);
   assert.equal((await call('tracking',{enabled:false,revision:1})).watch.controls.enabled,false);

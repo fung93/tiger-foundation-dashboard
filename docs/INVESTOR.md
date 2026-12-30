@@ -15,9 +15,20 @@ The chat release includes one connection check at the first enabled scheduled re
 1. Open **Chat**, type your investment question in your own words and press **Send**. OpenAI can read relevant dashboard records when needed. You can ask follow-up questions in the same conversation.
 2. Look for **OpenAI answer** with a new timestamp. When the agent consults your records, open **Dashboard readings** to check its figures and dates. Connection errors leave your question in the text box for you to retry.
 3. Use **Public research** for news or recent market events. Ask a public question without personal details. Check the linked sources. The dashboard keeps your investment records, notes and previous messages out of that search.
-4. In **Learning**, select a category and save a short preference or decision. You can delete it with **Forget**. The agent keeps up to 12 notes until you delete them. **Clear chat** removes the recent conversation, including saved answers that may mention notes. It leaves the notes and paper studies in place.
+4. Chat automatically remembers explicit goals, risk and range preferences, decisions and outcomes from your own words. Review up to 12 statements in **Insights → Remembered from chat**. **Forget** removes a statement from memory and excludes its source turn from future prompts. **Clear chat** clears the 12 recent exchanges and leaves memories and paper studies in place. Public research is excluded from memory.
 
-Never enter passwords, wallet recovery phrases, keys or private identifiers into a question or note. **Pause monitoring** pauses scheduled work. Sending an AI question still uses the shared allowance. When the OpenAI secret is missing, you can use dashboard calculations after signing in.
+Never enter passwords, wallet recovery phrases, keys or private identifiers into chat. **Pause monitoring** pauses scheduled work. Sending an AI question still uses the shared allowance.
+
+## What the agent learns
+
+- **Insights → Results and weekly review** compares closed positions with holding the same deposits. Book profit excludes unverified expenses. Identified single-position transaction gas stays in native units. Time in range is an average of recorded percentages. The agent uses private records and current calculations for future answers. It does not retrain the underlying model or change risk limits.
+- The agent reads LP deposits, withdrawals, opens, closes and verified UNI receipts. A different range opened on the same pool within an hour of closing is a possible reset. A recent chat about the same asset cannot establish intent. Loan share changes and total avKAT balance changes are observations between readings. They can miss changes that reverse between readings.
+- Standard simulated ranges selected in Insights and eligible Chat replies are tracked at 1, 7, 14 and 30 days while monitoring is on. Chat adds up to two distinct pool studies each Malaysian day. A single LP close counts once. APR error requires an earlier fee study with the same pool and ticks in the previous 24 hours, at least an hour with no capital adjustment, and comparable income. Older outcomes without a matching study cannot establish forecast accuracy.
+- After each Malaysian week the agent compares activity and performance with the prior week. Lessons about range coverage, holding and APR use up to 30 closes with at least three separate closing dates. Weekly evidence and preference categories can guide later comparisons. Ageing quotes remain visible as historical results. **Review now** rechecks the sources and explains any gaps.
+
+## Risk notifications
+
+Open the bell beside **Agent** or inside the agent. The monitor checks every five minutes when enabled. It records loan limit breaches including a 15% collateral stress test, LP range exits or prices within about 1% of an edge, APR declines of at least 20% against a comparable baseline, 50% or more LP concentration, and missing readings. The newest 60 alerts stay in the private inbox. **Mark all as read** only acknowledges alerts already displayed. A signed-in dashboard refreshes the badge every minute while visible. Alerts are available on return when the browser was closed. Phone push, email and Telegram are off.
 
 ## What starts fresh
 
