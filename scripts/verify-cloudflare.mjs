@@ -190,7 +190,7 @@ export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=2
     if(!page)try{
       const html=await read('/agent.html');
       const module=html.includes('id="chatPanel"')&&html.includes('id="bell"')&&html.includes('id="notifications"')&&
-        !html.includes('id="tabLearning"')&&html.includes('agent.js?v=246')&&await read('/investor-chat.mjs?v=246');
+        !html.includes('id="tabLearning"')&&html.includes('agent.js?v=247')&&await read('/investor-chat.mjs?v=247');
       page=!!module&&module.includes('export function installChat');
     }catch{}
     service=await probe(agentStatus,{origin,fetcher,timeoutMs:8000});
@@ -218,7 +218,7 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   let failed=!ready;
   // The public and private Workers deploy independently. Check both without
   // starting an owner session or spending any of the monthly allowance.
-  const chatCheck=ready&&version==='tiger-v246'&&WEBSITE===VERIFICATION_WEBSITES[0]?
+  const chatCheck=ready&&version==='tiger-v247'&&WEBSITE===VERIFICATION_WEBSITES[0]?
     verifyChatRelease().then(result=>{
       reportProbe(result,{level:result.ok&&result.reviewInputs!==true?'warning':undefined});
       return result;

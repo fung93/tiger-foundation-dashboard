@@ -44,7 +44,14 @@ export function riskReview(context,policy,settings,now){
   const restricted=limits.allowedAnalysisTypes?.length&&!limits.allowedAnalysisTypes.includes('lp')||
     limits.exposureLimits&&Object.keys(limits.exposureLimits).length>0||limits.minLiquidReserveUsd>0;
   const gate=gaps.length?'incomplete':restricted?'policy':loans.some(l=>l.breach||l.stressBreach)?'debt':'clear';
-  return {loans,gaps:[...new Set(gaps)],concentration,outside,gate};
+  // Report LP figures only when every open position reconciles. A failed
+  // lending check still permits a separate, dated LP observation.
+  const positions=context.tracking?.positions||[];
+  const lpSummary=gaps.some(g=>g.startsWith('LP'))?null:{
+    open:positions.length,principalUsd:total,
+    outside:positions.every(p=>typeof p.inRange==='boolean')?outside:null
+  };
+  return {loans,gaps:[...new Set(gaps)],concentration,outside,gate,lpSummary};
 }
 
 function usable(p){

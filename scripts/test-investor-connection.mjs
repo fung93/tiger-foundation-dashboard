@@ -35,7 +35,7 @@ for(const kind of ['good','denied','mismatch','paused','budget','missing']){
     const service=createInvestmentWorker(opts),store=createInvestorStore(db.db,{now:clock});
     const fetcher=async url=>{
       const path=new URL(url).pathname;
-      if(path==='/agent.html')return new Response('<div id="chatPanel"></div><button id="bell"></button><div id="notifications"></div>agent.js?v=246');
+      if(path==='/agent.html')return new Response('<div id="chatPanel"></div><button id="bell"></button><div id="notifications"></div>agent.js?v=247');
       if(path==='/investor-chat.mjs')return new Response('export function installChat(){}');
       return service.fetch(new Request(url),env);
     };

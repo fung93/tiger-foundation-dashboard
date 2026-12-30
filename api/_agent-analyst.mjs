@@ -20,9 +20,11 @@ const paused=(input,now)=>!input.controls.enabled||autoPaused(input.settings,now
 const current=(report,input,now)=>report&&report.policyVersion===input.policy.version&&
   report.revision===input.controls.revision&&now<report.validUntil&&now>=report.at-30000&&!paused(input,now);
 
-export async function analystStatus(store,env,now=Date.now()){
-  const input=await automaticInputs(store,[LATEST,meterKey(now)]);
-  const latest=input.raw[LATEST],available=enabled(env);
+export async function analystStatus(store,env,now=Date.now(),completed=null){
+  // Return the review this click actually finished, even if a scheduled
+  // publication follows immediately. A status poll still reads the latest.
+  const input=await automaticInputs(store,[...(completed?[]:[LATEST]),meterKey(now)]);
+  const latest=completed||input.raw[LATEST],available=enabled(env);
   return {enabled:available,paused:paused(input,now),configured:connected(env),budget:budgetView(input.raw[meterKey(now)]),
     latest:latest?{...latest,current:!!(available&&current(latest,input,now))}:null};
 }
@@ -47,7 +49,8 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
   if(!lease)return {status:'busy'};
   try{
     const learning=env.INVESTOR_LEARNING===true;
-    const input=await automaticInputs(store,[ACTIVE,'analyst:schedule']);
+    const dailyKey='analyst:manual:'+day;
+    const input=await automaticInputs(store,[ACTIVE,'analyst:schedule',...(manual?[dailyKey]:[])]);
     if(paused(input,started)||revision!==undefined&&input.controls.revision!==revision)return {status:'paused'};
     const {policy,settings}=input,prior=input.raw['analyst:schedule'];
     const daily=day!==prior?.daily&&time>=settings.dailyTime;
@@ -62,7 +65,9 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
     const loadChain=chain=>readAgentJSON(origin+'/api/uni?chain='+chain,{fetcher,timeoutMs:12000}).catch(()=>null);
     const reuse=context&&started-Date.parse(context.asOf)<45000;
     const readArchive=file=>readAgentJSON(origin+'/'+file,{fetcher,timeoutMs:5000}).catch(()=>null);
-    const evidence=learning?await readAgentState(store,[JOURNAL,'watch:debt','conversation:v1','notes:v1','chat:studies']):{};
+    const id=autoHash([slot,manual?Math.floor(started/60000):focus,policy.version,input.controls.revision,manual?focus:null]);
+    const evidence=learning?await readAgentState(store,[JOURNAL,'watch:debt','conversation:v1','notes:v1','chat:studies',
+      ...(manual?['analyst:sent:'+id]:[])]):{};
     const [snapshot,base,bnb,book,market,uni,holdings]=await Promise.all([reuse?context:loadContext({origin,fetcher,now:clock,
       timeoutMs:14000,needs:['strategy'],tracking:true,review:learning}),loadChain('base'),loadChain('bnb'),
       readArchive('lpbook.json'),readArchive('uni-pool-history.json'),learning?readArchive('uni-strategy.json'):null,
@@ -71,9 +76,6 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
     try{if(book)historyData=buildUniFeeHistory(book);}catch{}
     const now=clock();
     const data=screen({context:snapshot,uni:[base,bnb],calibration:{history:historyData,market},policy,settings,now,marketOnly:learning});
-    // Timeouts do not spend a daily review or reserve model credit.
-    if(manual&&data.risk.gate!=='incomplete'&&await store.increment('analyst:manual:'+day,172800)>4)
-      throw httpError(429,'Manual analysis is limited to four reviews per Malaysian day. Scheduled reviews continue.');
     const watched=(snapshot.tracking?.positions||[]).filter(p=>p.pool&&trackedIdentity(p));
     const feedbackKeys=watched.map(p=>'automation:feedback:'+autoHash([trackedIdentity(p),policy.version]));
     if(feedbackKeys.length){
@@ -95,7 +97,6 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
     if(focus==='risk')data.shortlist.sort((a,b)=>b.options[0].downside-a.options[0].downside);
     if(focus==='income')data.shortlist.sort((a,b)=>b.options[0].week-a.options[0].week);
     if(focus==='learning')data.shortlist.sort((a,b)=>b.prior-a.prior);
-    const id=autoHash([slot,manual?Math.floor(started/60000):focus,policy.version,input.controls.revision,manual?focus:null]);
     // The owner may have paused during the slow source reads. Check again
     // before reserving any credit. The commit below also fences late replies.
     if(revision!==undefined){
@@ -112,10 +113,25 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
       recentCloses:week.current.count,priorCloses:week.previous.count,possibleResets:week.actions.reset,paperChecks:week.paperChecks,paperMisses:week.paperMisses,
       preferences:[...new Set((evidence['notes:v1']||[]).map(n=>n.preference)
         .filter(p=>['wider','lower_risk','income','liquidity','low_maintenance'].includes(p)))]}:undefined;
-    const ai=await openAIReview({env,store,screen:data,focus,lessons:state.lessons,now,fetcher,requestId:id,guidance});
-    if(ai.status==='duplicate')return {status:'duplicate'};
+    // A limit on paid reviews must not discard a verified calculation. Keep
+    // the existing MYT counter (including pre-upgrade usage), minute guard
+    // and monthly reservation. Never resubmit an ambiguous provider request.
+    let skip=null;
+    if(manual&&(data.risk.gate==='debt'||data.risk.gate==='clear'&&data.shortlist.length)){
+      if(evidence['analyst:sent:'+id])skip='duplicate';
+      else if(input.raw[dailyKey]>=4||await store.increment(dailyKey,172800)>4)skip='daily_limit';
+    }
+    const ai=skip?{status:skip}:await openAIReview({env,store,screen:data,focus,lessons:state.lessons,now,fetcher,requestId:id,guidance});
+    if(ai.status==='duplicate'&&!manual)return {status:'duplicate'};
+    const calculationOnly=manual&&['duplicate','daily_limit'].includes(ai.status);
     const at=clock();
-    const owner=await store.lock('owner',15);
+    let owner=await store.lock('owner',15);
+    if(!owner&&manual){
+      // A simultaneous risk tick or read receipt can briefly own the write
+      // lock. Only retry the commit lock, never the analysis or model call.
+      await new Promise(resolve=>setTimeout(resolve,300));
+      owner=await store.lock('owner',15);
+    }
     if(!owner)return {status:'busy'};
     try{
       const latest=await automaticInputs(store);
@@ -151,7 +167,7 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
         if(daily)entries.push({key:'analyst:day:'+day,value:report,immutable:true});
         if(weekly)entries.push({key:'analyst:week:'+day,value:report,immutable:true});
       }
-      if(index>=0&&env.AGENT_LEARNING_ENABLED!=='false'){
+      if(index>=0&&!calculationOnly&&env.AGENT_LEARNING_ENABLED!=='false'){
         const row=data.shortlist[index];
         const idea=openPaper(row,data.quotes[row.key],report);
         // Same initial quote and policy cannot produce multiple lessons.
@@ -174,13 +190,15 @@ export async function runAnalyst({env,store,context,focus='balanced',manual=fals
 }
 
 export async function analystAction(body,options){
-  const {store,env}=options;
+  const {store,env,clock=Date.now}=options;
   if(body.action==='analystReview'){
     if(Object.keys(body).some(k=>!['action','focus'].includes(k))||
       !['balanced','risk','income','learning'].includes(body.focus))throw httpError(400,'Choose a review focus.');
     const result=await runAnalyst({...options,manual:true,focus:body.focus});
+    if(result.status==='busy')throw httpError(409,'A review is already in progress.');
     if(result.status!=='ready')
-      throw httpError(409,'Another review is in progress or this minute has already been checked. Refresh shortly.');
+      throw httpError(409,'Monitoring or review settings changed. Check Risk before reviewing again.');
+    return {analyst:await analystStatus(store,env,clock(),result.report)};
   }
-  return {analyst:await analystStatus(store,env)};
+  return {analyst:await analystStatus(store,env,clock())};
 }

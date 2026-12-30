@@ -5,6 +5,7 @@ import { getAgentOrigin, httpError, json, publicError, readJson, requireSameOrig
 import { AUTO_SCHEMA, automaticInputs, saveAutomaticControls } from './_agent-auto-state.mjs';
 import { loadAgentContext } from './_agent-context.mjs';
 import { riskReview } from './_agent-opportunities.mjs';
+import { verifiedCloses } from './_agent-lp-replay.mjs';
 import { chatAction, connectionRecord, verifyChatOnce } from './_investor-chat.mjs';
 import { positionSignals } from './_investor-facts.mjs';
 import { INBOX, inboxView, updateInbox } from './_investor-alerts.mjs';
@@ -191,6 +192,16 @@ export async function scheduledCheck(env, { clock = Date.now, fetcher = investor
     const prior = check.raw['watch:yield'];
     const signals = snapshot?.tracking?.enumerationComplete && !risk.gaps.includes('LP position') && !risk.gaps.includes('LP Book') ? positionSignals(snapshot, prior?.revision === revision ? prior.baseline : null, clock()) : null;
     const reading = { bucket, revision, at: clock(), risk, alerts: signals?.alerts || [] };
+    // Keep just a dated, private summary of confirmed closes. It can explain
+    // past performance during an outage, never validate a current quote.
+    const previous = check.raw['watch:last'];
+    if (previous?.revision === revision && previous.closed) reading.closed = previous.closed;
+    if (snapshot?.tracking?.enumerationComplete && !risk.gaps.some(name=>name.startsWith('LP'))) {
+      const rows = verifiedCloses(snapshot.tracking.closed, reading.at);
+      if (rows.length) reading.closed = { at: reading.at, count: rows.length,
+        beat: rows.filter(row=>row.edge>0).length, edge: rows.reduce((total,row)=>total+row.edge,0) };
+      else delete reading.closed;
+    }
     const debt = debtObservations(check.raw['watch:debt'], snapshot?.lending, revision, reading.at);
     await owner.commit([
       { key: INBOX, value: updateInbox(check.raw[INBOX], reading) },

@@ -22,7 +22,7 @@ The scheduled and manual LP selector sends anonymous comparisons to OpenAI. It u
 ## Timing and cost
 
 - The risk monitor is scheduled every five minutes. Source availability and scheduling may delay a reading.
-- The analyst checks four-hour windows, a daily review at or after 09:00 MYT and a Monday assessment. A scheduled review can cover both a time window and the daily assessment. Manual reviews are limited to four per Malaysian day.
+- The analyst checks four-hour windows, a daily review at or after 09:00 MYT and a Monday assessment. A scheduled review can cover both a time window and the daily assessment. Four full manual reviews are available per Malaysian day. Later checks still show calculated comparisons and skip new studies and OpenAI charges. The limit of two checks per minute applies throughout the day.
 - The private D1 counter reserves $0.02 per OpenAI request, including failures. A direct chat reply or an LP review uses one request. A dashboard lookup and subsequent reply use two ($0.04). A public search reserves $0.06. The shared allowance resets each Malaysian calendar month. Reviews are limited to 12,000 encoded request bytes and 250 output tokens. Each chat request is limited to 34,000 encoded bytes and 1,000 output tokens. The $10 reserve is an application allowance. Actual charges depend on [OpenAI pricing](https://openai.com/api/pricing/) and can differ from the reserve. It cannot cap spending by other applications or prevent account-level auto-recharge.
 - **Pause monitoring** stops new checks and reviews. The owner can still request an AI answer in Chat. Removing `INVESTOR_OPENAI_KEY` keeps calculations available without OpenAI spending.
 

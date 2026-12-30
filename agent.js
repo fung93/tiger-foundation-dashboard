@@ -1,5 +1,5 @@
-import { installAnalyst } from '/agent-analyst.mjs?v=246';
-import { installChat } from '/investor-chat.mjs?v=246';
+import { installAnalyst } from '/agent-analyst.mjs?v=247';
+import { installChat } from '/investor-chat.mjs?v=247';
 
 const $ = id => document.getElementById(id);
 const t = (en, zh) => document.documentElement.lang === 'zh-CN' ? zh : en;
@@ -11,7 +11,8 @@ let view = 'pending', watch = null, generation = 0, timer, busy = false, setup =
 let openInbox=false, marking=false;
 // Embedded views hide their own dashboard header.
 if(document.documentElement.classList?.contains('agent-embedded'))$('agentTools').prepend($('bell'));
-const analyst = installAnalyst({ request, authenticated: () => view === 'private', date });
+const analyst = installAnalyst({ request, authenticated: () => view === 'private', date, monitor: () =>
+  watch?.controls.enabled && watch.reading?.revision===watch.controls.revision ? watch.reading : null });
 
 const chat = installChat({ request, authenticated: () => view === 'private', date, analyst });
 
@@ -196,11 +197,12 @@ async function markRead(through){
 async function request(action, args = {}) {
   const epoch = generation;
   const response = await fetch(endpoint, { method:'POST', credentials:'same-origin', cache:'no-store',
-    headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action, ...args }), signal:AbortSignal.timeout(action==='ask'?70000:55000) });
+    headers:{ 'content-type':'application/json' }, body:JSON.stringify({ action, ...args }),
+    signal:AbortSignal.timeout(action==='ask'?70000:action==='analystStatus'?10000:55000) });
   const data = await response.json().catch(() => null);
   if (epoch !== generation) throw Error('Closed');
   if (response.status === 401 && view === 'private') reset('login');
-  if (!response.ok || !data) throw Error(data?.error || t('Connection unavailable.','无法连接。'));
+  if (!response.ok || !data) throw Object.assign(Error(data?.error || t('Connection unavailable.','无法连接。')),{status:response.status});
   return data;
 }
 
