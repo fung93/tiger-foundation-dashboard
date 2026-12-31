@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CFG,keccakHex,pad} from '../api/_core.mjs';
+import {PRIOR_WALLETS} from '../vault-config.mjs';
+import {keccakHex,pad} from '../api/_core.mjs';
 import {uniTradeOverview} from '../uni-accounting.mjs';
 import {tradeFromUniReceipt} from '../api/_uni-trades.mjs';
 import {UNI_CHAINS} from '../api/_uni-config.mjs';
 import {uniOrderCandidates,verifyUniOrders} from '../api/_uni-orders.mjs';
 import {receiptUniTrade,replayUniTrades,ONEINCH_PROTOCOL,ONEINCH_FILLED} from '../uni-trade-core.mjs';
 let n=0;const eq=(a,b,m)=>{assert.deepEqual(a,b,m);n++;},near=(a,b,m)=>{assert.ok(Math.abs(a-b)<1e-9,m+': '+a+' vs '+b);n++;};
-const fixture=JSON.parse(readFileSync(new URL('./fixtures/uni-limit-fills.json',import.meta.url))),wallets=CFG.wallets.map(w=>w.address),chain=UNI_CHAINS.base,K=s=>keccakHex(Buffer.from(s).toString('hex')),H=keccakHex,
+const fixture=JSON.parse(readFileSync(new URL('./fixtures/uni-limit-fills.json',import.meta.url))),wallets=PRIOR_WALLETS,chain=UNI_CHAINS.base,K=s=>keccakHex(Buffer.from(s).toString('hex')),H=keccakHex,
  domain=H(K('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)')+K('1inch Aggregation Router')+K('6')+pad(chain.id.toString(16))+pad(ONEINCH_PROTOCOL)),
  type=K('Order(uint256 salt,address maker,address receiver,address makerAsset,address takerAsset,uint256 makingAmount,uint256 takingAmount,uint256 makerTraits)'),orderHash=encoded=>'0x'+H('1901'+domain+H(type+encoded)),trades=[];
 for(const e of fixture.entries){

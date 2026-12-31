@@ -1,3 +1,4 @@
+import {VAULT_CHANGE,ACTIVE_WALLETS,PRIOR_WALLETS,VAULT_WALLET,FORMER_VAULT} from '../vault-config.mjs';
 import assert from 'node:assert/strict';
 import {probe,probeWithRecovery,waitForShell,failureCategory,reportProbe,verificationWebsite} from './verify-cloudflare.mjs';
 let n=0;const eq=(a,b,note)=>{assert.deepEqual(a,b,note);n++;};
@@ -12,7 +13,9 @@ await probe('/api/morpho',{origin:verificationWebsite('https://tigerfoundation.e
  selectedAddress=url.href;return Response.json({full:true,markets:[{},{},{},{}]});
 }});
 eq(selectedAddress,'https://tigerfoundation.evalissol.workers.dev/api/morpho','A selected new address reaches that website rather than silently checking the old one');
-const checkpoint={runs:[{ts:Math.floor(Date.now()/1000),behind:{katana:0,robinhood:0,base:0}}]};
+const checkpoint={wallets:ACTIVE_WALLETS,vaultChange:VAULT_CHANGE,positions:{'base:7070560':{status:'closed'}},runs:[{ts:Math.floor(Date.now()/1000),behind:{katana:0,robinhood:0,base:0}}]};
+eq((await probe('/lpbook.json',{fetcher:response({...checkpoint,wallets:PRIOR_WALLETS,vaultChange:undefined})})).ok,false,'Old wallet exports cannot pass the release check');
+for(const address of [VAULT_WALLET,FORMER_VAULT])eq((await probe('/api/vault',{fetcher:response({complete:true,address})})).ok,address===VAULT_WALLET,'Live Vault must match its current address');
 const published=await probe('/lpbook.json',{fetcher:async()=>Response.json(checkpoint,{headers:{
  'x-lp-snapshot':'cloudflare','x-lp-automatic-at':String(checkpoint.runs[0].ts)
 }})});

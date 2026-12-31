@@ -1,6 +1,6 @@
 /* Bounded read-only views for the conversational agent. Calculations come from
    the same Morpho functions as Lending; failed sources never become zeroes. */
-import { MARKETS, WALLET, targetMetrics, liquidationMetrics } from '../morpho-core.mjs';
+import { MARKETS, INVESTOR_MARKETS, WALLET, targetMetrics, liquidationMetrics } from '../morpho-core.mjs';
 import { buildPortfolioSnapshot, comparablePortfolioPerformance } from '../portfolio-core.mjs';
 import { summary as katTradeSummary, reconcile as reconcileKatTrades, usdAtTick } from '../kat-core.mjs';
 import { agentMoney, agentNumber, agentReadingTime } from '../agent-language.mjs';
@@ -275,7 +275,8 @@ export async function readAgentJSON(url, { fetcher = fetch, timeoutMs = 15000, m
 
 function lendingView(sample, now) {
   if (!sample || !Array.isArray(sample.markets)) return { status: 'unavailable', ts: null, block: null, markets: [] };
-  const ts = iso(sample.ts), current = freshAt(ts, now), markets = MARKETS.map(m => {
+  const tracked = sample.markets.some(row => row?.id === INVESTOR_MARKETS.at(-1).id) ? INVESTOR_MARKETS : MARKETS;
+  const ts = iso(sample.ts), current = freshAt(ts, now), markets = tracked.map(m => {
     const source = sample.markets.find(row => row && typeof row === 'object' && row.id === m.id);
     if (!source || source.error) return { ...m, status: 'unavailable', ts, error: 'This market could not be read.', health: null, ltv: null, debt_amount: null };
     const fields = ['collateral_amount', 'debt_amount', 'collateral_usd', 'debt_usd', 'oracle_collateral_usd',
@@ -299,7 +300,7 @@ function lendingView(sample, now) {
     if (!valid || source.valuation_error) {
       row.status = 'unavailable'; row.error = 'The market debt, oracle or USD valuation is unavailable.';
     }
-    try { row.target_metrics = targetMetrics(row, m.lltv / defaults[m.key]); }
+    try { row.target_metrics = defaults[m.key] ? targetMetrics(row, m.lltv / defaults[m.key]) : null; }
     catch { row.target_metrics = { status: 'unavailable', borrow_amount: null, repay_amount: null }; }
     try { row.liquidation_metrics = liquidationMetrics(row); }
     catch { row.liquidation_metrics = { status: 'unavailable' }; }
@@ -409,7 +410,7 @@ async function reviewInputs({base,fetcher,now,timeoutMs,selected,samples}) {
     return result;
   };
   const [loans,book,extra]=await Promise.all([
-    read('lending','/api/morpho'),read('lp','/api/lpbook'),
+    read('lending',samples?'/api/morpho?view=positions':'/api/morpho'),read('lp','/api/lpbook'),
     selected.length?loadAgentSupplementalContext({origin:base,fetcher,context:{sources:[]},needs:selected,now,timeoutMs})
       .catch(()=>({sources:[]})):{sources:[]}
   ]);
@@ -436,6 +437,21 @@ export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now
   if(conversation)values.unshift(samples.lending,samples.lp);
   const value = index => values[index];
   const lending = verified?.lending||lendingView(value(0), at), lp = verified?.lp||lpView(value(1), at), portfolio = portfolioView(value(2));
+  // A recorded loan that is outside the live reader's coverage must not
+  // disappear or lead to an all-clear. A fresh zero supersedes saved debt.
+  if (conversation) {
+    const active = new Set(lending.markets.filter(m => m.status === 'fresh').map(m => m.id));
+    lending.savedOnly = [];
+    for (const chain of Object.values(value(2)?.chains || {})) {
+      if (!Array.isArray(chain?.defi_positions)) continue;
+      for (const p of chain.defi_positions) {
+        if (p?.type !== 'Lending' || active.has(p.market_id)) continue;
+        lending.savedOnly.push({ collateral: text(p.collateral?.token, 20), token: text(p.debt?.token, 20),
+          amount: numeric(p.debt?.amount), health: numeric(p.health), ts: portfolio.ts });
+      }
+    }
+    if (lending.savedOnly.length) lending.status = 'stale';
+  }
   const records = Array.isArray(value(3)?.data) ? value(3).data : [];
   const history = { basis: 'Recorded daily snapshots, at their original prices. Changes in wealth are not automatically profit.',
     days: records.filter(row => row && typeof row === 'object' && !Array.isArray(row)).slice(-8).map(row => ({ date: text(row.date, 10), ts: iso(row.timestamp), total_usd: numeric(row.total_usd), vault_usd: numeric(row.vault_usd),
@@ -447,7 +463,7 @@ export async function loadAgentContext({ origin, fetcher = fetch, now = Date.now
     { name: 'history', status: history.days.length ? 'stale' : 'unavailable', ts: history.days.at(-1)?.ts || null },
   ];
   const snapshot = await buildPortfolioSnapshot({ saved: value(2), lending: value(0), lp: value(1), now: at,
-    mainOwner: WALLET, expectedMarketIds: MARKETS.map(market => market.id) });
+    mainOwner: WALLET, expectedMarketIds: (lending.markets.length ? lending.markets : MARKETS).map(market => market.id) });
   const last = history.days.at(-1), prior = history.days.at(-2);
   history.performance = comparablePortfolioPerformance({ before: { valueUsd: prior?.total_usd }, after: { valueUsd: last?.total_usd } });
   const context = { asOf: new Date(at).toISOString(), timezone: 'Asia/Kuala_Lumpur', sources, lending, lp, portfolio, history, snapshot };

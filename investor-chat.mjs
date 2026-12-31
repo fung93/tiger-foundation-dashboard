@@ -44,10 +44,16 @@ export function installChat({request,authenticated,date,analyst}){
 
   function drawTurn(turn){
     const block=node('article','chat-turn','');
-    block.append(node('p','chat-question',turn.question),node('div','agent-state',(turn.rangeComparison?t('LP Guide comparison','LP 指南比较'):resultLabel(turn.status))+' · '+date(turn.at)));
-    if(turn.gate==='debt'&&!turn.rangeComparison)block.append(node('p','agent-help',t('Review borrowing risk before adding exposure.','增加风险敞口前请检查借贷风险。')));
-    if(turn.gate==='incomplete'&&!turn.rangeComparison)block.append(node('p','agent-help',t('Some readings were unavailable. Check coverage before acting.','部分数据不可用，操作前请核实。')));
-    block.append(node('p','chat-answer',turn.answer));
+    block.append(node('p','chat-question',turn.question),node('div','agent-state',(turn.rangePick?t('LP Guide · Range choice','LP 指南 · 区间选择'):turn.rangeComparison?t('LP Guide comparison','LP 指南比较'):resultLabel(turn.status))+' · '+date(turn.at)));
+    const direct=turn.rangePick||turn.decision;
+    const answer=node('p','chat-answer',direct?'':turn.answer);
+    if(direct){
+      const [lead,...rest]=turn.answer.split('\n');
+      answer.append(node('strong','range-choice',lead),node('span','',rest.join('\n')));
+    }
+    block.append(answer);
+    if(turn.gate==='debt'&&!turn.rangeComparison&&!turn.decision)block.append(node('p','agent-help',t('Review borrowing risk before adding exposure.','增加风险敞口前请检查借贷风险。')));
+    if(turn.gate==='incomplete'&&!turn.rangeComparison&&!turn.decision)block.append(node('p','agent-help',t('Some readings were unavailable. Check coverage before acting.','部分数据不可用，操作前请核实。')));
     if(turn.research&&turn.research!=='cited')block.append(node('p','agent-help',
       turn.research==='budget'?t('Web search skipped to stay within your budget.','本次未进行网页搜索，以免超出预算。'):
       t('I couldn’t verify current web sources for this answer.','未能核实本次回答的最新网络资料。')));

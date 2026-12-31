@@ -3,7 +3,7 @@ name: Update dashboard data
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/update-data.yml', 'scripts/lpbook.mjs', 'api/_lp-sample.mjs', 'cloudflare/web/lp-snapshot.mjs']
+    paths: ['.github/workflows/update-data.yml', 'vault-config.mjs', 'scripts/lpbook.mjs', 'api/_lp-sample.mjs', 'cloudflare/web/lp-snapshot.mjs']
   schedule:
     # Delayed or dropped schedules are common. Also use trusted main-branch
     # collector completions as wake-ups. The age check avoids duplicate writes.
@@ -50,7 +50,13 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "push" ]; then
             echo "lp=true" >> "$GITHUB_OUTPUT"
-            echo "go=false" >> "$GITHUB_OUTPUT"
+            # A Vault replacement requires fresh Portfolio and wallet reads
+            # as well as LP history, even inside the usual 5.5 hour window.
+            if node --input-type=module -e "import {VAULT_WALLET} from './vault-config.mjs';import {readFileSync} from 'node:fs';process.exit(JSON.parse(readFileSync('data.json')).vault?.address===VAULT_WALLET?0:1)"; then
+              echo "go=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "go=true" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then

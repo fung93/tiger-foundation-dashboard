@@ -40,7 +40,8 @@ export const VOTER = '0x5e755a3c5dc81a79de7a7cef192ffa60964c9352';   /* gauge vo
 export const VKAT_NFT = '0x106f7d67ea25cb9eff5064cf604ebf6259ff296d';
 export const ESCROW = '0x4d6fc15ca6258b168225d283262743c623c13ead';   /* locked(id), votingPower(id) */
 export const KAT = '0x7f1f4b4b29f5058fa32cc7a97141b8d7e5abdc2d';
-export const WALLETS = ['0xb378207ab46aa2105eb1cb94ae8a5bab57316de1', '0x4da1d0d5f7b123364d7580f19b716de2ed4e9770'];
+import {ACTIVE_WALLETS} from './vault-config.mjs';
+export const WALLETS = ACTIVE_WALLETS;
 /* vote and reset: topics [event, voter, gauge, epoch], data [votes, gauge total, all votes, time] */
 export const VOTE_TOPIC = '0x9597ca1d5e7730de0b0614eeeea16ce1a90d9798253c18b1b4941ae3d2d454ec';
 export const RESET_TOPIC = '0xe87470fcfb5344dc8e12bed9dd48daacd950077df9304ffc65c423ee4fb44355';

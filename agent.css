@@ -67,6 +67,7 @@ html.tiger .agent-launch-button{background:#101827;color:#fbbf24;border-color:#a
 .chat-turn,.note-row{font:400 14px/1.65 Inter,system-ui,sans-serif;white-space:pre-wrap}
 .chat-turn{padding:14px 6px 10px 0}
 .chat-question{margin:0 0 14px auto;width:fit-content;max-width:91%;background:rgba(214,185,123,.09);padding:10px 16px;border-radius:14px 14px 3px 14px}
+.chat-answer .range-choice{display:block;color:var(--gold);font-size:16px;line-height:1.5;font-weight:500;margin-bottom:8px}
 .chat-turn .agent-help{margin:6px 0}
 .agent-page .chat-turn details{border:0;padding:10px 0}
 .chat-turn a{display:block;font-size:12px;margin-top:6px}

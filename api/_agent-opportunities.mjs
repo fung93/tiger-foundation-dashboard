@@ -43,7 +43,7 @@ export function riskReview(context,policy,settings,now){
     const limit=Math.min(rule.maxLtvPct??settings.ltvThreshold??70,m.lltv*100);
     // Shock the collateral/debt oracle ratio, holding the amount borrowed fixed.
     const stressed=m.health*.85;
-    loans.push({market:m.key,health:m.health,stressed,ltvPct:m.ltv*100,lltvPct:m.lltv*100,bufferPct:m.health>1?(1-1/m.health)*100:0,
+    loans.push({market:m.key,health:m.health,stressed,minimumHealth:floor,maxLtvPct:limit,ltvPct:m.ltv*100,lltvPct:m.lltv*100,bufferPct:m.health>1?(1-1/m.health)*100:0,
       breach:m.health<floor||m.ltv*100>limit,stressBreach:stressed<floor||m.ltv*100/.85>limit});
   }
   const byPool=new Map();let total=0,outside=0;

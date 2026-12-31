@@ -1,3 +1,4 @@
+import {historicalOwner} from './vault-config.mjs';
 /* Numeric UNI performance, shared by the API and page. No reads, writes or model.
    LP net comes from LP Book; loose UNI never includes inventory still in an LP. */
 const UNI={base:'0xc3de830ea07524a0761646a6a4e4be0e114a3c83',bnb:'0xbf5140a22578168fd562dccf235e5d43a02ce9b1'},finite=Number.isFinite;
@@ -71,7 +72,7 @@ export function uniTradeOverview({trade,lpView}={}){
 }
 
 export function buildUniLPAccounting(book,view){
- const positions=Object.values(book.positions||{}).filter(p=>UNI[p.chain]&&[p.a0?.toLowerCase(),p.a1?.toLowerCase()].includes(UNI[p.chain])&&book.wallets.some(w=>w.toLowerCase()===p.wallet?.toLowerCase())),rows=[],claims=[],tokens={},earnedTokens={};
+ const positions=Object.values(book.positions||{}).filter(p=>UNI[p.chain]&&[p.a0?.toLowerCase(),p.a1?.toLowerCase()].includes(UNI[p.chain])&&(book.wallets.some(w=>w.toLowerCase()===p.wallet?.toLowerCase())||p.status==='closed'&&historicalOwner(book,p.chain,p.closed_block,p.wallet))),rows=[],claims=[],tokens={},earnedTokens={};
  const sourceGap=Object.keys(view.health?.errors||{}).some(key=>key==='base'||key.startsWith('base '))||Number(view.health?.behind?.base||0)>0;
  let complete=!sourceGap,feeComplete=!sourceGap,earnedComplete=!sourceGap,netUsd=0,claimedUsd=0,earnedUsd=0;
  for(const p of positions){

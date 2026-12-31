@@ -7,8 +7,9 @@ import {strategyTokens} from '../../uni-strategy-core.mjs';
 const INC='0x3067048beee31b25b2f1681f88dac838c8bba36af25bfb2b7cf7473a5847e35f',DEC='0x26f6a048ee9138f2c0ce266f322cb99228e8d619ae2bff30c67f8dcf9d2377b4',COL='0x40d0efd1a53d60ecbf40971b9daf7dc90178c3aadc7aab1765632738fa8b8f01';
 const word=v=>BigInt.asUintN(256,BigInt(v)).toString(16).padStart(64,'0'),data=(...vs)=>'0x'+vs.map(word).join(''),hex=n=>'0x'+n.toString(16);
 export function strategyRpcFixture(scenario='reuse',options={}){
- const source=strategyFixture(scenario),text=JSON.stringify({book:source.book,trade:source.trade,lpView:source.lpView}).replaceAll(A,CFG.wallets[0].address).replaceAll(B,CFG.wallets[1].address),f=JSON.parse(text),s=f.book.chains.base,owners=f.book.wallets,head=options.head??s.head,now=s.ts,calls=[],receipts=new Map(),transactions=new Map();
+ const source=options.source||strategyFixture(scenario),text=JSON.stringify({book:source.book,trade:source.trade,lpView:source.lpView}).replaceAll(A,CFG.wallets[0].address).replaceAll(B,CFG.wallets[1].address),f=JSON.parse(text),s=f.book.chains.base,owners=f.book.wallets,head=options.head??s.head,now=s.ts,calls=[],receipts=new Map(),transactions=new Map();
  for(const e of f.book.events){
+  if(options.fromBlock&&e.block<options.fromBlock)continue;
   const logs=e.moves.map(m=>({address:m.token,topics:[TRANSFER,data(m.from),data(m.to)],data:data(m.raw)}));
   for(const op of e.lp){
    if(op.kind==='add'&&options.discover)logs.push({address:NPM,topics:[TRANSFER,data(ZERO),data(f.book.positions['base:'+op.id].owner),data(op.id)],data:'0x'});
@@ -43,7 +44,7 @@ export function strategyRpcFixture(scenario='reuse',options={}){
  const rpc=async(method,params)=>{
   calls.push({method,params});if(options.offline)throw Error('Controlled offline reading');
   if(method==='eth_blockNumber')return hex(head);
-  if(method==='eth_getBlockByNumber'){const n=params[0]==='latest'?head:Number(BigInt(params[0]));return {number:hex(n),hash:options.reorg?H(n+2000):H(n+1000),timestamp:hex(now-(head-n))};}
+  if(method==='eth_getBlockByNumber'){const n=params[0]==='latest'?head:Number(BigInt(params[0]));return {number:hex(n),hash:options.reorg?H(n+2000):options.hashes?.get(n)||H(n+1000),timestamp:hex(options.times?.get(n)??now-(head-n))};}
   if(method==='eth_getTransactionReceipt'){const r=structuredClone(receipts.get(params[0]));if(options.badReceipt&&r)r.logs.pop();return r;}
   if(method==='eth_getTransactionByHash')return structuredClone(transactions.get(params[0]));
   if(method==='eth_getLogs')return allLogs.filter(l=>match(l,params[0])).map(l=>({...l}));

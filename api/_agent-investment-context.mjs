@@ -1,9 +1,10 @@
+import {VAULT_WALLET} from '../vault-config.mjs';
 /* Fresh fixed first-party views for investment checks. Owner addresses and
    destination URLs never come from the model or external research. */
 import {readAgentJSON} from './_agent-context.mjs';
 import {WALLET} from '../morpho-core.mjs';
 const CHAINS=['katana','robinhood','arc','solana'];
-const OWNERS=[WALLET.toLowerCase(),'0x4da1d0d5f7b123364d7580f19b716de2ed4e9770','GSMtKVYnxLbhfGQUBkdYW5npnu1LWP58ruBxVya5VM4B'];
+const OWNERS=[WALLET.toLowerCase(),VAULT_WALLET,'GSMtKVYnxLbhfGQUBkdYW5npnu1LWP58ruBxVya5VM4B'];
 const fresh=(s,now)=>Number.isFinite(Date.parse(s))&&now-Date.parse(s)>=-30000&&now-Date.parse(s)<90000;
 export async function loadStressContext({context,origin,fetcher=fetch,now=Date.now()}={}){
   if(!origin)return context;

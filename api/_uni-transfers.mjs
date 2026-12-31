@@ -1,3 +1,4 @@
+import {PRIOR_WALLETS,OLD_THROUGH} from '../vault-config.mjs';
 /* Fixed read-only transfer queries; batch IDs and every result are verified.
    Providers commonly cap a log interval at 50,000 blocks. Batching preserves that
    limit while avoiding thousands of separate HTTP requests during backfill. */
@@ -8,7 +9,7 @@ import {publicReadFetch,peerHealth,rpcSources,safeRpcMessage} from './_read-cont
 const extra={base:['https://base.drpc.org','https://base.llamarpc.com'],bnb:['https://56.rpc.thirdweb.com']};
 const unsupportedBatches=new Map(),livePeers=new Map();
 const rateLimited=error=>/\b429\b|rate.?limit|too many requests|quota|capacity/i.test(error?.message||'');
-export function createUniTransferBatch(chain,{fetcher=publicReadFetch,timeoutMs=jobTimeout(),maxRequests=8000,requestTimeoutMs=10000,tokenAddresses=[chain.uni.address],preferHealthy=false,job=false,recentTip,paceWallet=false,adaptiveWallet=false}={}){
+export function createUniTransferBatch(chain,{legacy=false,fetcher=publicReadFetch,timeoutMs=jobTimeout(),maxRequests=8000,requestTimeoutMs=10000,tokenAddresses=[chain.uni.address],preferHealthy=false,job=false,recentTip,paceWallet=false,adaptiveWallet=false}={}){
  if(recentTip&&(!Number.isSafeInteger(recentTip.number)||recentTip.number<1||!/^0x[0-9a-f]{64}$/i.test(recentTip.hash)))throw Error('Invalid UNI transfer head');
  const pinned=recentTip&&'0x'+recentTip.number.toString(16);
  const paced=paceWallet&&chain.key==='bnb'&&!!pinned;
@@ -36,7 +37,7 @@ export function createUniTransferBatch(chain,{fetcher=publicReadFetch,timeoutMs=
   return url.includes('rpc.thirdweb.com')?2:3;
  }
  const sources=rpcSources(chain.key,peers);
- const peerKey=chain.id+':'+sources.join(','),until=Date.now()+timeoutMs,owners=CFG.wallets.map(w=>'0x'+pad(w.address));
+ const peerKey=chain.id+':'+sources.join(','),until=Date.now()+timeoutMs,owners=(legacy?PRIOR_WALLETS:CFG.wallets.map(w=>w.address)).map(o=>'0x'+pad(o));
  const facts=(fetcher===publicReadFetch&&peerHealth('transfers:'+peerKey))||{verified:new Set(),cooldown:new Map(),failures:new Map(),preferred:0},verified=facts.verified;
  let used=0,preferred=preferHealthy?livePeers.get(peerKey)||sources[facts.preferred]:null,nextArchiveSend=0;
  const nextBatch=new Map(),spanByPeer=new Map();
@@ -239,7 +240,9 @@ export function createUniTransferBatch(chain,{fetcher=publicReadFetch,timeoutMs=
  }
  return async filters=>{
   if(!Array.isArray(filters)||!filters.length||filters.length>40)throw Error('Invalid UNI transfer batch');
-  for(const f of filters){const sides=f.topics?.slice(1).filter(Array.isArray);if(!tokenAddresses.includes(f.address)||f.topics?.[0]!==TRANSFER||sides.length!==1||JSON.stringify(sides[0])!==JSON.stringify(owners)
+  for(const f of filters){
+   if(legacy&&Number(f.toBlock)>OLD_THROUGH[chain.key])throw Error('Former Vault history ends at the transfer.');
+   const sides=f.topics?.slice(1).filter(Array.isArray);if(!tokenAddresses.includes(f.address)||f.topics?.[0]!==TRANSFER||sides.length!==1||JSON.stringify(sides[0])!==JSON.stringify(owners)
     ||Number(BigInt(f.toBlock))-Number(BigInt(f.fromBlock))<0||Number(BigInt(f.toBlock))-Number(BigInt(f.fromBlock))>=50000
     ||pinned&&Number(BigInt(f.toBlock))>recentTip.number)throw Error('Invalid fixed UNI transfer query');}
   if(adaptive&&(filters.length!==2||Number(filters[0].toBlock)-Number(filters[0].fromBlock)>=20000||filters.some((f,i)=>f.address!==chain.uni.address||!Number.isSafeInteger(Number(f.fromBlock))||Number(f.fromBlock)<0||

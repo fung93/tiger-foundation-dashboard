@@ -25,7 +25,7 @@ const ownerKey = env => typeof env.INVESTOR_ACCESS_KEY === 'string' &&
 // Use the website's data handlers directly. The only reverse calls allowed
 // across the binding are fixed public GETs. Never forward a user request,
 // cookies, authorization, or a call to the investor endpoint itself.
-const dataPaths = new Set(['/api/morpho','/api/lpbook','/api/uni','/api/strategy','/api/vkat',
+const dataPaths = new Set(['/api/morpho','/api/lpbook','/api/uni','/api/strategy','/api/vkat','/api/vault','/api/fables',
   '/lpbook.json','/uni-pool-history.json','/uni-strategy.json','/data.json','/history.json','/claims.json']);
 export function investorFetch(env, external = fetch) {
   if (!env.INVESTOR_DATA?.fetch) return external;
@@ -71,6 +71,8 @@ export function investorHandler(env, { clock = Date.now, fetcher = investorFetch
         available.chat = true;
         available.groundedChat = true;
         available.lpRangeComparisons = true;
+        available.lpRangeChoice = true;
+        available.defiDecisions = true;
         available.automaticLearning = true;
         available.notifications = true;
         available.openaiVerified = null;

@@ -25,6 +25,13 @@ export const MARKETS = [
   { key: 'kat-usdc', id: '0x913c787d438ca1dab5f5485c2d2d6e2aa2dfee47a5f02edd11331ad25b219dcf', label: 'KAT / USDC', collateral_token: 'KAT', loan_token: 'vbUSDC', collateral_decimals: 18, loan_decimals: 6, lltv: .625 },
   { key: 'btc-usdc', id: '0xcd2dc555dced7422a3144a4126286675449019366f83e9717be7c2deb3daae3e', label: 'vbWBTC / USDC', collateral_token: 'vbWBTC', loan_token: 'vbUSDC', collateral_decimals: 8, loan_decimals: 6, lltv: .86 },
 ];
+// Chat also checks the vbETH position recorded by Portfolio. Keep the
+// Lending chart and its fixed historical market list unchanged.
+const VBETH = '0xee7d8bcfb72bc1880d0cf19822eb0a2e6577ab62';
+const ETH_POOL = '0x2a2c512beaa8eb15495726c235472d82effb7a6b'; // vbUSDC / vbETH
+export const INVESTOR_MARKETS = [...MARKETS,
+  { key: 'eth-usdc', id: '0x2fb14719030835b8e0a39a1461b384ad6a9c8392550197a7c857cf9fcbd6c534', label: 'vbETH / USDC', collateral_token: 'vbETH', loan_token: 'vbUSDC', collateral_decimals: 18, loan_decimals: 6, lltv: .86 },
+];
 const pad = value => String(value).replace(/^0x/, '').padStart(64, '0');
 const word = (hex, i) => hex.slice(2 + i * 64, 66 + i * 64);
 const big = (hex, i) => BigInt('0x' + word(hex, i));
@@ -73,27 +80,32 @@ export async function katanaRpc(method, params, { rpcs = RPCS, timeout = 6500, f
 }
 const callMany = async (calls, tag, opts) => aggregateResult(await katanaRpc('eth_call', [{ to: MULTICALL, data: aggregateData(calls) }, tag], opts));
 
-export async function readMorpho({ block = 'latest', wallet = WALLET, ...rpcOptions } = {}) {
+export async function readMorpho({ block = 'latest', wallet = WALLET, includeEth = false, ...rpcOptions } = {}) {
+  const tracked = includeEth ? INVESTOR_MARKETS : MARKETS;
   const tag = typeof block === 'number' ? '0x' + block.toString(16) : block;
   const header = await katanaRpc('eth_getBlockByNumber', [tag, false], rpcOptions);
   const pinned = header.number, ts = Number(BigInt(header.timestamp)), blockNumber = Number(BigInt(pinned));
   const calls = [
     { to: KAT_POOL, data: '0x3850c7bd' },
     { to: AVKAT, data: '0x07a2d13a' + pad(WAD.toString(16)) },
-    ...MARKETS.flatMap(m => [
+    ...tracked.flatMap(m => [
       { to: MORPHO, data: '0x93c52062' + m.id.slice(2) + pad(wallet) },
       { to: MORPHO, data: '0x2c3c9157' + m.id.slice(2) },
     ]),
     { to: KAT_USD_FEED, data: '0x313ce567' },
     { to: KAT_USD_FEED, data: '0xfeaf968c' }, // latestRoundData()
     { to: BTC_POOL, data: '0x3850c7bd' },
+    ...(includeEth ? [{ to: ETH_POOL, data: '0x3850c7bd' }] : []),
   ];
   const first = await callMany(calls, pinned, rpcOptions);
   const positive = n => Number.isFinite(n) && n > 0 ? n : null;
   const katUsd = first[0]?.ok ? positive(1 / ((Number(big(first[0].data, 0)) / 2 ** 96) ** 2 * 1e-12)) : null;
   const avkatRate = first[1]?.ok ? positive(units(big(first[1].data, 0), 18)) : null;
   let katOracleUsd = null, katOracleUpdatedAt = null;
-  const feedAt = 2 + MARKETS.length * 2;
+  const feedAt = 2 + tracked.length * 2;
+  const ethQuote = first[feedAt + 3];
+  const ethSqrt = ethQuote?.ok && ethQuote.data.length >= 66 ? Number(big(ethQuote.data, 0)) / 2 ** 96 : null;
+  const ethUsd = ethSqrt > 0 ? positive(1e12 / (ethSqrt * ethSqrt)) : null;
   const btcQuote = first[feedAt + 2];
   const btcSqrt = btcQuote?.ok && btcQuote.data.length >= 66 ? Number(big(btcQuote.data, 0)) / 2 ** 96 : null;
   const btcUsd = btcSqrt > 0 ? positive(btcSqrt * btcSqrt * 100) : null;
@@ -111,14 +123,16 @@ export async function readMorpho({ block = 'latest', wallet = WALLET, ...rpcOpti
       }
     }
   } catch { /* Current market health remains readable if this display-only quote fails. */ }
-  const plans = MARKETS.map((m, i) => {
+  const plans = tracked.map((m, i) => {
     const position = first[2 + i * 2], params = first[3 + i * 2];
     if (!position?.ok || !params?.ok) return { m, error: 'Position or market parameters could not be read' };
     const collateral = big(position.data, 2), shares = big(position.data, 1), supplyShares = big(position.data, 0);
     const lltvRaw = big(params.data, 4);
+    if (m.collateral_token === 'vbETH' && lltvRaw !== 86n * WAD / 100n)
+      return { m, error: 'Unexpected vbETH market liquidation threshold' };
     if (!lltvRaw) return { m, collateral, shares, supplyShares, created: false };
     const loan = address(params.data, 0), col = address(params.data, 1);
-    const expectedCollateral = { avKAT: AVKAT, KAT, vbWBTC: WBTC }[m.collateral_token];
+    const expectedCollateral = { avKAT: AVKAT, KAT, vbWBTC: WBTC, vbETH: VBETH }[m.collateral_token];
     if (loan !== (m.loan_token === 'KAT' ? KAT : USDC) || col !== expectedCollateral) {
       return { m, error: 'Market token addresses do not match this lending page' };
     }
@@ -148,7 +162,7 @@ export async function readMorpho({ block = 'latest', wallet = WALLET, ...rpcOpti
     const liqRaw = oracleColRaw * p.lltvRaw / WAD;
     const liquidityRaw = max(0n, tSA - tBA);
     const loanUsd = p.m.loan_token === 'KAT' ? katUsd : 1;
-    const colUsd = p.m.collateral_token === 'vbWBTC' ? btcUsd : p.m.collateral_token === 'KAT' ? katUsd : katUsd && avkatRate ? katUsd * avkatRate : null;
+    const colUsd = p.m.collateral_token === 'vbETH' ? ethUsd : p.m.collateral_token === 'vbWBTC' ? btcUsd : p.m.collateral_token === 'KAT' ? katUsd : katUsd && avkatRate ? katUsd * avkatRate : null;
     const collateralAmount = units(p.collateral, p.m.collateral_decimals), debtAmount = units(debtRaw, p.m.loan_decimals);
     return { ...common, active: p.collateral > 0n || p.shares > 0n || p.supplyShares > 0n,
       no_position: p.collateral === 0n && p.shares === 0n && p.supplyShares === 0n,
@@ -170,7 +184,7 @@ export async function readMorpho({ block = 'latest', wallet = WALLET, ...rpcOpti
   });
   const errors = Object.fromEntries(markets.filter(m => m.error || m.valuation_error).map(m => [m.key, m.error || m.valuation_error]));
   return { version: 1, chain: 747474, wallet, ts, block: blockNumber, generated_at: new Date(ts * 1000).toISOString(),
-    full: Object.keys(errors).length === 0, errors, market_ids: MARKETS.map(m => m.id), markets };
+    full: Object.keys(errors).length === 0, errors, market_ids: tracked.map(m => m.id), markets };
 }
 
 function targetWad(target) {
@@ -233,7 +247,7 @@ export function targetMetrics(row, target = 2) {
    balances, avKAT conversion, loan value and other oracle inputs stay fixed. */
 export function liquidationMetrics(row) {
   const positive = value => Number.isFinite(value) && value > 0 ? value : null;
-  const kind = row?.collateral_token === 'vbWBTC' && row?.loan_token === 'vbUSDC' ? 'collateral-usd'
+  const kind = ['vbWBTC','vbETH'].includes(row?.collateral_token) && row?.loan_token === 'vbUSDC' ? 'collateral-usd'
     : row?.loan_token === 'KAT' && row?.collateral_token === 'avKAT' ? 'kat-ratio' : 'kat-usd';
   const katOracleUsd = positive(row?.kat_oracle_price_usd);
   const katPoolUsd = positive(row?.kat_price_usd)

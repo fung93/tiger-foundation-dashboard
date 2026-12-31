@@ -1,5 +1,6 @@
 /* Same-pool realized fee growth, in native tokens per active liquidity-day.
    Read-only: never fit to an unfinished LP or rewrite its accounting. */
+import {historicalOwner} from './vault-config.mjs';
 const DAY=86400,MIN_ACTIVE=1800,MIN_TOTAL=21600,MAX_AGE=7*DAY;
 const UNI={base:'0xc3de830ea07524a0761646a6a4e4be0e114a3c83',bnb:'0xbf5140a22578168fd562dccf235e5d43a02ce9b1'};
 const address=v=>/^0x[0-9a-f]{40}$/.test(v||''),positive=v=>Number.isFinite(v)&&v>0,nonnegative=v=>Number.isFinite(v)&&v>=0;
@@ -21,7 +22,7 @@ export function buildUniFeeHistory(book){
  const sourceAt=Math.max(0,...book.runs.map(r=>r.ts).filter(t=>Number.isSafeInteger(t)&&t>0)),observations=[],settled=[],open=[];
  const points=[book.fee_series,book.apr_series].filter(Array.isArray).flat().filter(r=>Number.isSafeInteger(r?.ts)).sort((a,b)=>b.ts-a.ts);
  for(const [key,p] of Object.entries(book.positions)){
-  if(!p||!UNI[p.chain]||key!==p.key||key!==p.chain+':'+p.id||p.unpriced||p.at_start||!book.wallets.includes(p.wallet)||!address(p.pool)||p.deposits?.length!==1||!Number.isSafeInteger(p.opened_ts))continue;
+  if(!p||!UNI[p.chain]||key!==p.key||key!==p.chain+':'+p.id||p.unpriced||p.at_start||!(book.wallets.includes(p.wallet)||p.status==='closed'&&historicalOwner(book,p.chain,p.closed_block,p.wallet))||!address(p.pool)||p.deposits?.length!==1||!Number.isSafeInteger(p.opened_ts))continue;
   if(![p.a0,p.a1].every(address)||![p.a0,p.a1].includes(UNI[p.chain])||![p.d0,p.d1].every(d=>Number.isInteger(d)&&d>=0&&d<=24)||![p.lo,p.hi].every(Number.isInteger)||p.lo< -887272||p.hi>887272||p.hi<=p.lo||!Number.isInteger(p.fee)||p.fee<=0||p.fee>=1000000)continue;
   if([0,1].some(i=>{const t=book.tokens[p['t'+i]];return t?.a!==p['a'+i]||t.d!==p['d'+i];}))continue;
   const deposit=p.deposits[0];

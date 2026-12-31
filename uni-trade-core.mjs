@@ -1,3 +1,4 @@
+import {historicalOwner,migratedVault,PRIOR_WALLETS} from './vault-config.mjs';
 /* Pure UNI swap accounting. No providers, wallet access or ledger writes.
    The trade balance is buys minus sells; wallet/LP balances remain separate. */
 export const UNI_TRADE_VERSION = 1;
@@ -126,7 +127,7 @@ export function validateUniTradeBook(file, chains, wallets) {
   const ids = new Set();
   for (const t of file.trades) {
     if (!chains[t.chain] || t.chainId !== chains[t.chain].id || !hash(t.hash) || t.id !== t.chain + ':' + t.hash || ids.has(t.id)
-      || !wallets.includes(t.owner) || !['buy', 'sell'].includes(t.side) || !(t.uni > 0) || !Number.isFinite(t.uni)
+      || !(wallets.includes(t.owner)||historicalOwner(file,t.chain,t.block,t.owner)) || !['buy', 'sell'].includes(t.side) || !(t.uni > 0) || !Number.isFinite(t.uni)
       || !/^\d{1,78}$/.test(t.raw) || Math.abs(units(t.raw) - t.uni) > 1e-9 || !(t.ts > 0) || !Number.isSafeInteger(t.block)
       || t.block < 0 || !Number.isSafeInteger(t.ts) || !Number.isSafeInteger(t.index) || t.index < 0
       || !hash(t.blockHash) || typeof t.verified !== 'boolean' || !(t.usd === null || amount(t.usd)) || (!t.verified && t.usd !== null)
@@ -152,7 +153,7 @@ export function validateUniTradeBook(file, chains, wallets) {
     flowIds.add(flow.id);
   }
   for(const state of Object.values(file.chains))if(state.transferCursor!==undefined&&(!Number.isSafeInteger(state.transferStart)||state.transferStart<1||!Number.isSafeInteger(state.transferCursor)||state.transferCursor<state.transferStart-1||state.transferCursor>state.head
-    ||state.transferCursor>=state.transferStart&&!hash(state.transferHash)||!state.openingUni||wallets.some(owner=>state.openingUni[owner]!=='0')))throw Error('Invalid UNI transfer checkpoint');
+    ||state.transferCursor>=state.transferStart&&!hash(state.transferHash)||!state.openingUni||(migratedVault(file)?PRIOR_WALLETS:wallets).some(owner=>state.openingUni[owner]!=='0')))throw Error('Invalid UNI transfer checkpoint');
   for(const state of Object.values(file.chains))if(state.recentCursor!==undefined&&(!Number.isSafeInteger(state.recentStart)||state.recentStart<1||!Number.isSafeInteger(state.recentCursor)||state.recentCursor<state.recentStart-1||state.recentCursor>state.head
     ||state.recentCursor>=state.recentStart&&!hash(state.recentHash)||!(state.recentOpeningUni===null||state.recentOpeningUni&&Object.values(state.recentOpeningUni).length>0&&Object.values(state.recentOpeningUni).every(raw=>/^\d{1,78}$/.test(raw)))))throw Error('Invalid current UNI transfer checkpoint');
   for (const [key, quote] of Object.entries(file.quotes || {})) {

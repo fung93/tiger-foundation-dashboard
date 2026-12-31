@@ -1,3 +1,4 @@
+import {VAULT_RECEIPTS,migratedVault,vaultReceipt} from '../vault-config.mjs';
 /* Bounded, read-only receipt history for UNI-related capital and cash. This
    checkpoint is independent of trade and LP ledgers; no old values are changed. */
 import {CFG,encodeAgg3,decodeAgg3,pad} from './_core.mjs';
@@ -73,6 +74,7 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
  validateUniStrategy(input);const book=structuredClone(input),errors={},until=Date.now()+(job?240000:22000),owners=book.wallets;
  if(JSON.stringify(owners)!==JSON.stringify(CFG.wallets.map(w=>w.address.toLowerCase())))throw Error('Strategy wallets differ from the configured owners');
  const owned=address=>owners.includes(address?.toLowerCase());
+ const tracked=()=>Object.fromEntries(Object.entries(book.positions).filter(([,p])=>owned(p.owner)));
  for(const chain of Object.values(UNI_CHAINS)){
   const c=STRATEGY_ASSETS[chain.key],tokens=strategyTokens(chain.key),known=Object.values(lpBook?.positions||{}).filter(p=>p.chain===chain.key&&owned(p.wallet)&&[p.a0,p.a1].includes(c.uni)),trades=(trade?.trades||[]).filter(t=>t.chain===chain.key);
   if(!known.length&&!trades.length&&!book.chains[chain.key]){
@@ -107,7 +109,7 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
     const result={receipt,tx,ts:Number(BigInt(block.timestamp))};receipts.set(h,result);return result;
    };
    const metadata=async(id,n,receipt)=>{
-    const key=chain.key+':'+id;if(book.positions[key])return book.positions[key];
+    const key=chain.key+':'+id;if(book.positions[key])return owned(book.positions[key].owner)?book.positions[key]:null;
     let data;for(const at of [n,Math.max(0,n-1)])try{data=await rpc('eth_call',[{to:c.npm,data:'0x99fbab88'+pad(BigInt(id).toString(16))},hex(at)]);word(data,11);break;}catch{data=null;}
     if(!data)throw Error('Historical LP identity is unavailable.');const token0=addr(data,2),token1=addr(data,3);
     if(![token0,token1].includes(c.uni))return null;
@@ -129,7 +131,7 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
     }
     const e={id:chain.key+':'+h,chain:chain.key,hash:h,block:n,blockHash:receipt.blockHash,index:Number(BigInt(receipt.transactionIndex)),ts,moves,lp,trade:null,prices:{},uniPriceUsd:null};
     const net=token=>moves.filter(m=>m.token===token).reduce((q,m)=>q+(owned(m.to)?BigInt(m.raw):0n)-(owned(m.from)?BigInt(m.raw):0n),0n);
-    const uniDelta=net(c.uni),original=trades.find(t=>t.hash===h);
+    const uniDelta=migratedVault(book)&&vaultReceipt(e)?0n:net(c.uni),original=trades.find(t=>t.hash===h);
     // A new swap must be provable in its own receipt. Do not wait for a
     // different request to populate a warm feed or for the next hourly job.
     // Missing dollar consideration must not turn a swap into an ordinary
@@ -161,10 +163,11 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
    // NFT and LP filters used by the longer scan. All token balances, LP
    // liquidity, receivables and the final head hash are still proved below.
    // A failed final proof rolls back the entire shortcut in one step.
-   if(!job&&quietRead&&maxWindows>0&&chain.key==='base'&&state.hash&&state.opening&&state.balances
+   const verifyMove=migratedVault(book)&&chain.key==='base'&&state.cursor<VAULT_RECEIPTS.at(-1).block;
+   if(!verifyMove&&!job&&quietRead&&maxWindows>0&&chain.key==='base'&&state.hash&&state.opening&&state.balances
      &&head>state.cursor&&head-state.cursor<=120000
      &&!trades.some(t=>t.block>state.cursor)&&!known.some(p=>p.opened_block>state.cursor)
-     &&await quietRead(chain,owners,book.positions,state.cursor+1,head,tip.hash,Math.min(until,Date.now()+8500))){
+     &&await quietRead(chain,owners,tracked(),state.cursor+1,head,tip.hash,Math.min(until,Date.now()+8500))){
     finalWindow={cursor:state.cursor,hash:state.hash,eventCount:book.events.length};
     state.cursor=head;state.hash=tip.hash;
    }
@@ -178,11 +181,15 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
     for(const l of nfts){checkLog(l);if(l.address?.toLowerCase()!==c.npm||l.topics?.[0]!==TRANSFER||l.topics.length!==4)throw Error('Invalid strategy NFT log.');}
     const hashes=new Set([...logs,...nfts].map(l=>l.transactionHash.toLowerCase()));
     const staged=[];for(const h of hashes){const e=await makeEvent(h);if(!beforeIds.has(e.id))staged.push(e);}
-    const ids=Object.values(book.positions).filter(p=>p.chain===chain.key).map(p=>'0x'+pad(BigInt(p.id).toString(16)));
+    const ids=Object.values(tracked()).filter(p=>p.chain===chain.key).map(p=>'0x'+pad(BigInt(p.id).toString(16)));
     const ops=ids.length?await rpc('eth_getLogs',[{address:c.npm,topics:[[INC,DEC,COL],ids],fromBlock:hex(from),toBlock:hex(to)}]):[];
     if(!Array.isArray(ops)||ops.length>=10000)throw Error('Strategy LP log interval is truncated.');for(const l of ops){checkLog(l);if(l.address?.toLowerCase()!==c.npm||![INC,DEC,COL].includes(l.topics?.[0])||!ids.includes(l.topics?.[1]))throw Error('Invalid strategy LP log.');}
     for(const h of new Set(ops.map(l=>l.transactionHash.toLowerCase())))if(!hashes.has(h)){const e=await makeEvent(h);if(!beforeIds.has(e.id))staged.push(e);}
     for(const log of [...logs,...nfts,...ops]){const {receipt}=await loadReceipt(log.transactionHash.toLowerCase());if(receipt.blockHash!==log.blockHash||!receipt.logs.some(l=>l.address.toLowerCase()===log.address.toLowerCase()&&l.logIndex===log.logIndex&&l.data===log.data&&JSON.stringify(l.topics)===JSON.stringify(log.topics)))throw Error('Strategy log receipt proof failed.');}
+    if(verifyMove)for(const r of VAULT_RECEIPTS){
+     if(r.block>=from&&r.block<=to&&!staged.some(e=>e.hash===r.hash&&vaultReceipt(e)))
+      throw Error('Vault transfer proof is incomplete.');
+    }
     const end=await rpc('eth_getBlockByNumber',[hex(to),false]);if(!hash(end.hash)||to===head&&end.hash!==tip.hash)throw Error('Strategy source changed during reading.');
     if(to===head)finalWindow={cursor:state.cursor,hash:state.hash,eventCount:book.events.length};
     book.events.push(...staged);staged.forEach(e=>beforeIds.add(e.id));state.cursor=to;state.hash=end.hash;
@@ -190,7 +197,7 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
    // Missing archive prices can recover later; recorded prices are immutable.
    for(const e of book.events.filter(e=>e.chain===chain.key)){
     for(const op of e.lp.filter(op=>['remove','collect'].includes(op.kind))){const key=chain.key+':'+op.id,p=book.positions[key];if((p.token0===c.uni?BigInt(op.a0):BigInt(op.a1))>0n&&!(e.prices?.[key]>0)){const px=await readUniReturnPrice(chain,rpc,e.block,{pool:p.pool});if(px>0)(e.prices||={})[key]=px;}}
-    if(!(e.uniPriceUsd>0)&&e.moves.some(m=>m.token===c.uni)){const pool=e.lp.length?book.positions[chain.key+':'+e.lp[0].id]?.pool:trade?.quotes?.[chain.key]?.pool,px=Object.values(e.prices||{}).find(p=>p>0)||await readUniReturnPrice(chain,rpc,e.block,{pool});if(px>0)e.uniPriceUsd=px;}
+    if(!(e.uniPriceUsd>0)&&!vaultReceipt(e)&&e.moves.some(m=>m.token===c.uni)){const pool=e.lp.length?book.positions[chain.key+':'+e.lp[0].id]?.pool:trade?.quotes?.[chain.key]?.pool,px=Object.values(e.prices||{}).find(p=>p>0)||await readUniReturnPrice(chain,rpc,e.block,{pool});if(px>0)e.uniPriceUsd=px;}
    }
    if(state.cursor===head){
     // A provider returning empty logs is not proof of an empty strategy when
@@ -205,7 +212,7 @@ export async function advanceUniStrategy(input,{trade,lpBook,rpcFactory,readBatc
       throw Error('UNI trade and strategy receipt differ.');
     }
     for(const p of known)if(!book.events.some(e=>e.chain===chain.key&&e.lp.some(op=>op.id===String(p.id)&&op.kind==='add')))throw Error('A known UNI LP is missing from strategy receipt history.');
-    const livePositions=Object.values(book.positions).filter(p=>p.chain===chain.key&&!book.events.filter(e=>e.chain===chain.key)
+    const livePositions=Object.values(tracked()).filter(p=>p.chain===chain.key&&!book.events.filter(e=>e.chain===chain.key)
       .some(e=>e.lp.some(op=>op.id===p.id&&op.kind==='transfer'&&op.to===ZERO)));
     const tokenCalls=owners.flatMap(owner=>tokens.map(t=>({to:t.address,data:'0x70a08231'+pad(owner)}))).concat(tokens.map(t=>({to:t.address,data:'0x313ce567'}))),
       calls=tokenCalls.concat(livePositions.map(p=>({to:c.npm,data:'0x99fbab88'+pad(BigInt(p.id).toString(16))}))),results=[];

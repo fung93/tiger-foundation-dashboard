@@ -39,12 +39,12 @@
  },
  "wallets": [
   "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1",
-  "0x4da1d0d5f7b123364d7580f19b716de2ed4e9770"
+  "0x077ab60f6fe42800fc637de3ee9a2358a80e6888"
  ],
  "last_block": {
   "katana": 51957964,
   "robinhood": 150336155,
-  "base": 77552007
+  "base": 77435979
  },
  "tokens": {
   "vbUSDC@katana": {
@@ -18316,7 +18316,7 @@
    "behind": {
     "katana": 0,
     "robinhood": 0,
-    "base": 0
+    "base": 116028
    }
   }
  ],
@@ -18748,5 +18748,6 @@
     "katana:495384": 0
    }
   }
- ]
+ ],
+ "vaultChange": "tiger-vault-2026-12-31"
 }

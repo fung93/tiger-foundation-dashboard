@@ -7,6 +7,7 @@ export default async function handler(req, res) {
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('cache-control', 's-maxage=10, stale-while-revalidate=5');
   res.setHeader('content-type', 'application/json; charset=utf-8');
-  try { res.status(200).end(JSON.stringify(await readMorpho({fetcher:publicReadFetch,errorMessage:safeRpcMessage}))); }
+  const view = req.query?.view ?? new URL(req.url || '/','https://local.invalid').searchParams.get('view');
+  try { res.status(200).end(JSON.stringify(await readMorpho({includeEth:view==='positions',fetcher:publicReadFetch,errorMessage:safeRpcMessage}))); }
   catch (e) { res.status(502).end(JSON.stringify({ error: String(e?.message || e) })); }
 }

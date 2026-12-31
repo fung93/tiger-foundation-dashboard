@@ -1,3 +1,4 @@
+import {FORMER_VAULT,OLD_THROUGH,VAULT_RECEIPTS,historicalOwner,migratedVault,vaultReceipt} from './vault-config.mjs';
 /* Receipt-backed UNI strategy accounting. No network, writes, signing or model.
    Net funding follows external capital, not repeated use of the same cash. */
 export const STRATEGY_ASSETS = Object.freeze({
@@ -11,22 +12,39 @@ export const strategyTokens=chain=>[{symbol:'UNI',address:STRATEGY_ASSETS[chain]
 export const emptyUniStrategy=wallets=>({version:1,wallets:[...wallets],chains:{},positions:{},events:[],owed:{}});
 export function validateUniStrategy(book){
  if(book?.version!==1||!Array.isArray(book.wallets)||book.wallets.length!==2||new Set(book.wallets).size!==2||!book.wallets.every(address)||!book.chains||!book.positions||!Array.isArray(book.events)||book.events.length>20000)throw Error('Invalid UNI strategy ledger');
+ const moved=migratedVault(book);
  for(const [chain,s]of Object.entries(book.chains)){
   if(!STRATEGY_ASSETS[chain]||!Number.isSafeInteger(s.startBlock)||s.startBlock<1||!Number.isSafeInteger(s.cursor)||s.cursor<s.startBlock-1||!Number.isSafeInteger(s.head)||s.cursor>s.head||s.cursor>=s.startBlock&&!hash(s.hash)||!Number.isSafeInteger(s.ts)||s.ts<=0)throw Error('Invalid strategy checkpoint');
   for(const values of [s.opening,s.balances])if(values!==null&&values!==undefined)for(const owner of book.wallets)for(const token of strategyTokens(chain))if(!raw(values[owner]?.[token.address]))throw Error('Incomplete strategy token balances');
  }
  for(const [key,p]of Object.entries(book.positions)){
   const c=STRATEGY_ASSETS[p.chain],tokens=c&&strategyTokens(p.chain);
-  if(!c||key!==p.chain+':'+p.id||!/^\d+$/.test(p.id)||!book.wallets.includes(p.owner)||!address(p.pool)||p.token0===p.token1||![p.token0,p.token1].includes(c.uni)||![p.token0,p.token1].every(a=>tokens.some(t=>t.address===a)))throw Error('Invalid strategy LP identity');
+  if(!c||key!==p.chain+':'+p.id||!/^\d+$/.test(p.id)||!(book.wallets.includes(p.owner)||moved&&p.owner===FORMER_VAULT&&p.chain==='base')||!address(p.pool)||p.token0===p.token1||![p.token0,p.token1].includes(c.uni)||![p.token0,p.token1].every(a=>tokens.some(t=>t.address===a)))throw Error('Invalid strategy LP identity');
  }
  const seen=new Set();
  for(const e of book.events){
   const s=book.chains[e.chain];
   if(!s||!hash(e.hash)||e.id!==e.chain+':'+e.hash||seen.has(e.id)||!hash(e.blockHash)||!Number.isSafeInteger(e.block)||e.block<s.startBlock||e.block>s.cursor||!Number.isSafeInteger(e.index)||e.index<0||!Number.isSafeInteger(e.ts)||e.ts<=0||!Array.isArray(e.moves)||!Array.isArray(e.lp))throw Error('Invalid strategy receipt');
   seen.add(e.id);
-  for(const m of e.moves)if(!strategyTokens(e.chain).some(t=>t.address===m.token)||!address(m.from)||!address(m.to)||!raw(m.raw)||![m.from,m.to].some(o=>book.wallets.includes(o)))throw Error('Invalid strategy token movement');
+  for(const m of e.moves)if(!strategyTokens(e.chain).some(t=>t.address===m.token)||!address(m.from)||!address(m.to)||!raw(m.raw)||![m.from,m.to].some(o=>book.wallets.includes(o)||historicalOwner(book,e.chain,e.block,o)))throw Error('Invalid strategy token movement');
   for(const op of e.lp)if(!book.positions[e.chain+':'+op.id]||!['add','remove','collect','transfer'].includes(op.kind)||op.kind!=='transfer'&&(!raw(op.a0)||!raw(op.a1))||['add','remove'].includes(op.kind)&&!raw(op.liquidity)||op.kind==='transfer'&&(!address(op.from)||!address(op.to))||op.kind==='collect'&&!address(op.recipient))throw Error('Invalid strategy LP action');
-  if(e.trade&&(!['buy','sell'].includes(e.trade.side)||e.trade.verified!==true||!book.wallets.includes(e.trade.owner)||!raw(e.trade.raw)||!finite(e.trade.usd)||e.trade.usd<=0||!Array.isArray(e.trade.quote)||!e.trade.quote.length||e.trade.quote.some(p=>!STRATEGY_ASSETS[e.chain].stables.some(s=>s[1]===p.address&&s[2]===p.decimals)||!/^\-?\d{1,78}$/.test(p.raw))))throw Error('Unverified strategy swap');
+  if(e.trade&&(!['buy','sell'].includes(e.trade.side)||e.trade.verified!==true||!(book.wallets.includes(e.trade.owner)||historicalOwner(book,e.chain,e.block,e.trade.owner))||!raw(e.trade.raw)||!finite(e.trade.usd)||e.trade.usd<=0||!Array.isArray(e.trade.quote)||!e.trade.quote.length||e.trade.quote.some(p=>!STRATEGY_ASSETS[e.chain].stables.some(s=>s[1]===p.address&&s[2]===p.decimals)||!/^\-?\d{1,78}$/.test(p.raw))))throw Error('Unverified strategy swap');
+ }
+ if(moved){
+  const retired=book.retiredVault;
+  if(!Number.isSafeInteger(retired?.block)||retired.block<VAULT_RECEIPTS.at(-1).block||!hash(retired.hash))
+   throw Error('Missing final Vault settlement check');
+  for(const [key,p]of Object.entries(book.positions))if(p.owner===FORMER_VAULT){
+   const proof=retired.owed?.[key];
+   if(proof?.block!==retired.block||proof.a0!=='0'||proof.a1!=='0'||book.owed?.[key])
+    throw Error('Former Vault LP has unverified receivables');
+  }
+  if(book.events.some(e=>e.block>OLD_THROUGH[e.chain]&&e.lp.some(op=>book.positions[e.chain+':'+op.id].owner===FORMER_VAULT)))
+   throw Error('Unexpected activity on a retired LP');
+  if(!book.chains.base||!book.events.some(e=>e.chain==='base'&&e.block===OLD_THROUGH.base&&
+    e.lp.some(op=>op.kind==='remove'&&op.id==='7070560')))throw Error('Missing Vault closing position');
+  for(const r of VAULT_RECEIPTS)if(book.chains.base.cursor>=r.block&&
+    !book.events.some(e=>e.hash===r.hash&&vaultReceipt(e)))throw Error('Missing or invalid Vault transfer receipt');
  }
  for(const [key,o]of Object.entries(book.owed||{}))if(!book.positions[key]||!raw(o.a0)||!raw(o.a1)||!Number.isSafeInteger(o.block)||o.block>book.chains[book.positions[key].chain]?.cursor)throw Error('Invalid strategy receivable snapshot');
  return book;
@@ -35,13 +53,19 @@ export function validateUniStrategy(book){
 export function replayUniStrategy(book){
  validateUniStrategy(book);
  if(!Object.keys(book.chains).length)throw Error('Strategy cash history is syncing.');
+ const moved=migratedVault(book);
+ // Keep three physical inventories during the historical replay. Only two
+ // can contribute to current value. The retiring inventory must empty via
+ // the actual transfers, with basis and unspent proceeds intact.
+ if(moved&&book.chains.base.cursor<VAULT_RECEIPTS.at(-1).block)throw Error('Vault transfers are still syncing.');
  const owners=new Set(book.wallets),wallets={},positions={},settlements=[],funding=[];
+ if(moved)owners.add(FORMER_VAULT);
  let contributedUsd=0,withdrawnUsd=0,originalUsd=0,initialClosed=false,realizedUsd=0;
  const get=(chain,owner,token)=>wallets[chain+':'+owner+':'+token];
  for(const [chain,s]of Object.entries(book.chains)){
   if(s.cursor!==s.head||!s.opening||!s.balances)throw Error('Strategy cash history is syncing.');
   for(const owner of owners)for(const t of strategyTokens(chain)){
-   const q=BigInt(s.opening[owner][t.address]);
+   const q=moved&&owner===FORMER_VAULT?0n:BigInt(s.opening[owner][t.address]);
    if(t.symbol==='UNI'&&q!==0n)throw Error('Earlier UNI purchase cost still needs verification.');
    wallets[chain+':'+owner+':'+t.address]={chain,owner,token:t.address,symbol:t.symbol,decimals:t.decimals,quantity:q,reserve:0n,basisUsd:0};
   }
@@ -60,7 +84,10 @@ export function replayUniStrategy(book){
  const takeBasis=(w,q)=>{if(q>w.quantity)throw Error('UNI movements do not reconcile with wallet inventory.');const basis=w.quantity? w.basisUsd*Number(q)/Number(w.quantity):0;w.quantity-=q;w.basisUsd-=basis;if(w.quantity===0n)w.basisUsd=0;return basis;};
  const events=[...book.events].sort((a,b)=>a.ts-b.ts||a.chain.localeCompare(b.chain)||a.block-b.block||a.index-b.index);
  for(const e of events){
-  const net={};for(const m of e.moves){if(owners.has(m.from))net[m.from+':'+m.token]=(net[m.from+':'+m.token]||0n)-BigInt(m.raw);if(owners.has(m.to))net[m.to+':'+m.token]=(net[m.to+':'+m.token]||0n)+BigInt(m.raw);}
+  const historical=moved&&historicalOwner(book,e.chain,e.block,FORMER_VAULT);
+  const internal=moved&&vaultReceipt(e);
+  const tracked=o=>book.wallets.includes(o)||(historical||internal)&&o===FORMER_VAULT;
+  const net={};for(const m of e.moves){if(tracked(m.from))net[m.from+':'+m.token]=(net[m.from+':'+m.token]||0n)-BigInt(m.raw);if(tracked(m.to))net[m.to+':'+m.token]=(net[m.to+':'+m.token]||0n)+BigInt(m.raw);}
   const outgoing=(token,q,preferred)=>{
    let left=q,basis=0;
    for(const owner of [...owners].sort((a,b)=>Number(b===preferred)-Number(a===preferred))){const k=owner+':'+token,n=net[k]||0n;if(n>=0n)continue;const part=left<-n?left:-n;if(!part)continue;const w=get(e.chain,owner,token);if(part>w.quantity)throw Error('A strategy payment exceeds its verified wallet balance.');
@@ -70,7 +97,7 @@ export function replayUniStrategy(book){
    }if(left)throw Error('Compound UNI operation needs a complete funding proof.');return basis;
   };
   const incoming=(token,q,basis,recipient)=>{
-   if(!owners.has(recipient)){fund(e,basis,'out');return;}
+   if(!tracked(recipient)){fund(e,basis,'out');return;}
    const k=recipient+':'+token;if((net[k]||0n)<q)throw Error('Strategy receipt proceeds do not reconcile.');const w=get(e.chain,recipient,token);w.quantity+=q;if(w.symbol==='UNI')w.basisUsd+=basis;else w.reserve+=q;net[k]-=q;
   };
   if(e.trade){
@@ -88,7 +115,7 @@ export function replayUniStrategy(book){
   for(const op of e.lp){
    const key=e.chain+':'+op.id,meta=book.positions[key];
    const p=positions[key]||=( {key,id:op.id,chain:e.chain,owner:meta.owner,pair:meta.pair,token0:meta.token0,token1:meta.token1,liquidity:0n,basisUsd:0,depositedUsd:0,settledCostUsd:0,proceedsUsd:0,feesUsd:0,realizedUsd:0,pending:[],openedTs:e.ts,closedTs:null} );
-   if(op.kind==='transfer'){if(op.to==='0x'+'0'.repeat(40)){if(p.liquidity||p.pending.some(l=>l.raw>0n))throw Error('Burned LP still has unsettled principal.');p.burned=true;continue;}if(op.from==='0x'+'0'.repeat(40))continue;if(!owners.has(op.from)||!owners.has(op.to))throw Error('Transferred UNI LP requires original cost verification.');p.owner=op.to;continue;}
+   if(op.kind==='transfer'){if(op.to==='0x'+'0'.repeat(40)){if(p.liquidity||p.pending.some(l=>l.raw>0n))throw Error('Burned LP still has unsettled principal.');p.burned=true;continue;}if(op.from==='0x'+'0'.repeat(40))continue;if(!tracked(op.from)||!tracked(op.to))throw Error('Transferred UNI LP requires original cost verification.');p.owner=op.to;continue;}
    const amounts=[BigInt(op.a0),BigInt(op.a1)],tokens=[meta.token0,meta.token1];
    if(op.kind==='add'){
     let basis=0;for(let i=0;i<2;i++)if(amounts[i])basis+=outgoing(tokens[i],amounts[i],meta.owner);
@@ -120,9 +147,17 @@ export function replayUniStrategy(book){
    }
   }
  }
- for(const w of Object.values(wallets))if(w.quantity!==BigInt(book.chains[w.chain].balances[w.owner][w.token]))throw Error('Strategy movements do not reconcile with current token balances.');
+ for(const [key,w] of Object.entries(wallets)){
+  if(moved&&w.owner===FORMER_VAULT){
+   if(w.quantity||w.reserve||w.basisUsd!==0)throw Error('Former Vault inventory did not reconcile.');
+   delete wallets[key];
+  }else if(w.quantity!==BigInt(book.chains[w.chain].balances[w.owner][w.token]))throw Error('Strategy movements do not reconcile with current token balances.');
+ }
+ if(moved&&Object.values(positions).some(p=>p.owner===FORMER_VAULT&&(p.liquidity||p.pending.some(l=>l.raw))))throw Error('Former Vault LP has unsettled principal.');
  const pendingFees=[];
  for(const p of Object.values(positions))if(p.liquidity===0n&&!p.burned){
+  // The migration check already requires the old NFT's final zero receipts.
+  if(moved&&p.owner===FORMER_VAULT)continue;
   const owed=book.owed?.[p.key],meta=book.positions[p.key];
   if(!owed||owed.block!==book.chains[p.chain].head)throw Error('Closed LP fees are still being verified.');
   for(const [i,token]of [meta.token0,meta.token1].entries()){

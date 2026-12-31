@@ -11,6 +11,8 @@ import { lpBookHealth } from './lpbook-health.mjs';
 import { publicReadStats } from '../api/_read-context.mjs';
 
 const source = JSON.parse(readFileSync(new URL('../lpbook.json',import.meta.url)));
+// Start the precedence test from a complete export, including during a wallet switch.
+source.runs.at(-1).behind={base:0,katana:0,robinhood:0};
 let seed = source, now = source.runs.at(-1).ts*1000 + 6*3600000;
 const realClock = Date.now, db = createAgentSQLiteFixture(), origin='https://dashboard.test';
 const privateWorker = createInvestmentWorker(), requests = [];
@@ -56,6 +58,8 @@ try {
   assert.equal(await tick({advance:()=>assert.fail('already fresh')}),'current');
   assert.equal((await get()).headers.get('x-lp-snapshot'),'cloudflare');
   assert.equal(Number((await get()).headers.get('x-lp-automatic-at')),fresh.runs.at(-1).ts);
+  seed={...source,wallets:[source.wallets[0],'0x'+'3'.repeat(40)]};
+  assert.equal((await get()).headers.get('x-lp-snapshot'),'repository','Changing the Vault retires the cached LP snapshot');
   seed={...source,events:[...source.events,{t:'correction'}]};
   assert.deepEqual(await (await get()).json(),seed,'A corrected repository snapshot supersedes the prior replay, even at the same timestamp');
   seed=source;

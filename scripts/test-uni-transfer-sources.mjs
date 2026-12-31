@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {VAULT_CHANGE} from '../vault-config.mjs';
 import {CFG,pad,keccakHex} from '../api/_core.mjs';
 import {UNI_CHAINS} from '../api/_uni-config.mjs';
 import {createUniTransferBatch} from '../api/_uni-transfers.mjs';
@@ -30,7 +31,7 @@ const read=async(method,params)=>{
  throw Error('Unexpected read '+method);
 };
 const readBatch=async filters=>filters.map(f=>entries.flatMap(e=>e.receipt.logs).filter(l=>l.address===base.uni.address&&l.topics[0]===TRANSFER&&BigInt(l.blockNumber)>=BigInt(f.fromBlock)&&BigInt(l.blockNumber)<=BigInt(f.toBlock)&&f.topics.slice(1).every((topics,i)=>!topics||topics.includes(l.topics[i+1]))));
-const fresh=()=>{const b=emptyUniTradeBook();b.chains.base={chainId:8453,uni:base.uni.address,startBlock:58688016,cursor:head,cursorHash:tip.hash,head,ts:tip.ts};return b;},opts={maxWindows:32,readBatch,provePool:async()=>[],readReturnPrice:async()=>5.2,quote:{pool:'0x1261d6c23a2d719e2543d2d51aec87656050b70d'}};
+const fresh=()=>{const b=emptyUniTradeBook();b.vaultChange=VAULT_CHANGE;b.chains.base={chainId:8453,uni:base.uni.address,startBlock:58688016,cursor:head,cursorHash:tip.hash,head,ts:tip.ts};return b;},opts={maxWindows:32,readBatch,provePool:async()=>[],readReturnPrice:async()=>5.2,quote:{pool:'0x1261d6c23a2d719e2543d2d51aec87656050b70d'}};
 const book=fresh();await scanUniFlows(book,base,read,tip,opts);eq(book.trades.length,3,'Complete transfer discovery finds all resolver fills despite another transaction sender');eq(book.flows.length,8,'LP principal changes remain inventory events, not additional trades');eq(book.chains.base.transferCursor,head,'The cursor advances only over complete verified transfer intervals');validUniTradeBook(book);n++;
 for(const trade of book.trades){
  const pending={...trade,verified:false,usd:null,price:null,note:'Swap verification pending'};

@@ -1,6 +1,7 @@
 /* Read-only UNI trade book. Keep the existing sender checkpoints; UNI Transfer
    intervals also discover resolver-filled maker orders. Current inventory and
    bounded historical backfill have independent, hash-verified checkpoints. */
+import {PRIOR_WALLETS,FORMER_VAULT,OLD_THROUGH} from '../vault-config.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import { CFG, encodeAgg3, decodeAgg3, keccakHex, pad } from './_core.mjs';
@@ -83,9 +84,9 @@ const V4_SWAP='0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112
 // Trace the actual UNI transfers in log order. Only the manager (buy) or the
 // tracked wallets (sell) may supply tokens. An intermediary cannot spend its
 // own inventory, leave a shortfall or rely on a later, unrelated transfer.
-function settledUni(transfers,manager,buy) {
-  const source=a=>buy?a===manager:WALLETS.includes(a);
-  const destination=a=>buy?WALLETS.includes(a):a===manager;
+function settledUni(transfers,manager,buy,wallets) {
+  const source=a=>buy?a===manager:wallets.includes(a);
+  const destination=a=>buy?wallets.includes(a):a===manager;
   const balances=new Map(),routers=new Set();
   let received=0n;
   for (const {from,to,raw} of transfers) {
@@ -121,7 +122,7 @@ function transactionPoolKeys(input,ids) {
   }
   return found;
 }
-async function managerSwap(chain,rpc,receipt,transfers,check,tx) {
+async function managerSwap(chain,rpc,receipt,transfers,check,tx,wallets) {
   const manager=V4_MANAGER[chain.key],uni=transfers.filter(t=>t.token===chain.uni.address);
   const legs=uni.filter(t=>t.raw&&(t.from===manager||t.to===manager));
   const delta=legs.reduce((s,t)=>s+(t.from===manager?t.raw:-t.raw),0n);
@@ -142,7 +143,7 @@ async function managerSwap(chain,rpc,receipt,transfers,check,tx) {
   }
   if (!active.length) return false;
   check.reason='v4_wallet_path_mismatch';
-  if (!settledUni(uni,manager,delta>0n)) return false;
+  if (!settledUni(uni,manager,delta>0n,wallets)) return false;
   check.reason='v4_amount_mismatch';
   if (swaps.length===1&&legs.length===1) return active[0].amounts.includes(delta);
 
@@ -167,11 +168,16 @@ async function managerSwap(chain,rpc,receipt,transfers,check,tx) {
   check.reason='v4_amount_mismatch';
   return delta===active.reduce((sum,{id,amounts})=>sum+(amounts[indices.get(id)]??0n),0n);
 }
+// Historical order verification uses the pair that executed the trade.
+function receiptWallets(chain,receipt,transfers) {
+  return Number(receipt.blockNumber)<=OLD_THROUGH[chain.key]&&transfers.some(t=>
+    t.token===chain.uni.address&&(t.from===FORMER_VAULT||t.to===FORMER_VAULT)) ? PRIOR_WALLETS : WALLETS;
+}
 export async function poolProof(chain, rpc, receipt, checks, tx) {
-  const transfers=uniTransfers(receipt);
+  const transfers=uniTransfers(receipt),wallets=receiptWallets(chain,receipt,transfers);
   // A proven direct swap needs no archive call. Do not mark any underlying
   // pool as verified on the strength of a router execution.
-  if (tx&&directRouterSwap(chain,new Set(WALLETS),receipt,tx,transfers)) return [];
+  if (tx&&directRouterSwap(chain,new Set(wallets),receipt,tx,transfers)) return [];
   const emitters=[...new Set(receipt.logs.filter(l=>SWAPS.has(l.topics?.[0])
     &&transfers.some(t=>t.token===chain.uni.address&&[t.from,t.to].includes(l.address.toLowerCase()))).map(l=>l.address.toLowerCase()))];
   const block=Number(BigInt(receipt.blockNumber)),verified=[];
@@ -179,7 +185,7 @@ export async function poolProof(chain, rpc, receipt, checks, tx) {
     const check={pool,reason:'pool_metadata_unavailable'};
     if (checks&&checks.length<8) checks.push(check);
     if (pool===V4_MANAGER[chain.key]) {
-      if (await managerSwap(chain,rpc,receipt,transfers,check,tx)) { check.reason='verified'; verified.push(pool); }
+      if (await managerSwap(chain,rpc,receipt,transfers,check,tx,wallets)) { check.reason='verified'; verified.push(pool); }
       continue;
     }
     const r=await multi(rpc,['0xc45a0155','0x0dfe1681','0xd21220a7','0xddca3f43'].map(data=>({to:pool,data})),block);
@@ -227,9 +233,10 @@ export async function tradeFromUniReceipt(chain,rpc,{receipt,tx,ts},diagnostic) 
     ||!Array.isArray(receipt.logs)||receipt.logs.some(l=>l.removed||l.blockHash!==receipt.blockHash
       ||l.transactionHash!==receipt.transactionHash||Number(l.blockNumber)!==Number(receipt.blockNumber)))
     throw Error('UNI execution receipt changed');
-  const verifiedOrders=await verifyUniOrders(chain,WALLETS,rpc,receipt,tx);
+  const wallets=receiptWallets(chain,receipt,uniTransfers(receipt));
+  const verifiedOrders=await verifyUniOrders(chain,wallets,rpc,receipt,tx);
   const verifiedPools=verifiedOrders.length?[]:await poolProof(chain,rpc,receipt,diagnostic?.pools,tx);
-  return receiptUniTrade({chain,wallets:WALLETS,receipt,transaction:tx,ts,verifiedOrders,verifiedPools}).trade;
+  return receiptUniTrade({chain,wallets,receipt,transaction:tx,ts,verifiedOrders,verifiedPools}).trade;
 }
 // Confirmation can add proof and previously missing cost only. All original
 // execution amounts, hashes, gas, ordering and times remain immutable.
@@ -310,6 +317,9 @@ export async function advanceUniTrades(input, { maxWindows = 2, rpcFactory, now 
       })));
       const endCounts = await counts(head);
       let current = await counts(state.cursor);
+      // A Vault replacement invalidates the retired wallet nonce. Re-read
+      // both counters at the hash-checked cursor before continuing.
+      if(!state.nonces)state.nonces=Object.fromEntries(WALLETS.map((owner,i)=>[owner,current[i]]));
       if (state.nonces && WALLETS.some((owner, i) => state.nonces[owner] !== current[i])) throw Error('UNI wallet checkpoint changed');
       for (let n = 0; state.cursor < head && n < maxWindows; n++) {
         if (endCounts.some((value, i) => value < current[i])) throw Error('UNI wallet nonce decreased');

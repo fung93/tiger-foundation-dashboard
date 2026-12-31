@@ -93,6 +93,10 @@ const live=structuredClone(book),position=live.positions[first.id];
 Object.assign(position,{status:'open',liq:'1000',withdrawals:[]});
 const mark={ts:position.opened_ts+22*3600,pp:{[first.id]:10},pos:{[first.id]:{[position.t0]:1,[position.t1]:2}}};
 live.fee_series=[mark];live.apr_series=[];
+if(!live.wallets.includes(position.wallet)){
+  assert.equal(comparePredictions([quote],buildUniFeeHistory(live))[0].match,null,'The retired wallet cannot supply live fees');
+  position.wallet=live.wallets[1];
+}
 const open=buildUniFeeHistory(live),matched=comparePredictions([quote],open)[0].match;
 assert.equal(matched.full,null);near(matched.first.earned,quote.usd0+2*quote.usd1);
 near(matched.first.expected,quote.daily*22/24);

@@ -25,7 +25,8 @@ export const KAT = '0x7f1f4b4b29f5058fa32cc7a97141b8d7e5abdc2d';
 export const KAT_DECIMALS = 18;
 export const KAT_POOL = '0x10045367e619caae6f60cc80046c43c6cd55f629';   /* Sushi KAT/vbUSDC 0.05%: vbUSDC token0 (6), KAT token1 (18) */
 export const ETH_POOL = '0x2a2c512beaa8eb15495726c235472d82effb7a6b';   /* vbUSDC token0 (6), vbETH token1 (18): prices the gas */
-export const WALLETS = ['0xb378207ab46aa2105eb1cb94ae8a5bab57316de1', '0x4da1d0d5f7b123364d7580f19b716de2ed4e9770'];
+import {ACTIVE_WALLETS} from './vault-config.mjs';
+export const WALLETS = ACTIVE_WALLETS;
 /* The same verified reset is shared by the browser, API and scheduled writer. */
 export const START = KAT_TRACKING_START;
 export const STABLES = {

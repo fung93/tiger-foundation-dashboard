@@ -44,7 +44,7 @@ Telegram credentials; the financial readers and public ledgers remain independen
 | Wallet | Address | Notes |
 |---|---|---|
 | Main | `0xb378207ab46aa2105eb1cb94ae8a5bab57316de1` | Katana, Robinhood Chain, Arc |
-| Second, "Tiger Vault" | `0x4da1d0d5f7b123364d7580f19b716de2ed4e9770` | Counted like any wallet in the chain breakdown; holds the WETH/USDG LP #1458357 |
+| Second, "Tiger Vault" | `0x077ab60f6fe42800fc637de3ee9a2358a80e6888` | Active Tiger Vault from 31 Dec 2026. Historical positions retain their original owner. |
 | Solana | `GSMtKVYnxLbhfGQUBkdYW5npnu1LWP58ruBxVya5VM4B` | |
 
 ### Chains
@@ -1103,6 +1103,11 @@ More traps and the money maths, written for agents, are in
 before touching a chain reader.
 
 ---
+
+### Tiger Vault replacement on 31 December 2026
+
+- Use the active pair in `vault-config.mjs`. The retired Vault remains the owner on its old LP, trade and cash receipts.
+- Base UNI/USDC #7070560 was closed before the move. Two verified transfers carried its funds to the new Vault. Keep the existing basis and count each receipt once. Match full addresses, amounts, contracts and transaction hashes. Lookalike dust receipts sent to the retired wallet have no place in the new balances.
 
 ## 6. Git, deploy, and the rules around them
 

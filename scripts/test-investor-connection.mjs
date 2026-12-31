@@ -7,9 +7,11 @@ import {scheduledReview,scheduledCheck,INVESTOR_PATH} from '../api/_investor.mjs
 import {meterKey} from '../api/_agent-openai.mjs';
 import {verifyChatRelease} from './verify-cloudflare.mjs';
 
-const origin='https://example.test',now=Date.now();
-const clock=()=>now;
+const origin='https://example.test';
 for(const kind of ['good','denied','mismatch','paused','budget','missing']){
+  // SQLite also checks real elapsed time. Start each independent scenario
+  // at its own wall time so earlier scenarios cannot expire its locks.
+  const now=Date.now(),clock=()=>now;
   const db=createAgentSQLiteFixture();
   try{
     let paid=0,params;
@@ -35,7 +37,7 @@ for(const kind of ['good','denied','mismatch','paused','budget','missing']){
     const service=createInvestmentWorker(opts),store=createInvestorStore(db.db,{now:clock});
     const fetcher=async url=>{
       const path=new URL(url).pathname;
-      if(path==='/agent.html')return new Response('<div id="chatPanel"></div><button id="bell"></button><div id="notifications"></div>agent.js?v=249');
+      if(path==='/agent.html')return new Response('<div id="chatPanel"></div><button id="bell"></button><div id="notifications"></div>agent.js?v=250');
       if(path==='/investor-chat.mjs')return new Response('export function installChat(){}');
       return service.fetch(new Request(url),env);
     };
@@ -51,7 +53,7 @@ for(const kind of ['good','denied','mismatch','paused','budget','missing']){
     const result=await verifyChatRelease({origin,fetcher,attempts:1});
     const called=['good','denied','mismatch'].includes(kind);
     assert.equal(paid,called?1:0);
-    assert(result.ok&&result.groundedChat&&result.lpRangeComparisons&&result.automaticLearning&&result.notifications);
+    assert(result.ok&&result.groundedChat&&result.lpRangeComparisons&&result.defiDecisions&&result.lpRangeChoice&&result.automaticLearning&&result.notifications);
     assert.equal(result.openaiVerified,['missing','paused'].includes(kind)?null:kind==='good');
     assert.equal(await store.get('conversation:v1'),null);
     if(called)assert.equal(await store.get(meterKey(now)),1);

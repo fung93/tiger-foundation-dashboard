@@ -13,6 +13,7 @@
    ========================================================================== */
 
 import '../rpc-reader.js';
+import {ACTIVE_WALLETS,VAULT_WALLET} from '../vault-config.mjs';
 import { BASE } from '../base-config.mjs';
 import {KATANA_ASSETS,KATANA_USD_POOLS} from './_katana-config.mjs';
 import {publicReadFetch,requestResource,peerHealth,rpcSources,safeRpcMessage} from './_read-context.mjs';
@@ -28,10 +29,7 @@ export const CFG = {
   baseRpc: BASE.rpcs[0],
   /* Every wallet the LP book follows. Add one here and both chains are scanned for it;
      a label, if given, is what the page shows instead of the shortened address. */
-  wallets: [
-    { address: '0xb378207ab46aa2105eb1cb94ae8a5bab57316de1', label: '' },
-    { address: '0x4da1d0d5f7b123364d7580f19b716de2ed4e9770', label: '' },
-  ],
+  wallets: ACTIVE_WALLETS.map(address=>({address,label:''})),
   multicall: '0xcA11bde05977b3631167028862bE2a173976CA11',
   npm: '0x2659C6085D26144117D904C46B48B6d180393d27',
   factory: '0x203e8740894c8955cB8950759876d7E7E45E04c1',
@@ -2745,7 +2743,7 @@ async function fablesWindow(book, ch, a, b, tsCache, walletTopics) {
    answer is not money that left the vault.
    ========================================================================== */
 export const VAULT = {
-  address: '0x4da1d0d5f7b123364d7580f19b716de2ed4e9770',
+  address: VAULT_WALLET,
   /* what to look for on each chain beside its LP positions: the native gas coin, and
      the tokens worth checking. A token not listed here is not counted — add it. */
   chains: {

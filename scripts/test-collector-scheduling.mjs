@@ -1,3 +1,4 @@
+import {VAULT_WALLET,FORMER_VAULT} from '../vault-config.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -47,10 +48,10 @@ const due = steps.find(step => step.includes('\n        id: due\n'));
 const gate = due.split('\n        run: |\n')[1].replace(/^          /gm, '');
 const directory = mkdtempSync(join(tmpdir(), 'collector-scheduling-'));
 const now = Date.parse('2026-12-05T07:30:00Z');
-function fixture({event = 'schedule', dataAge = 0, lpAge = 0, behind = 0, errors = {}, lpOnly = false} = {}) {
+function fixture({event = 'schedule', dataAge = 0, lpAge = 0, behind = 0, errors = {}, lpOnly = false, vault = VAULT_WALLET} = {}) {
   const run = {ts: now/1000 - lpAge, behind: {katana: 0, robinhood: 0, base: behind}, errors};
   writeFileSync(join(directory, 'lpbook.json'), JSON.stringify({runs: [run]}));
-  writeFileSync(join(directory, 'data.json'), JSON.stringify({last_updated: new Date(now - dataAge*1000).toISOString()}));
+  writeFileSync(join(directory, 'data.json'), JSON.stringify({vault:{address:vault},last_updated: new Date(now - dataAge*1000).toISOString()}));
   writeFileSync(join(directory, 'outputs'), '');
   execFileSync('bash', ['-e', '-c', gate], {cwd: directory, env: {
     PATH: process.env.PATH, NODE_OPTIONS: '--require=./clock.cjs', GITHUB_OUTPUT: 'outputs',
@@ -61,6 +62,7 @@ function fixture({event = 'schedule', dataAge = 0, lpAge = 0, behind = 0, errors
 
 try {
   mkdirSync(join(directory, 'scripts'));
+  writeFileSync(join(directory,'vault-config.mjs'),readFileSync(new URL('../vault-config.mjs',import.meta.url)));
   const health = new URL('./lpbook-health.mjs', import.meta.url).href;
   writeFileSync(join(directory, 'scripts/lpbook-health.mjs'), 'export {lpBookHealth} from '+JSON.stringify(health));
   writeFileSync(join(directory, 'clock.cjs'), 'Date.now = () => '+now);
@@ -71,10 +73,11 @@ try {
   assert.deepEqual(fixture({event: 'workflow_run', behind: 1}), lp, 'A new but unfinished scan retries immediately');
   assert.deepEqual(fixture({errors: {base: 'timeout'}}), lp, 'A source failure retries immediately');
   assert.deepEqual(fixture({dataAge: 19800}), {lp: 'false', go: 'true'}, 'Full refresh is due at 5.5 hours');
+  assert.deepEqual(fixture({event:'push',vault:FORMER_VAULT}),{lp:'true',go:'true'},'A replacement Vault refreshes both checkpoints immediately');
   assert.deepEqual(fixture({event: 'push', dataAge: 20000}), lp, 'Collector releases immediately refresh just LP history');
   assert.deepEqual(fixture({event: 'workflow_dispatch'}), {lp: 'true', go: 'true'}, 'Manual full refresh bypasses age checks');
   assert.deepEqual(fixture({event: 'workflow_dispatch', lpOnly: true, dataAge: 19801}), lp, 'Manual LP-only stays scoped even if full data is due');
 } finally {
   rmSync(directory, {recursive: true, force: true});
 }
-console.log('Four collector queues and nine dashboard scheduling fixtures passed.');
+console.log('Four collector queues and ten dashboard scheduling fixtures passed.');

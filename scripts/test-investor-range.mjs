@@ -10,7 +10,7 @@ import {mytDayAndTime} from '../api/_agent-notifications.mjs';
 import {INVESTOR_PATH} from '../api/_investor.mjs';
 import {createInvestmentWorker} from '../cloudflare/worker.mjs';
 import {createDashboardWorker} from '../cloudflare/web/worker.mjs';
-import {compareRange,rangeAnswer,rangeRequest} from '../api/_investor-range.mjs';
+import {compareRange,rangeAnswer,rangeRequest,rangeChains,selectBand} from '../api/_investor-range.mjs';
 import {snapRange,priceAtTick} from '../strategy-core.mjs';
 import {installAnalyst} from '../agent-analyst.mjs';
 
@@ -36,7 +36,7 @@ const fixture=createAgentSQLiteFixture(),store=createInvestorStore(fixture.db,{n
 const env={INVESTOR_ORIGIN:origin,INVESTOR_DB:fixture.db,INVESTOR_START_ON_DEPLOY:'true',
   INVESTOR_ACCESS_KEY:'private-range-fixture-access-key',INVESTOR_OPENAI_KEY:'private-range-fixture-model-key'};
 let cookie='',reads=0,loans=0,offline=false,mode='full';
-const model=[];
+const model=[],historyReads=[];
 const fetcher=async (url,init)=>{
   if(url==='https://api.openai.com/v1/responses'){
     model.push(JSON.parse(init.body));
@@ -59,6 +59,7 @@ const fetcher=async (url,init)=>{
   if(path.pathname==='/api/uni'){
     if(mode==='missing')return new Response('{}',{status:503});
     const chain=path.searchParams.get('chain');
+    if(chain)historyReads.push(chain);
     if(chain)return mode==='full'?Response.json({...uni,pools:uni.pools.filter(p=>p.chain===chain)}):new Response('{}',{status:503});
     if(path.searchParams.get('view')==='live')return Response.json({...uni,pools:[{...pool,
       status:'partial',feeWindow:null,tradingWindow:null,feeHistoryRetained:true}]});
@@ -100,6 +101,7 @@ try{
   assert.equal(first.range.positionsVerified,true);
   assert.equal(first.range.matchingPool,true);
   assert.equal(first.range.feePct,.3);
+  assert.equal(first.rangePick,true);
   assert.equal(first.range.position.pair,'UNI / USDC');
   assert.equal(first.range.position.lower,priceAtTick(upperTick,pool));
   assert.equal(first.range.position.upper,priceAtTick(lowerTick,pool));
@@ -113,17 +115,40 @@ try{
   assert.equal(wide.upper,ticks.upperPrice);
   assert(wide.downside<0&&wide.downside>narrow.downside);
   assert(wide.daily>0&&narrow.daily>0);
-  assert.match(first.answer,/USDC per UNI/);
+  assert.deepEqual(historyReads,['base']);
+  assert.deepEqual(first.range.choice,{goal:'room',width:20});
+  assert.match(first.answer,/^For a later reset, I’d pick .+ USDC per UNI\./);
+  assert.match(first.answer,/Wait before adding liquidity/);
+  assert.match(first.answer,/loan health .+ is below the minimum .+ now/);
+  assert.match(first.answer,/Only this band covers both/);
   assert.match(first.answer,/Your range/);
   if(inRange&&first.range.position.lower<wide.lower&&first.range.position.upper<wide.upper)
-    assert.match(first.answer,/bigger rise but a smaller fall/);
+    assert.match(first.answer,/Room to rise .*% → .*% · room to fall .*% → .*%/);
   assert.match(first.answer,/±20%[\s\S]+±10%/);
-  assert.doesNotMatch(first.answer,/1\.5\b|phishing|no specific|health/i);
+  assert.doesNotMatch(first.answer,/Target health above 1\.5|phishing|no specific/i);
   assert.equal(first.budget.monthlyUsd,10);
   assert.equal(first.budget.reservedUsd,.02);
   assert.equal(model.length,1);
   assert(first.facts.some(f=>f.source==='LP Guide'));
-  const clear={...first.evidence,gate:'clear'};
+  const again=await ask('Which one would you pick?');
+  assert.equal(model.length,2);
+  assert.equal(again.budget.reservedUsd,.04);
+  assert.equal(reads,3);
+  assert.equal(loans,2);
+  assert.equal(again.range.choice.width,20);
+  assert.deepEqual(again.range.scenarios,first.range.scenarios);
+  const clear={...first.evidence,gate:'clear',range:{...first.range,loanWarning:null,position:null}};
+  assert.match(rangeAnswer(clear,'',false,now),/^I’d choose/);
+  const existing={...first.range.position,lower:pool.price*.5,upper:pool.price*1.5,inRange:true};
+  assert.match(rangeAnswer({...clear,range:{...clear.range,position:existing}},'',false,now),/^I’d keep your current range/);
+  assert.match(rangeAnswer({...clear,range:{...clear.range,accountUntil:now}},'',false,now),/Market comparison only/);
+  assert.deepEqual(selectBand([narrow,wide],pool.price,'room'),{width:20,goal:'room'});
+  assert.deepEqual(selectBand([{...wide,daily:2},{...narrow,daily:5}],pool.price,'fees'),{width:10,goal:'fees'});
+  assert.deepEqual(selectBand([{...wide,daily:null},{...narrow,daily:5}],pool.price,'fees'),{width:20,goal:'room'});
+  assert.equal(rangeRequest('Which UNI/USDC range gives the highest fees?').goal,'fees');
+  assert.equal(rangeRequest('Compare UNI/USDC ranges').compare,true);
+  assert.equal(rangeRequest('Which one?',{...first,forgotten:true}),null);
+  assert.equal(rangeRequest('How about ETH?',first),null);
   const explanation='The wider band fits a lower-maintenance approach because the price has farther to travel before fees stop.';
   assert(rangeAnswer(clear,explanation,false,now).includes(explanation));
   assert.doesNotMatch(rangeAnswer(clear,'No specific open LP position was recorded at this price.',false,now),/was recorded/);
@@ -143,6 +168,7 @@ try{
   mode='missing';
   const missing=await ask();
   assert(!missing.range.available);
+  assert.equal(missing.rangePick,false);
   assert.match(missing.answer,/couldn’t verify/);
   assert.doesNotMatch(missing.answer,/±|health|USDC per UNI|\$[0-9]/);
   assert.doesNotMatch(rangeAnswer(first.evidence,'',false,now+91000),/±|USDC per UNI/);
@@ -156,6 +182,15 @@ try{
   for(const corrupt of [{block:pool.block-1},{price:pool.price*2},{retained:true},{token0:{...pool.token0,address:pool.token1.address}}])
     assert(!compare({views:[{...uni,pools:[{...pool,...corrupt}]}]}).available);
   assert(!compare({now:now+91000}).available);
+  assert.deepEqual(rangeChains(target,null,now),['base','bnb']);
+  assert.deepEqual(rangeChains(target,{...uni,pools:[pool]},now),['base']);
+  const partial={...pool,status:'partial',tradingWindow:null,tradingRetained:true,fees24hUsd:null,
+    feeWindow:{...pool.feeWindow,method:'fee_growth'}};
+  const withQuote=p=>compare({views:[{...uni,pools:[p]}]});
+  assert(withQuote(partial).scenarios.every(s=>s.daily>0));
+  for(const bad of [{feeHistoryRetained:true},{feeWindow:null},{feeWindow:{...pool.feeWindow,method:'unsupported'}},{feeWindow:{...pool.feeWindow,toBlock:pool.block-1}},
+    {feeWindow:{...pool.feeWindow,toTs:pool.at-1}},{feeWindow:{...pool.feeWindow,verified:false}}])
+    assert(withQuote({...partial,...bad}).scenarios.every(s=>s.daily===null));
   assert(compare({policy:{constraints:{allowedAnalysisTypes:['lending']}}}).restricted);
 
   // A stale recommendation must leave a readable dated explanation, while

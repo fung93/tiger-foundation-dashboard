@@ -1,5 +1,7 @@
 /* Read-only production probe. Logs status/source metadata, never response bodies,
    balances, credentials or owner conversations. No schedule or collector. */
+import {migratedVault,VAULT_WALLET,FORMER_VAULT,VAULT_RECEIPTS} from '../vault-config.mjs';
+import {replayUniStrategy} from '../uni-strategy-core.mjs';
 import {freshVkatHoldings,validCompounds} from '../vkat-core.mjs';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
@@ -28,9 +30,20 @@ const currentTrades=(v,key)=>v.scope?.length===1&&v.scope[0]===key&&v.coverage?.
   &&v.coverage[key].remainingBlocks===0&&!v.errors?.[key]&&pricedTrades(v,key);
 const agentStatus='/api/agent-investor?action=status';
 const readinessFlag = value => typeof value === 'boolean' ? value : null;
+// Reject a healthy-looking response served from a previous wallet registry.
+// Replay the actual two receipts without logging addresses or financial data.
+function currentVaultStrategy(v){
+  try{
+    if(v.complete!==true||!migratedVault(v.book))return false;
+    const state=replayUniStrategy(v.book);
+    return state.wallets.some(w=>w.owner===VAULT_WALLET)
+      && !state.wallets.some(w=>w.owner===FORMER_VAULT)
+      && ![...state.funding,...state.settlements].some(f=>VAULT_RECEIPTS.some(r=>r.block===f.block&&r.hash===f.hash));
+  }catch{return false;}
+}
 export const CHECKS=[
   [agentStatus,v=>v.configured===true&&v.authenticated===false&&v.readiness?.analyst===true],
-  ['/lpbook.json',v=>Number.isSafeInteger(v.runs?.at(-1)?.ts)&&Date.now()-v.runs.at(-1).ts*1000>=-60000
+  ['/lpbook.json',v=>migratedVault(v)&&v.positions?.['base:7070560']?.status==='closed'&&Number.isSafeInteger(v.runs?.at(-1)?.ts)&&Date.now()-v.runs.at(-1).ts*1000>=-60000
     &&Date.now()-v.runs.at(-1).ts*1000<=90*60000&&!Object.keys(v.runs.at(-1).errors||{}).length
     &&['katana','robinhood','base'].every(chain=>v.runs.at(-1).behind?.[chain]===0)],
   ['/api/morpho',v=>v.full===true&&Array.isArray(v.markets)&&v.markets.length===4],
@@ -43,13 +56,13 @@ export const CHECKS=[
   ['/api/uni?view=market',v=>v.complete===true&&v.schemaVersion==='uni-market-view-v1'],
   [historyUni('base'),v=>currentTrades(v,'base')],
   [historyUni('bnb'),v=>currentTrades(v,'bnb')],
-  ['/api/uni?view=strategy',v=>v.complete===true&&!!v.book],
+  ['/api/uni?view=strategy',currentVaultStrategy],
   ['/api/lpbook?scope=uni',v=>v.uni?.complete===true],
   ['/api/lpbook?view=base-portfolio',v=>v.complete===true&&v.schemaVersion==='base-portfolio-v1'],
   ['/api/lpbook',v=>!!v.health&&!Object.keys(v.health.errors||{}).length
     &&!(v.health.unread||[]).length&&!(v.health.unpriced||[]).length
     &&Object.values(v.health.behind||{}).every(n=>n===0)],
-  ['/api/vault',v=>v.complete===true],
+  ['/api/vault',v=>v.complete===true&&v.address===VAULT_WALLET],
   ['/api/lp',v=>Array.isArray(v.positions)&&!(v.errors||[]).length],
   ['/api/fables',v=>Array.isArray(v.lps)&&Array.isArray(v.locks)],
   ['/api/strategy',v=>v.health?.complete===true&&Number.isFinite(v.at)&&Date.now()/1000-v.at<=150&&v.at<=Date.now()/1000+30
@@ -121,7 +134,7 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=guideCh
         ownerConfigured:readinessFlag(value?.readiness?.owner),storageConfigured:readinessFlag(value?.readiness?.storage),
         reviewInputs:readinessFlag(value?.readiness?.reviewInputs),
         automaticLearning:readinessFlag(value?.readiness?.automaticLearning),notifications:readinessFlag(value?.readiness?.notifications),
-        lpRangeComparisons:readinessFlag(value?.readiness?.lpRangeComparisons),
+        defiDecisions:readinessFlag(value?.readiness?.defiDecisions),lpRangeChoice:readinessFlag(value?.readiness?.lpRangeChoice),lpRangeComparisons:readinessFlag(value?.readiness?.lpRangeComparisons),
         groundedChat:readinessFlag(value?.readiness?.groundedChat),chatAvailable:readinessFlag(value?.readiness?.chat),openaiVerified:readinessFlag(value?.readiness?.openaiVerified),
         openaiKeyPresent:readinessFlag(value?.readiness?.openaiKey),recentTick:readinessFlag(value?.readiness?.recentTick)}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
@@ -194,18 +207,18 @@ export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=2
     if(!page)try{
       const html=await read('/agent.html');
       const module=html.includes('id="chatPanel"')&&html.includes('id="bell"')&&html.includes('id="notifications"')&&
-        !html.includes('id="tabLearning"')&&!html.includes('id="answerMode"')&&!html.includes('id="analystFocus"')&&html.includes('agent.js?v=249')&&await read('/investor-chat.mjs?v=249');
+        !html.includes('id="tabLearning"')&&!html.includes('id="answerMode"')&&!html.includes('id="analystFocus"')&&html.includes('agent.js?v=250')&&await read('/investor-chat.mjs?v=250');
       page=!!module&&module.includes('export function installChat');
     }catch{}
     service=await probe(agentStatus,{origin,fetcher,timeoutMs:8000});
-    if(page&&service.chatAvailable&&service.groundedChat&&service.lpRangeComparisons&&service.automaticLearning&&service.notifications&&service.reviewInputs===true)break;
+    if(page&&service.chatAvailable&&service.groundedChat&&service.defiDecisions&&service.lpRangeChoice&&service.lpRangeComparisons&&service.automaticLearning&&service.notifications&&service.reviewInputs===true)break;
     if(i+1<attempts)await pause(15000);
   }
   return {path:'/agent.html',chatPage:page,groundedChat:service?.groundedChat===true,service:service?.chatAvailable===true,owner:service?.ownerConfigured===true,
     keyPresent:service?.openaiKeyPresent===true,openaiVerified:service?.openaiVerified??null,
-    lpRangeComparisons:service?.lpRangeComparisons===true,reviewInputs:service?.reviewInputs??null,
+    defiDecisions:service?.defiDecisions===true,lpRangeChoice:service?.lpRangeChoice===true,lpRangeComparisons:service?.lpRangeComparisons===true,reviewInputs:service?.reviewInputs??null,
     automaticLearning:service?.automaticLearning===true,notifications:service?.notifications===true,
-    ok:page&&service?.ok===true&&service.chatAvailable===true&&service.groundedChat===true&&service.lpRangeComparisons===true&&service.automaticLearning===true&&service.notifications===true};
+    ok:page&&service?.ok===true&&service.chatAvailable===true&&service.groundedChat===true&&service.defiDecisions===true&&service.lpRangeChoice===true&&service.lpRangeComparisons===true&&service.automaticLearning===true&&service.notifications===true};
 }
 
 export function reportProbe(result,{log=console.log,actions=process.env.GITHUB_ACTIONS==='true',level}={}){
@@ -223,7 +236,7 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const firstTickDeadline=Date.now()+310000;
   // The public and private Workers deploy independently. Check both without
   // starting an owner session or spending any of the monthly allowance.
-  const chatCheck=ready&&version==='tiger-v249'&&WEBSITE===VERIFICATION_WEBSITES[0]?
+  const chatCheck=ready&&version==='tiger-v250'&&WEBSITE===VERIFICATION_WEBSITES[0]?
     verifyChatRelease().then(result=>{
       reportProbe(result,{level:result.ok&&result.reviewInputs!==true?'warning':undefined});
       return result;
