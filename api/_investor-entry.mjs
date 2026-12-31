@@ -6,7 +6,7 @@ import {PAPER_USD} from './_agent-opportunities.mjs';
 
 const stable=/\b(USDC|USDT|USDbC|DAI)\b/i;
 const single=/\b(?:(?:single|one|1)[ -]?side[d]?|single[ -]?token|without (?:a )?swap|no swap)\b|单边|单币|不换币/i;
-const explicitBounds=/(?:^|[^\d.])\$?(\d+(?:\.\d+)?)\s*(?:to|[-–—]|至|到)\s*\$?(\d+(?:\.\d+)?)(?![\d.%])/i;
+const explicitBounds=/(?:^|[^\d.])\$?(\d+(?:\.\d+)?)\s*(?:to|[-–—]|至|到)\s*\$?(\d+(?:\.\d+)?)(?![\d%]|\.\d)/i;
 function funding(q){
   // The pair name alone never tells us which asset the owner has.
   const assets=q.replace(/\b(?:uni\s*[/／-]\s*(?:usdc|usdt|usdbc|dai)|(?:usdc|usdt|usdbc|dai)\s*[/／-]\s*uni)\b/ig,'pool');
@@ -49,8 +49,8 @@ export function entryRequest(question,{prior,quote,chain,fee,capital}){
   if(!same&&prior?.side&&!side&&!single.test(q))return;
   const mode=side||(same&&prior.side)||'unspecified';
   const bounds=requested?[Number(requested[1]),Number(requested[2])]:undefined;
-  const limit=wait&&!bounds?q.match(/(?:to|until|at|hits?|reaches|reach|above|below|涨到|等到|跌到)\s*\$?(\d+(?:\.\d+)?)(?![\d.%])/i):null;
-  const scenario=q.match(/(?:\b(?:price|spot)(?: now)?(?: is)?(?: about| around)?|现价(?:是)?)\s*\$?(\d+(?:\.\d+)?)(?![\d.%])/i);
+  const limit=wait&&!bounds?q.match(/(?:to|until|at|hits?|reaches|reach|above|below|涨到|等到|跌到)\s*\$?(\d+(?:\.\d+)?)(?![\d%]|\.\d)/i):null;
+  const scenario=q.match(/(?:\b(?:price|spot)(?: now)?(?: is)?(?: about| around)?|现价(?:是)?)\s*\$?(\d+(?:\.\d+)?)(?![\d%]|\.\d)/i);
   // Remove quoted prices first. A dollar sign on an edge is not a budget.
   const budget=requested?q.replace(requested[0],' ').match(/\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:usdc?\b|美元)/i):null;
   const amount=budget?Number(budget[1]||budget[2]):capital!==null&&(!price&&!wait||capitalChange)&&!requested?capital:null;
@@ -59,7 +59,7 @@ export function entryRequest(question,{prior,quote,chain,fee,capital}){
     prior?.side&&requirement?'clarify':amount!==null?'amount':'entry';
   return {quote:token,chain:chain||(same?prior.chain:undefined),fee:fee??(same?prior.fee:null),
     capital:amount??(same?prior.capital:PAPER_USD),goal:'entry',compare:false,side:mode,
-    intent,bounds,scenario:scenario?Number(scenario[1]):undefined,
+    intent,bounds,asksToken:/\b(?:need|require|must)\b|需要/i.test(q),scenario:scenario?Number(scenario[1]):undefined,
     limit:limit?Number(limit[1]):same&&mode===prior.side&&['price','clarify','wait'].includes(intent)?prior.limit:undefined};
 }
 
@@ -111,22 +111,27 @@ export function entryAnswer(r,current,gate,zh,commentary){
   const spot=fmt(r.spot),unit=quote+t(' per UNI',' / UNI');
   const bounds=fmt(e.lower)+'–'+fmt(e.upper);
   const pool=(r.chain==='bnb'?'BNB Chain':'Base')+' '+r.feePct+'%';
-  const example=t('On '+pool+', '+bounds+' '+unit+' takes only '+asset+' at the pool price of '+spot+'. No '+other+' is needed upfront.',
+  const example=t('For '+pool+', I’d model '+bounds+' '+unit+'. At '+spot+', the entire deposit is '+asset+'. You need zero '+other+' upfront.',
     pool+' 的池价为 '+spot+'，区间 '+bounds+' '+unit+' 可以只存 '+asset+'，无需 '+other+'。');
   const trigger=stableOnly?t('falls below ','跌破 '):t('rises above ','涨过 ');
   const edge=fmt(stableOnly?e.upper:e.lower),exit=fmt(stableOnly?e.lower:e.upper);
-  const waiting=t('Swap fees are $0 until UNI '+trigger+edge+' and trades occur in range.',
+  const waiting=t('You earn $0 in swap fees until UNI '+trigger+edge+' and trades occur inside the range.',
     '初始手续费为 $0。UNI '+trigger+edge+' 进入区间且发生交易后，才有手续费。');
   const lines=[];
   const beyond=Number.isFinite(e.roundedLimit)&&(stableOnly?e.roundedLimit>r.spot:e.roundedLimit<r.spot);
   if(intent==='wait'){
+    if(beyond&&r.scenario>0&&stableOnly&&limit>r.scenario){
+      return t('No, you don’t need a rally to open a '+quote+'-only LP. At '+fmt(r.scenario)+', a ceiling of '+fmt(limit)+' is too high. The pool currently allows '+bounds+' with '+quote+' alone. You’re waiting for a dip below '+edge+' to start earning swap fees.',
+        '不用等上涨才能单边存入 '+quote+'。在 '+fmt(r.scenario)+' 时，上限 '+fmt(limit)+' 太高。当前只用 '+quote+' 可以设置 '+bounds+'。价格跌破 '+edge+' 进入区间后，有交易才有手续费。');
+    }
     if(beyond){
       lines.push(stableOnly?t('Only if you keep '+fmt(limit)+' as the upper limit. LP Guide rounds it to '+fmt(e.roundedLimit)+'. UNI would have to reach that price for a '+quote+'-only deposit in that range.',
         '如果坚持上限 '+fmt(limit)+'，是的。UNI 必须涨到实际区间上限 '+fmt(e.roundedLimit)+' 才能只存 '+quote+'。'):
         t('Yes, if you keep '+fmt(limit)+' as the lower limit. UNI would have to fall to the rounded lower price of '+fmt(e.roundedLimit)+' first.',
         '如果坚持下限 '+fmt(limit)+'，是的。UNI 必须先跌到实际区间下限 '+fmt(e.roundedLimit)+'。'));
     }
-    lines.push(t('A different range works now without a swap. ','换个区间就无需等到那个价格。')+example,waiting);
+    lines.push(t('At the current price of '+spot+', '+bounds+' already works with '+asset+' alone.',
+      '按现价 '+spot+'，区间 '+bounds+' 只需 '+asset+'。'));
   }else if(e.test){
     const b=e.test;
     const amount=show(b.deposit.uni)+' UNI + '+show(b.deposit.stable)+' '+quote;
@@ -148,11 +153,19 @@ export function entryAnswer(r,current,gate,zh,commentary){
   }else if(intent==='price'){
     const ref=r.scenario>0?fmt(r.scenario):spot;
     const condition=stableOnly?t('below ','低于 '):t('above ','高于 ');
+    if(beyond&&stableOnly&&limit>Number(ref)){
+      return t('With UNI at '+ref+', '+fmt(limit)+' is too high for your upper limit. The latest pool quote I checked is '+spot+', so '+edge+' is the nearest ceiling that keeps your deposit entirely in '+quote+'.',
+        '在 '+ref+' 时，'+fmt(limit)+' 仍高于市价。单边存入 '+quote+' 的上限要低于 '+ref+'。核实的池价是 '+spot+'，最近可用的上限是 '+edge+'。');
+    }
     lines.push(t('If UNI is at '+ref+', the whole range needs to be '+condition+ref+' for a '+asset+'-only deposit.',
       '如果 UNI 为 '+ref+'，只存 '+asset+' 时整个区间应'+condition+ref+'。')+
       (beyond?t(' A limit of '+fmt(limit)+' on the other side won’t work.','另一侧的 '+fmt(limit)+' 不符合要求。'):''),
       example,t('It earns no swap fees while out of range.','区间外没有手续费。'));
   }else if(intent==='clarify'){
+    if(r.asksToken)return t('No. For '+bounds+' at '+spot+', you can deposit 100% '+asset+' and zero '+other+'. You’d need both tokens only if you wanted to start inside the range and earn fees from the next eligible swap.',
+      '区间 '+bounds+' 不需要 '+other+'。按现价 '+spot+'，只存 '+asset+' 就行。跨过现价的区间才需要两种代币。'+waiting);
+    if(beyond)return t('Then I’d rule out the '+fmt(limit)+' limit. At '+spot+', '+bounds+' works with just '+asset+'. You won’t have to buy '+other+' first. As the price moves through the range, your '+asset+' will gradually convert into '+other+'.',
+      '区间 '+bounds+' 可以只存 '+asset+'。上限 '+fmt(limit)+' 与这个要求冲突。在 '+spot+' 时，跨过现价的区间需要两种代币。'+waiting);
     lines.push(t('You need '+other+' for a range that crosses spot. With only '+asset+', the no-swap option is '+bounds+' at the checked price of '+spot+'.',
       '跨过现价的区间需要 '+other+'。只有 '+asset+' 时，按核实的池价 '+spot+'，可以用 '+bounds+'，无需换币。'),waiting);
   }else if(intent==='amount'){

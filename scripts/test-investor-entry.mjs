@@ -62,6 +62,9 @@ for(const [q,intent] of [
 for(const q of ['What is my Tiger Vault worth?','What’s my current UNI/USDC range?', 'How about ETH/USDC?', 'How much did I earn yesterday?','Compare balanced ranges for UNI/USDC']){
   assert(!rangeRequest(q,previous)?.side,q);
 }
+assert.equal(rangeRequest('But the price now is 5.',previous).scenario,5);
+assert.equal(rangeRequest('The price is 4.95.',previous).scenario,4.95);
+assert.equal(rangeRequest('Wait until 5.9.',previous).limit,5.9);
 assert.equal(rangeRequest('Do I have to wait until 5.9?',{...previous,forgotten:true}),null);
 const test=rangeRequest('Can I use only USDC in UNI/USDC on Base at 3.9 to 5.9?');
 assert.equal(rangeRequest('Can I use $2,500 in the range $3.9 to $5.9?',previous).capital,2500);

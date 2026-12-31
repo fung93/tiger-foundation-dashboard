@@ -4,6 +4,7 @@ import {existsSync,readFileSync} from 'node:fs';
 import {setImmediate as settle} from 'node:timers/promises';
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
 const home=read('katana.html'),worker=read('sw.js');
+assert(home.includes('href="/vkat.html"><span>avKAT</span>'));
 const idsFor=page=>[...page.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
 const ids=idsFor(read('strategy.html'));
 const routes={lending:'katana.html',strategy:'strategy.html',vkat:'vkat.html'};

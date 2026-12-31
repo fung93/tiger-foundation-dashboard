@@ -1,5 +1,5 @@
-// Only reached from the signed-in owner POST handler. The language model
-// may quote an explicit owner statement. It cannot change investment controls.
+// Only a signed-in owner POST can add turns or notes. The private release
+// check runs the same answer path with isolated history and its own meter guard.
 import {createHmac,randomBytes} from 'node:crypto';
 import {httpError,getAgentOrigin} from './_agent-http.mjs';
 import {readAgentState} from './_agent-store.mjs';
@@ -150,7 +150,7 @@ async function completion(body,options,attempt,units=1){
   if(blocked)return {status:blocked};
   return requestModel(body,env,fetcher);
 }
-async function requestModel(body,env,fetcher){
+export async function requestModel(body,env,fetcher){
   try{
     const response=await fetcher('https://api.openai.com/v1/responses',{method:'POST',redirect:'manual',
       headers:{authorization:'Bearer '+env.OPENAI_API_KEY.trim(),'content-type':'application/json'},
@@ -239,7 +239,7 @@ function chatRange(question,turns){
   return rangeRequest(question,previous);
 }
 
-async function explain({question,id,zh,state},options){
+export async function explain({question,id,zh,state},options,send=completion){
   const {env,store,fetcher,clock,loadContext}=options;
   if(!connected(env))return {status:'key_missing'};
   const config=await automaticInputs(store,['analyst:latest','watch:last']),latest=config.raw['analyst:latest'];
@@ -323,7 +323,7 @@ async function explain({question,id,zh,state},options){
     if(size(body)>34000&&notes)input.splice(prefix,1);
   };
   trim(1,1);
-  let result=await completion(body,options,id);
+  let result=await send(body,options,id);
   if(!result.output)return result;
   const calls=result.output.filter(o=>o.type==='function_call');
   if(calls.length){
@@ -339,7 +339,7 @@ async function explain({question,id,zh,state},options){
     body.tool_choice='none';
     if(decision)body.text=decisionFormat(memoryFields,focus,evidence);
     trim(0,3);
-    result=await completion(body,options,id+':answer');
+    result=await send(body,options,id+':answer');
     if(!result.output)return result;
     if(result.output.some(o=>o.type==='function_call'))return {status:'invalid'};
   }

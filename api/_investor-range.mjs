@@ -151,7 +151,7 @@ export function selectBand(rows,spot,goal){
 
 export function compareRange({target,views,context,risk,policy,now,book,market}){
   const unknown={pair:'UNI / '+target.quote,chain:target.chain||null,quote:target.quote,
-    ...(target.side?{side:target.side,intent:target.intent,limit:target.limit,scenario:target.scenario}:{}),
+    ...(target.side?{side:target.side,intent:target.intent,limit:target.limit,scenario:target.scenario,asksToken:target.asksToken}:{}),
     positionsVerified:!!risk.lpSummary,available:false};
   const constraints=policy.constraints||{};
   if(risk.gate==='policy'||constraints.minLiquidReserveUsd>0||Object.keys(constraints.exposureLimits||{}).length||
@@ -230,13 +230,13 @@ function guardedAnswer(r,gate,zh){
   const rate=s=>pct(s.daily*365/r.capital);
   const verified=covered.length>=2&&covered.every(s=>Number.isFinite(s.daily));
   const tier=(r.chain==='bnb'?'BNB Chain':'Base')+' · '+r.feePct+'%';
-  const lines=[t('My simulation pick is ','我会模拟 ')+bounds(pick)+' '+r.quote+t(' per UNI',' / UNI')+' ('+tier+').'];
-  lines.push(t('I used a 15% move in either direction from '+price(r.spot)+' as the test. Staying in range doesn’t prevent losses.',
+  const lines=[t('I’d consider ','我会模拟 ')+bounds(pick)+' '+r.quote+t(' per UNI',' / UNI')+' ('+tier+').'];
+  lines.push(t('I treated “safe” as staying in range through a 15% move either way from '+price(r.spot)+'. You can still lose money.',
     '这里用现价 '+price(r.spot)+' 上下波动 15% 作为筛选条件。留在区间内仍可能亏损。'));
   if(verified){
     const alt=covered.find(s=>s!==pick);
-    lines.push(t('On '+money(r.capital)+', that’s an estimated '+money(pick.daily)+'/day in range, or '+rate(pick)+' gross fee APR. The other qualifying range ('+
-      bounds(alt)+') estimates '+rate(alt)+'. These estimates cover this pool and the ranges tested, before costs.',
+    lines.push(t('On '+money(r.capital)+', that’s about '+money(pick.daily)+'/day in range, or '+rate(pick)+' gross fee APR. The other range that passed ('+
+      bounds(alt)+') came to '+rate(alt)+'. These are estimates for this pool before costs.',
       '按 '+money(r.capital)+' 测算，在区间内预计每天 '+money(pick.daily)+'，手续费年化 '+rate(pick)+'。另一个合格区间 '+bounds(alt)+' 预计为 '+rate(alt)+'。仅比较本池测算的区间，未扣成本。'));
     const narrow=r.scenarios.find(s=>s.width===10);
     if(narrow&&Number.isFinite(narrow.daily)&&narrow.daily>pick.daily)

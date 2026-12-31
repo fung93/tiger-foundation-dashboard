@@ -133,6 +133,8 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=guideCh
         agentConfigured:readinessFlag(value?.configured),monitorConfigured:readinessFlag(value?.readiness?.monitor),
         ownerConfigured:readinessFlag(value?.readiness?.owner),storageConfigured:readinessFlag(value?.readiness?.storage),
         reviewInputs:readinessFlag(value?.readiness?.reviewInputs),
+        lpCheck:Object.fromEntries(['Complete','Original','Verified','Priced','Natural','Correct','Relevant'].map(field=>
+          [field.toLowerCase(),readinessFlag(value?.readiness?.['lpCheck'+field])])),
         automaticLearning:readinessFlag(value?.readiness?.automaticLearning),notifications:readinessFlag(value?.readiness?.notifications),
         focusedChat:readinessFlag(value?.readiness?.focusedChat),singleSidedLP:readinessFlag(value?.readiness?.singleSidedLP),defiDecisions:readinessFlag(value?.readiness?.defiDecisions),lpRangeChoice:readinessFlag(value?.readiness?.lpRangeChoice),lpRangeComparisons:readinessFlag(value?.readiness?.lpRangeComparisons),
         groundedChat:readinessFlag(value?.readiness?.groundedChat),chatAvailable:readinessFlag(value?.readiness?.chat),openaiVerified:readinessFlag(value?.readiness?.openaiVerified),
@@ -196,7 +198,7 @@ export async function waitForShell(expected,{origin=WEBSITE,fetcher=fetch,attemp
 }
 
 // Only read static assets and public readiness. A GET never calls OpenAI.
-export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=25,
+export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=25,waitForDialogue=false,
   pause=ms=>new Promise(r=>setTimeout(r,ms))}={}){
   let page=false,service;
   const read=async path=>{
@@ -207,15 +209,16 @@ export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=2
     if(!page)try{
       const html=await read('/agent.html');
       const module=html.includes('id="chatPanel"')&&html.includes('id="bell"')&&html.includes('id="notifications"')&&
-        !html.includes('id="tabLearning"')&&!html.includes('id="answerMode"')&&!html.includes('id="analystFocus"')&&html.includes('agent.js?v=252')&&await read('/investor-chat.mjs?v=252');
+        !html.includes('id="tabLearning"')&&!html.includes('id="answerMode"')&&!html.includes('id="analystFocus"')&&html.includes('agent.js?v=253')&&await read('/investor-chat.mjs?v=253');
       page=!!module&&module.includes('export function installChat');
     }catch{}
     service=await probe(agentStatus,{origin,fetcher,timeoutMs:8000});
-    if(page&&service.chatAvailable&&service.groundedChat&&service.focusedChat&&service.singleSidedLP&&service.defiDecisions&&service.lpRangeChoice&&service.lpRangeComparisons&&service.automaticLearning&&service.notifications&&service.reviewInputs===true)break;
+    if(page&&service.chatAvailable&&service.groundedChat&&service.focusedChat&&service.singleSidedLP&&service.defiDecisions&&service.lpRangeChoice&&service.lpRangeComparisons&&service.automaticLearning&&service.notifications&&service.reviewInputs===true&&
+       (!waitForDialogue||typeof service.lpCheck?.complete==='boolean'))break;
     if(i+1<attempts)await pause(15000);
   }
   return {path:'/agent.html',chatPage:page,groundedChat:service?.groundedChat===true,service:service?.chatAvailable===true,owner:service?.ownerConfigured===true,
-    keyPresent:service?.openaiKeyPresent===true,openaiVerified:service?.openaiVerified??null,
+    keyPresent:service?.openaiKeyPresent===true,openaiVerified:service?.openaiVerified??null,lpCheck:service?.lpCheck,
     focusedChat:service?.focusedChat===true,singleSidedLP:service?.singleSidedLP===true,defiDecisions:service?.defiDecisions===true,lpRangeChoice:service?.lpRangeChoice===true,lpRangeComparisons:service?.lpRangeComparisons===true,reviewInputs:service?.reviewInputs??null,
     automaticLearning:service?.automaticLearning===true,notifications:service?.notifications===true,
     ok:page&&service?.ok===true&&service.chatAvailable===true&&service.groundedChat===true&&service.focusedChat===true&&service.singleSidedLP===true&&service.defiDecisions===true&&service.lpRangeChoice===true&&service.lpRangeComparisons===true&&service.automaticLearning===true&&service.notifications===true};
@@ -236,8 +239,8 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const firstTickDeadline=Date.now()+310000;
   // The public and private Workers deploy independently. Check both without
   // starting an owner session or spending any of the monthly allowance.
-  const chatCheck=ready&&version==='tiger-v252'&&WEBSITE===VERIFICATION_WEBSITES[0]?
-    verifyChatRelease().then(result=>{
+  const chatCheck=ready&&version==='tiger-v253'&&WEBSITE===VERIFICATION_WEBSITES[0]?
+    verifyChatRelease({attempts:37,waitForDialogue:Date.now()<Date.parse('2026-12-31T18:00:00Z')}).then(result=>{
       reportProbe(result,{level:result.ok&&result.reviewInputs!==true?'warning':undefined});
       return result;
     }):null;

@@ -101,6 +101,7 @@ try{
     }
     if(path==='/katana.html')return {live:document.querySelector('#lendingStamp .st')?.textContent==='LIVE',
       rendered:document.querySelectorAll('#lendingOverview .overview-value').length===5
+        &&document.querySelector('.katana-bar nav a[href="/vkat.html"] span')?.textContent.trim()==='avKAT'
         &&document.querySelectorAll('.katana-bar nav a').length===2&&!document.querySelector('#strategy,#vkat'),
       healthWarning:!!document.querySelector('#lendingHealth.on')};
     if(path==='/strategy.html'){

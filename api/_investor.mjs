@@ -7,6 +7,7 @@ import { loadAgentContext } from './_agent-context.mjs';
 import { riskReview } from './_agent-opportunities.mjs';
 import { verifiedCloses } from './_agent-lp-replay.mjs';
 import { chatAction, connectionRecord, verifyChatOnce } from './_investor-chat.mjs';
+import { checkDialogue, replayRecord, replayUntil } from './_investor-replay.mjs';
 import { positionSignals } from './_investor-facts.mjs';
 import { INBOX, inboxView, updateInbox } from './_investor-alerts.mjs';
 import { debtObservations } from './_investor-learning.mjs';
@@ -83,11 +84,18 @@ export function investorHandler(env, { clock = Date.now, fetcher = investorFetch
           try {
             const store = createInvestorStore(env.INVESTOR_DB, { now: clock });
             const keys = ['service:tick','service:inputs'];
-            if (available.openaiKey && available.owner) keys.push(connectionRecord(analysisEnv(env)));
-            const [tick, inputs, connection] = await store.getMany(keys);
+            if (available.openaiKey && available.owner) keys.push(connectionRecord(analysisEnv(env)), replayRecord(analysisEnv(env)));
+            const [tick, inputs, connection, check] = await store.getMany(keys);
             available.recentTick = tick === true;
             available.reviewInputs = typeof inputs === 'boolean' ? inputs : null;
             if (connection) available.openaiVerified = connection === 'verified';
+            if (check) {
+              // Strict boolean allowlist. No questions, answers or balances.
+              available.lpCheckComplete = check.complete === true;
+              for (const field of ['original','priced','verified','correct','natural','relevant']) {
+                if (typeof check[field] === 'boolean') available['lpCheck'+field[0].toUpperCase()+field.slice(1)] = check[field];
+              }
+            }
           } catch { /* Initial startup can precede table creation. */ }
         }
         return json(res, 200, publicState);
@@ -238,4 +246,12 @@ export async function scheduledReview(env, params, { clock = Date.now, fetcher =
   }
   const result = await runAnalyst({ env: analysisEnv(env), store, fetcher, clock, loadContext, revision });
   return result.status;
+}
+
+export async function scheduledDialogueCheck(env, params, step, {clock=Date.now,fetcher=investorFetch(env),loadContext=loadAgentContext}={}){
+  if(clock()>=replayUntil||env.INVESTOR_ORIGIN!=='https://tiger-foundation-web.evalissol.workers.dev'||
+    env.INVESTOR_START_ON_DEPLOY!=='true'||!ownerKey(env)||!connected(analysisEnv(env))||
+    !Number.isSafeInteger(params?.revision)||!Number.isSafeInteger(params?.bucket))return;
+  await checkDialogue(step,{store:createInvestorStore(env.INVESTOR_DB,{now:clock}),env:analysisEnv(env),
+    accessKey:env.INVESTOR_ACCESS_KEY,clock,fetcher,loadContext,revision:params.revision,bucket:params.bucket});
 }
