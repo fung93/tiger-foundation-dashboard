@@ -1,5 +1,5 @@
 import { installAnalyst } from '/agent-analyst.mjs?v=250';
-import { installChat } from '/investor-chat.mjs?v=250';
+import { installChat } from '/investor-chat.mjs?v=251';
 
 const $ = id => document.getElementById(id);
 const t = (en, zh) => document.documentElement.lang === 'zh-CN' ? zh : en;

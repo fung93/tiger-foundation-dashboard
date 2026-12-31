@@ -2,7 +2,7 @@
 // receipts, source prose, model-selected URLs or instructions enter this view.
 import {readAgentJSON,calculateAgentLending} from './_agent-context.mjs';
 import {autoFresh,autoHash} from './_agent-auto-state.mjs';
-import {rangeRequest,rangeChains,compareRange} from './_investor-range.mjs';
+import {rangeRequest,rangeChains,compareRange,heldBands,heldRangeQuery,widthQuestion,customBounds} from './_investor-range.mjs';
 import {screen,riskReview} from './_agent-opportunities.mjs';
 import {positionMarket,trackedIdentity} from './_agent-auto-analysis.mjs';
 import {replayClosed} from './_agent-lp-replay.mjs';
@@ -81,7 +81,7 @@ function makeCollector(zh){
     if(!detail||!finite(at)||at<=0)return;
     facts.push({source,at:stamp(at),detail,rank,...(holding?{holding}:{})});
   }
-  const missing=source=>facts.push({source,detail:t('No verified reading available.','暂无已验证读数。'),rank:3});
+  const missing=source=>{facts.push({source,detail:t('No verified reading available.','暂无已验证读数。'),rank:3});};
   function finish(){
     // Keep complete lines and dates. No truncation through a price or unit.
     let bytes=0;
@@ -317,6 +317,7 @@ function tigerVaultFacts(v,now,{add,missing,t}){
     (p.in_range===true?t(' · in range',' · 区间内'):p.in_range===false?t(' · out of range',' · 区间外'):''),4);
   for(const b of v.balances.filter(x=>x.usd>0).sort((a,b)=>b.usd-a.usd).slice(0,10))
     add(source,at,label(b.chain)+t(' · wallet ',' · 钱包 ')+fmt(b.amount,8)+' '+label(b.sym)+' · '+usd(b.usd),3);
+  return {at,total:v.total_usd,lp:v.lp_usd,wallet:v.wallet_usd,locked:v.locks_usd};
 }
 
 function fablesFacts(v,now,{add,missing,t}){
@@ -377,7 +378,7 @@ function guideFacts(context,uni,book,market,policy,settings,now,question,{add,mi
   // Reprice the requested deposit with the same liquidity and dilution math
   // as LP Guide. Never scale the headline APR to a different deposit.
   const normalized=question.replace(/(\d),(?=\d{3}\b)/g,'$1');
-  const bounds=normalized.match(/(?:range|from|between|区间|范围)\s*(?:of|is|为|:|：)?\s*\$?(\d+(?:\.\d+)?)\s*(?:-|–|to|and|至|到)\s*\$?(\d+(?:\.\d+)?)/i);
+  const bounds=normalized.match(customBounds);
   const capital=normalized.replace(bounds?.[0]||'','').match(/(?:\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:USD\b|美元))/i);
   const amount=capital?Number(capital[1]||capital[2]):1000;
   if(bounds||capital){
@@ -467,7 +468,8 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
   if(want.loans||want.risk||want.guide)safe('Morpho',()=>loanFacts(context,risk,now,question,want,collector));
   if(want.lp||want.guide||want.risk||want.learning)safe('LP Book',()=>lpFacts(context,risk,now,want,question,collector));
   if(want.calendar)safe('Calendar',()=>calendarFacts(context,data['/lpbook.json'],data['/claims.json'],question,now,collector));
-  if(want.vault)safe('Tiger Vault',()=>tigerVaultFacts(data['/api/vault'],now,collector));
+  let vault;
+  if(want.vault)safe('Tiger Vault',()=>{vault=tigerVaultFacts(data['/api/vault'],now,collector);});
   if(want.locks)safe('Fables',()=>fablesFacts(data['/api/fables'],now,collector));
   if(want.kat)safe('vKAT',()=>katanaFacts(data['/api/vkat?view=holdings'],data['/api/vkat?view=compounding'],now,collector));
   if(want.uni)safe('UNI Hub',()=>{
@@ -480,6 +482,18 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
       t(' · pending ',' · 待处理 ')+usd(u.pendingValueUsd)+t(' · original ',' · 初始 ')+usd(u.originalUsd)+
       t(' · added ',' · 追加 ')+usd(u.addedUsd)+t(' · withdrawn ',' · 取出 ')+usd(u.withdrawnUsd),5);
   });
+  // Prefer verified token prices from the open NFT. Display labels may
+  // be rounded or quoted in the opposite direction to the owner's question.
+  let holdings;
+  if(!target&&want.lp&&/\b(?:range|band|bounds?|limits?|edges?)\b|区间|范围|上下限/i.test(question)){
+    const bands=risk.lpSummary?heldBands(question,context.tracking?.positions,now):[];
+    for(const b of bands)add(t('LP Book','LP 账本'),b.at,b.pair+' #'+b.id+' · '+b.chain+
+      t(' · actual range ',' · 当前区间 ')+fmt(b.lower,6)+' – '+fmt(b.upper,6)+
+      t(' · spot ',' · 现价 ')+fmt(b.price,6)+
+      (b.inRange===true?t(' · in range',' · 区间内'):b.inRange===false?t(' · out of range',' · 区间外'):'')+
+      t(' · move to lower / upper ',' · 距下限 / 上限 ')+fmt(b.toLowerPct)+'% / '+fmt(b.toUpperPct)+'%',9);
+    if(heldRangeQuery(question)||widthQuestion(question))holdings=bands;
+  }
   let range;
   if(target){
     range={pair:'UNI / '+target.quote,chain:target.chain,available:false,positionsVerified:!!risk.lpSummary};
@@ -512,5 +526,5 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
           m.count+t(' · average principal vs holding ',' · 平均本金相对持币 ')+usd(m.edgeSum/m.count),2);
       }
   }
-  return {facts:collector.finish(),gate:risk.gate,asOf:stamp(now),positionsVerified:!!risk.lpSummary,...(range?{range}:{})};
+  return {facts:collector.finish(),gate:risk.gate,asOf:stamp(now),positionsVerified:!!risk.lpSummary,...(range?{range}:{}),...(holdings?{holdings}:{}),...(vault?{vault}:{})};
 }

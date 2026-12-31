@@ -52,8 +52,11 @@ export function installChat({request,authenticated,date,analyst}){
       answer.append(node('strong','range-choice',lead),node('span','',rest.join('\n')));
     }
     block.append(answer);
-    if(turn.gate==='debt'&&!turn.rangeComparison&&!turn.decision)block.append(node('p','agent-help',t('Review borrowing risk before adding exposure.','增加风险敞口前请检查借贷风险。')));
-    if(turn.gate==='incomplete'&&!turn.rangeComparison&&!turn.decision)block.append(node('p','agent-help',t('Some readings were unavailable. Check coverage before acting.','部分数据不可用，操作前请核实。')));
+    // The risk panel is always available. Add an extra caution here only
+    // for new exposure when the answer has no built-in decision guidance.
+    const caution=turn.focus?.exposure&&!turn.rangeComparison&&!turn.decision;
+    if(caution&&turn.gate==='debt')block.append(node('p','agent-help',t('Review borrowing risk before adding exposure.','增加风险敞口前请检查借贷风险。')));
+    if(caution&&turn.gate==='incomplete')block.append(node('p','agent-help',t('Some readings were unavailable. Check coverage before acting.','部分数据不可用，操作前请核实。')));
     if(turn.research&&turn.research!=='cited')block.append(node('p','agent-help',
       turn.research==='budget'?t('Web search skipped to stay within your budget.','本次未进行网页搜索，以免超出预算。'):
       t('I couldn’t verify current web sources for this answer.','未能核实本次回答的最新网络资料。')));

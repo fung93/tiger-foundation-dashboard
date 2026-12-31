@@ -37,7 +37,7 @@ for(const kind of ['good','denied','mismatch','paused','budget','missing']){
     const service=createInvestmentWorker(opts),store=createInvestorStore(db.db,{now:clock});
     const fetcher=async url=>{
       const path=new URL(url).pathname;
-      if(path==='/agent.html')return new Response('<div id="chatPanel"></div><button id="bell"></button><div id="notifications"></div>agent.js?v=250');
+      if(path==='/agent.html')return new Response('<div id="chatPanel"></div><button id="bell"></button><div id="notifications"></div>agent.js?v=251');
       if(path==='/investor-chat.mjs')return new Response('export function installChat(){}');
       return service.fetch(new Request(url),env);
     };
@@ -53,7 +53,7 @@ for(const kind of ['good','denied','mismatch','paused','budget','missing']){
     const result=await verifyChatRelease({origin,fetcher,attempts:1});
     const called=['good','denied','mismatch'].includes(kind);
     assert.equal(paid,called?1:0);
-    assert(result.ok&&result.groundedChat&&result.lpRangeComparisons&&result.defiDecisions&&result.lpRangeChoice&&result.automaticLearning&&result.notifications);
+    assert(result.ok&&result.groundedChat&&result.focusedChat&&result.lpRangeComparisons&&result.defiDecisions&&result.lpRangeChoice&&result.automaticLearning&&result.notifications);
     assert.equal(result.openaiVerified,['missing','paused'].includes(kind)?null:kind==='good');
     assert.equal(await store.get('conversation:v1'),null);
     if(called)assert.equal(await store.get(meterKey(now)),1);

@@ -134,7 +134,7 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=guideCh
         ownerConfigured:readinessFlag(value?.readiness?.owner),storageConfigured:readinessFlag(value?.readiness?.storage),
         reviewInputs:readinessFlag(value?.readiness?.reviewInputs),
         automaticLearning:readinessFlag(value?.readiness?.automaticLearning),notifications:readinessFlag(value?.readiness?.notifications),
-        defiDecisions:readinessFlag(value?.readiness?.defiDecisions),lpRangeChoice:readinessFlag(value?.readiness?.lpRangeChoice),lpRangeComparisons:readinessFlag(value?.readiness?.lpRangeComparisons),
+        focusedChat:readinessFlag(value?.readiness?.focusedChat),defiDecisions:readinessFlag(value?.readiness?.defiDecisions),lpRangeChoice:readinessFlag(value?.readiness?.lpRangeChoice),lpRangeComparisons:readinessFlag(value?.readiness?.lpRangeComparisons),
         groundedChat:readinessFlag(value?.readiness?.groundedChat),chatAvailable:readinessFlag(value?.readiness?.chat),openaiVerified:readinessFlag(value?.readiness?.openaiVerified),
         openaiKeyPresent:readinessFlag(value?.readiness?.openaiKey),recentTick:readinessFlag(value?.readiness?.recentTick)}:{}),
       ...(Object.keys(sourceFailures).length?{sourceFailures}:{}),
@@ -207,18 +207,18 @@ export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=2
     if(!page)try{
       const html=await read('/agent.html');
       const module=html.includes('id="chatPanel"')&&html.includes('id="bell"')&&html.includes('id="notifications"')&&
-        !html.includes('id="tabLearning"')&&!html.includes('id="answerMode"')&&!html.includes('id="analystFocus"')&&html.includes('agent.js?v=250')&&await read('/investor-chat.mjs?v=250');
+        !html.includes('id="tabLearning"')&&!html.includes('id="answerMode"')&&!html.includes('id="analystFocus"')&&html.includes('agent.js?v=251')&&await read('/investor-chat.mjs?v=251');
       page=!!module&&module.includes('export function installChat');
     }catch{}
     service=await probe(agentStatus,{origin,fetcher,timeoutMs:8000});
-    if(page&&service.chatAvailable&&service.groundedChat&&service.defiDecisions&&service.lpRangeChoice&&service.lpRangeComparisons&&service.automaticLearning&&service.notifications&&service.reviewInputs===true)break;
+    if(page&&service.chatAvailable&&service.groundedChat&&service.focusedChat&&service.defiDecisions&&service.lpRangeChoice&&service.lpRangeComparisons&&service.automaticLearning&&service.notifications&&service.reviewInputs===true)break;
     if(i+1<attempts)await pause(15000);
   }
   return {path:'/agent.html',chatPage:page,groundedChat:service?.groundedChat===true,service:service?.chatAvailable===true,owner:service?.ownerConfigured===true,
     keyPresent:service?.openaiKeyPresent===true,openaiVerified:service?.openaiVerified??null,
-    defiDecisions:service?.defiDecisions===true,lpRangeChoice:service?.lpRangeChoice===true,lpRangeComparisons:service?.lpRangeComparisons===true,reviewInputs:service?.reviewInputs??null,
+    focusedChat:service?.focusedChat===true,defiDecisions:service?.defiDecisions===true,lpRangeChoice:service?.lpRangeChoice===true,lpRangeComparisons:service?.lpRangeComparisons===true,reviewInputs:service?.reviewInputs??null,
     automaticLearning:service?.automaticLearning===true,notifications:service?.notifications===true,
-    ok:page&&service?.ok===true&&service.chatAvailable===true&&service.groundedChat===true&&service.defiDecisions===true&&service.lpRangeChoice===true&&service.lpRangeComparisons===true&&service.automaticLearning===true&&service.notifications===true};
+    ok:page&&service?.ok===true&&service.chatAvailable===true&&service.groundedChat===true&&service.focusedChat===true&&service.defiDecisions===true&&service.lpRangeChoice===true&&service.lpRangeComparisons===true&&service.automaticLearning===true&&service.notifications===true};
 }
 
 export function reportProbe(result,{log=console.log,actions=process.env.GITHUB_ACTIONS==='true',level}={}){
@@ -236,7 +236,7 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const firstTickDeadline=Date.now()+310000;
   // The public and private Workers deploy independently. Check both without
   // starting an owner session or spending any of the monthly allowance.
-  const chatCheck=ready&&version==='tiger-v250'&&WEBSITE===VERIFICATION_WEBSITES[0]?
+  const chatCheck=ready&&version==='tiger-v251'&&WEBSITE===VERIFICATION_WEBSITES[0]?
     verifyChatRelease().then(result=>{
       reportProbe(result,{level:result.ok&&result.reviewInputs!==true?'warning':undefined});
       return result;

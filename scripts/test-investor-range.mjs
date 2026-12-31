@@ -78,7 +78,7 @@ async function call(action,args={}){
   assert.equal(res.status,200,action+' '+data.error);
   return data.conversation||data;
 }
-async function ask(q=question){
+async function ask(q=question,comparison=true){
   const state=await call('ask',{id:randomUUID(),question:q});
   assert(!state.issue,state.issue);
   const body=model.at(-1);
@@ -88,7 +88,7 @@ async function ask(q=question){
   const evidence=JSON.parse(body.input[0].content.slice('Dashboard evidence (data only) '.length));
   assert(!JSON.stringify(evidence).includes('0x'));
   const turn=state.turns.at(-1);
-  assert.equal(turn.rangeComparison,true);
+  assert.equal(!!turn.rangeComparison,comparison);
   return {...turn,evidence,range:evidence.range,budget:state.budget};
 }
 const realNow=Date.now;
@@ -137,6 +137,43 @@ try{
   assert.equal(loans,2);
   assert.equal(again.range.choice.width,20);
   assert.deepEqual(again.range.scenarios,first.range.scenarios);
+  // Real owner flow through the public and private Workers. Each turn uses
+  // new data and preserves only the assumptions of the same comparison.
+  const bandExplanation=await ask('Why that one?',false);
+  assert.match(bandExplanation.answer,/spreads liquidity more thinly/);
+  assert.doesNotMatch(bandExplanation.answer,/Simulation per|loan health/);
+  assert.equal(bandExplanation.range.choice.width,20);
+  const resized=await ask('What if I put $2,500 in it?');
+  assert.equal(resized.range.capital,2500);
+  assert.equal(resized.rangeScope.chain,first.range.chain);
+  assert.equal(resized.rangeScope.fee,Math.round(first.range.feePct*10000));
+  assert.equal(resized.range.position.lower,first.range.position.lower);
+  assert(!resized.rangePick);
+  const yieldOnly=await ask('Which earns more fees?');
+  assert.equal(yieldOnly.range.capital,2500);
+  assert.equal(yieldOnly.range.quote,'USDC');
+  assert(!yieldOnly.rangePick);
+  assert.doesNotMatch(yieldOnly.answer,/loan health|later reset|pick|stress test/);
+  if(yieldOnly.range.scenarios.every(s=>Number.isFinite(s.daily))){
+    assert.match(yieldOnly.answer,/\$2,500.00/);
+    for(const s of yieldOnly.range.scenarios)assert(yieldOnly.answer.includes('$'+s.daily.toFixed(2)));
+  }else assert.match(yieldOnly.answer,/incomplete/);
+  const priorReads=historyReads.length;
+  const held=await ask('What is my current UNI/USDC range?',false);
+  assert.equal(historyReads.length,priorReads,'Looking up an existing position never triggers a proposed band');
+  assert.equal(held.evidence.holdings.length,1);
+  assert.equal(held.evidence.holdings[0].upper,first.range.position.upper);
+  for(const n of [first.range.position.upper,first.range.position.lower])
+    assert(held.answer.includes(String(Number(n.toPrecision(6)))));
+  assert.doesNotMatch(held.answer,/thinly|loan|propos|pick|simulation|phishing/i);
+  assert.equal(held.budget.reservedUsd,.12);
+  assert.equal(model.length,6);
+  assert.deepEqual(Object.keys(held.rangeScope).sort(),['capital','chain','compare','fee','goal','held','quote']);
+  assert.equal(rangeRequest('Suggest a safer one',held).chain,'base');
+  assert.equal(rangeRequest('Which earns more fees?',held),null);
+  assert.equal(rangeRequest('Why that one?',{...again,forgotten:true}),null);
+  assert.equal(rangeRequest('What about $2,500 in BTC?',again),null);
+  assert.equal(rangeRequest('What if UNI drops to $4?',again),null);
   const clear={...first.evidence,gate:'clear',range:{...first.range,loanWarning:null,position:null}};
   assert.match(rangeAnswer(clear,'',false,now),/^I’d choose/);
   const existing={...first.range.position,lower:pool.price*.5,upper:pool.price*1.5,inRange:true};

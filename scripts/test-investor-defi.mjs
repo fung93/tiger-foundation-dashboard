@@ -10,7 +10,7 @@ import {investorFetch} from '../api/_investor.mjs';
 import {loadAgentContext} from '../api/_agent-context.mjs';
 import {reviewFixtureFetcher} from './fixtures/agent-review.mjs';
 import {questionFacts} from '../api/_investor-facts.mjs';
-import {positionFocus,decisionFormat,decisionText} from '../api/_investor-decisions.mjs';
+import {positionFocus,decisionFormat,decisionText,vaultBalanceRequest} from '../api/_investor-decisions.mjs';
 import {createAgentSQLiteFixture} from './fixtures/agent-sqlite.mjs';
 import {INVESTOR_MARKETS,WALLET,targetMetrics} from '../morpho-core.mjs';
 import {mytDate} from '../earnings-core.mjs';
@@ -124,6 +124,21 @@ assert(positionFocus('How much?',{focus}).broad);
 assert(!positionFocus('How much?',{focus,forgotten:true}).broad);
 assert(positionFocus('我的质押应该怎么办？').sections.includes('kat'));
 assert(!positionFocus('Explain dividend taxes.').decision);
+assert(!positionFocus('How much UNI do I hold?').decision);
+assert(!positionFocus('Which LP performed worst last week?').decision);
+assert(!positionFocus('What is DeFi?').broad);
+assert(!positionFocus('What about an ETF?',{focus,decision:true}).broad);
+for(const q of ['How much ETH is in my Tiger Vault?', 'How much did my Vault earn yesterday?', 'How much should I withdraw from my Tiger Vault?']){
+  assert.equal(vaultBalanceRequest(q,positionFocus(q)),null,q);
+}
+const afterVault={focus:positionFocus('What’s my Tiger Vault worth?')};
+for(const q of ['How much is the APY?', 'How much is BNB worth?', 'How much would I lose if prices fall 10%?',
+  'How much is my Tiger Vault worth in MYR?', 'What is the value of my shares?', 'How much is in my Tiger Vault and how has it changed?']){
+  assert.equal(vaultBalanceRequest(q,positionFocus(q,afterVault)),null,q);
+}
+for(const [q,kind] of [['What’s the total value?','total'],['And how much is locked?','locked'],['How much is liquid?','wallet'],['我的金库总额是多少？','total']]){
+  assert.equal(vaultBalanceRequest(q,positionFocus(q,afterVault)),kind,q);
+}
 assert(!positionFocus('What should I do with NVDA?').broad);
 const katana=positionFocus('Review all my Katana positions');
 assert(katana.sections.includes('kat')&&katana.sections.includes('loans')&&katana.decision);
@@ -182,6 +197,24 @@ try{
   assert.equal(follow.turns.at(-1).answer,'The new wallet reading is 12 avKAT.');
   assert.equal(follow.budget.monthlyUsd,10);
   assert.equal(follow.budget.reservedUsd,.06);
+  // The provider deliberately keeps replying about the previous avKAT
+  // balance. Recover only the verified value for the named Vault and time.
+  const dollar=n=>'$'+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const vaultTurn=(await ask('What’s my Tiger Vault worth?')).turns.at(-1);
+  assert(!vaultTurn.decision&&!vaultTurn.rangeComparison);
+  assert(!/avKAT|loan|upper edge/i.test(vaultTurn.answer));
+  assert.equal(vaultTurn.facts[0].source,'Tiger Vault');
+  const loose=(await ask('And how much is liquid?')).turns.at(-1);
+  assert(!/avKAT|loan|upper edge/i.test(loose.answer));
+  if(saved.vault.complete){
+    assert(vaultTurn.answer.includes(dollar(saved.vault.total_usd)));
+    assert(loose.answer.includes(dollar(saved.vault.wallet_usd)));
+  }
+  datasets['/api/vault'].at=new Date(now-91000).toISOString();
+  const stale=(await ask('What is my Tiger Vault balance?')).turns.at(-1);
+  assert.match(stale.answer,/couldn’t verify/);
+  assert.doesNotMatch(stale.answer,/\$|avKAT/);
+  assert.equal(calls.length,6);
   assert(!/0x[a-f0-9]{32,}/i.test(JSON.stringify(calls)));
   assert(!JSON.stringify(calls).includes(accessKey));
   assert(!JSON.stringify(calls).includes(env.INVESTOR_OPENAI_KEY));

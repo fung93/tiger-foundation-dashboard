@@ -6,8 +6,8 @@ import {readAgentState} from './_agent-store.mjs';
 import {automaticInputs} from './_agent-auto-state.mjs';
 import {budgetView,connected,meterKey,MODEL,reserveAttempt} from './_agent-openai.mjs';
 import {queueStudy} from './_investor-learning.mjs';
-import {rangeRequest,rangeAnswer,currentRange} from './_investor-range.mjs';
-import {positionFocus,decisionFormat,decisionRules,decisionText} from './_investor-decisions.mjs';
+import {rangeRequest,rangeAnswer,currentRange,checkedHoldingAnswer,conversationRange,widthQuestion} from './_investor-range.mjs';
+import {positionFocus,decisionFormat,decisionRules,decisionText,prioritizeQuestion,vaultBalanceRequest,checkedVaultAnswer} from './_investor-decisions.mjs';
 import {questionFacts,sections} from './_investor-facts.mjs';
 
 const THREAD='conversation:v1',NOTES='notes:v1';
@@ -32,6 +32,11 @@ const privateRules=[
   'Answer the specific question first. Use the previous turns to resolve references. Adapt depth and tone to the owner.',
   'If asked for advice, lead with what you would do, then your reasoning, the downside and what would change your choice. For a factual question give the requested figure or explanation first.',
   'Focus on the requested holding. Do not replace its answer with unrelated loan warnings, LPs, news, or other balances. For an account review rank the most urgent actual risks ahead of hypothetical ones.',
+  'Give a short answer to a short question. For a follow-up, address only what changed. Do not restart the analysis or turn a request for a number, a definition, an explanation or past performance into advice.',
+  'Use the latest subject in preference to an older one. If the owner changes topics, set aside the prior recommendation. Use the previous turns for references like “it” and “that one”.',
+  'The latest user message decides the topic. primarySources points to likely relevant readings. Use other data only if it changes this answer. Never assume the conversation is still about a prior position when the user names another.',
+  'A current LP range comes from LP Book. A proposed band comes from LP Guide. A deposit, position principal, strategy capital, and total wallet value are different figures. Name which one you mean.',
+  'Do not list missing data or repeat a borrowing warning unless it changes the answer. Never use prices from a previous turn as current evidence.',
   'Avoid stock introductions, canned advice and routine lists of readings. Explain trade-offs in everyday language.',
   'If something material is ambiguous, ask one short clarifying question. Do not ask the owner to repeat information you already have.',
   'You receive dated dashboard evidence with every question. Use it for context, referring to relevant holdings or experience when helpful without reciting unrelated balances.',
@@ -220,7 +225,9 @@ async function explain({question,id,zh,state},options){
   const previous=state.turns.at(-1);
   const focus=positionFocus(question,previous);
   const target=focus.broad?null:rangeRequest(question,previous);
+  const comparison=target&&!target.explain;
   const decision=focus.decision&&!target;
+  const vaultQuestion=vaultBalanceRequest(question,focus);
   const explicitResearch=/\b(news|research|web|headline|security|search|exploit|sources?)\b|新闻|搜索|来源|漏洞/i.test(question);
   const {input,offset}=messages(state,question,latest?.learning),studies=[];
   const contextMessage=offset?input[0]:null;
@@ -251,6 +258,7 @@ async function explain({question,id,zh,state},options){
         }
         evidence.lastInsights=review;
       }
+      prioritizeQuestion(focus,evidence);
       return evidence;
     }catch{return {gate:'incomplete',facts:[],unavailable:true,positionsVerified:false,
       ...(target?{range:{pair:'UNI / '+target.quote,chain:target.chain,available:false}}:{})};}
@@ -264,7 +272,17 @@ async function explain({question,id,zh,state},options){
     body.text=decisionFormat(memoryFields,focus,evidence);
     body.instructions+=' '+decisionRules;
   }
-  if(target){
+  if(vaultQuestion){
+    body.instructions+=' Give the requested Tiger Vault '+vaultQuestion+' amount in dollars to two decimal places first. Its wallet balance includes tokens outside LPs and locks. Do not describe that balance as stablecoin cash or spendable income.';
+  }else if(evidence.holdings){
+    body.instructions+=widthQuestion(question)?
+      ' Explain how much room the position leaves on each side of spot and what its width means for liquidity and fees. Do not guess the owner’s original intention or propose a replacement.':
+      ' Answer the owner’s factual LP question in one or two sentences. Use the actual boundaries and units from holdings. If there is no match, say you cannot verify it. No simulation, new allocation or loan advice.';
+    body.tool_choice='none';
+  }else if(target?.explain){
+    body.instructions+=' Explain the preceding comparison directly in one or two sentences. Use the updated comparison. In plain language explain the trade-off behind the choice, without figures, instructions to trade, a recap or unrelated account warnings.';
+    body.tool_choice='none';
+  }else if(comparison){
     body.instructions+=' The calculator will lead with the selected price band and show account warnings, fees and stress results. '+
       'Respect range.choice. Its goal is either more room before an exit or higher verified daily fees. '+
       'Write one brief, natural interpretation for this owner, such as what would change the choice given the stated goal. '+
@@ -310,12 +328,18 @@ async function explain({question,id,zh,state},options){
       study=studies.find(x=>x.code===out.study);
   }catch{return {status:'invalid'};}
   if(!answer||answer.length>5200||sensitive.test(answer)||answer.includes(env.OPENAI_API_KEY)||answer.includes(options.accessKey))return {status:'invalid'};
+  if(vaultQuestion)answer=checkedVaultAnswer(vaultQuestion,evidence,answer,zh,clock());
+  if(evidence.holdings)answer=checkedHoldingAnswer(evidence.holdings,answer,zh,clock(),widthQuestion(question));
   if(evidence.range){
     const at=clock();
-    evidence.rangePick=currentRange(evidence.range,at)&&!evidence.range.compare;
+    // An explanation may use freshly calculated evidence without replacing
+    // the reply with the same full comparison on every turn.
+    const current=currentRange(evidence.range,at);
+    evidence.rangePick=current&&!evidence.range.compare&&!evidence.range.followUp;
     answer=rangeAnswer(evidence,answer,zh,at);
   }
-  return {status:'answered',answer,links:web?.links||[],research:web?.status,evidence,memory,study,focus,decision};
+  const rangeScope=conversationRange(target,evidence.holdings,evidence.range);
+  return {status:'answered',answer,rangeScope,comparison:!!comparison,links:web?.links||[],research:web?.status,evidence,memory,study,focus,decision};
 }
 
 async function readConversation(store,env,clock){
@@ -357,7 +381,9 @@ export async function chatAction(body,options){
         updates.push({key:NOTES,value:[...kept.slice(-11),memory]});
       }
       const turn={id,mode,question,answer,status:'answered',at:clock(),facts:evidence?.facts||[],
-        gate:evidence?.gate,links,research:result.research,focus:result.focus,decision:result.decision,...(evidence?.range?{rangeComparison:true,rangePick:evidence.rangePick}:{})};
+        gate:evidence?.gate,links,research:result.research,focus:result.focus,decision:result.decision,
+        ...(result.rangeScope?{rangeScope:result.rangeScope}:{}),
+        ...(result.comparison?{rangeComparison:true,rangePick:evidence.rangePick}:{})};
       if(result.study){
         const key='chat:studies',prior=await store.get(key);
         const queue=queueStudy(prior,result.study,turn);
