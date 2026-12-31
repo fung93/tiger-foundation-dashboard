@@ -3,7 +3,8 @@
 import {UNI_CHAINS} from './_uni-config.mjs';
 import {PAPER_USD,permitted,usable,positionBand,stressEdge} from './_agent-opportunities.mjs';
 import {uniEstimate,uniReadingStatus} from '../uni-core.mjs';
-import {tickAtPrice,liquidityForCapital} from '../strategy-core.mjs';
+import {tickAtPrice,priceAtTick,liquidityForCapital} from '../strategy-core.mjs';
+import {entryRequest,entryQuote,entryAnswer} from './_investor-entry.mjs';
 import {buildUniFeeHistory} from '../uni-fee-model.mjs';
 import {autoFresh} from './_agent-auto-state.mjs';
 
@@ -58,7 +59,7 @@ function followUp(q,prior,capital){
   if(pick.test(text))return {...prior,compare:false,goal:safer.test(text)?'room':prior.goal};
   const fees=/^(?:which (?:one |band |range )?(?:pays?|earns?|yields?|makes?|has|gives?|would earn|would pay) (?:the )?(?:most|more|higher|highest)(?: (?:daily )?(?:fees?|income|yield|apr))?|哪个(?:区间)?(?:的)?(?:手续费|收益)(?:更|最)?高)$/i;
   const daily=/^(?:how (?:much|about) (?:in )?(?:daily )?fees|how much (?:would|will|could) i (?:earn|make)(?: (?:per day|daily|a day))?|(?:the )?(?:daily )?fees|那手续费呢|每天能赚多少)$/i;
-  if(fees.test(text)||daily.test(text))return {...prior,goal:fees.test(text)?'fees':prior.goal,compare:true,followUp:'fees'};
+  if(fees.test(text)||daily.test(text))return {...prior,goal:fees.test(text)&&prior.goal!=='guarded'?'fees':prior.goal,compare:true,followUp:'fees'};
   const resize=/^(?:(?:what|how) (?:about|if)|with|for|try|use|recalculate (?:for|with)|show me|那|如果|换成)?\s*(?:i (?:use|put|deposit|invest|add) )?(?:\$\s*)?\d+(?:\.\d+)?(?:\s*(?:usd|usdc|美元))?(?: in (?:it|that|this|that range|the same pool))?(?: instead|呢)?$/i;
   if(capital!==null&&resize.test(text))return {...prior,capital,followUp:'amount'};
   const why=/^(?:why(?: (?:that|this|the (?:wider|narrower)) (?:one|band|range))?|why (?:that|so)|what(?:'s| is) the (?:downside|trade-off|tradeoff)|为什么|为什么选这个)$/i;
@@ -68,16 +69,17 @@ function followUp(q,prior,capital){
 
 export function rangeRequest(question,previous=null){
   const q=question.trim().replace(/(\d),(?=\d{3}\b)/g,'$1');
-  if(customBounds.test(q)||/\d\s*[-–—]\s*\$?\d/.test(q))return null;
   const quote=quoteOf(q),chain=chainOf(q);
-  const fee=q.match(/\b(0\.\d+|1(?:\.0+)?)\s*%/);
+  const tier=q.match(/\b(0\.\d+|1(?:\.0+)?)\s*%/);
+  const fee=tier?Math.round(Number(tier[1])*10000):null;
   const amount=q.match(/\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:usdc?\b|美元)/i);
   const capital=amount?Number(amount[1]||amount[2]):null;
-  if(!quote){
-    const prior=previous&&!previous.forgotten&&(previous.rangeScope||
-      previous.rangeComparison&&rangeRequest(previous.question));
-    return prior?followUp(q,prior,capital):null;
-  }
+  const prior=previous&&!previous.forgotten&&(previous.rangeScope||
+    previous.rangeComparison&&rangeRequest(previous.question));
+  const entry=!heldRangeQuery(q)&&!widthQuestion(q)&&entryRequest(q,{prior,quote,chain,fee,capital});
+  if(entry)return entry;
+  if(customBounds.test(q)||/\d\s*[-–—]\s*\$?\d/.test(q))return null;
+  if(!quote)return prior&&!prior.side?followUp(q,prior,capital):null;
   if(!rangeWords.test(q))return null;
   // Require a request for a choice, comparison, or a short calculator
   // query. Mentioning the pair in a question about past fees is not enough.
@@ -86,11 +88,11 @@ export function rangeRequest(question,previous=null){
   const existing=/\b(?:my|our|existing|actual|current|in range|out of range|outside)\b|#\d+|我的|现有|目前|现在|当前|区间外/i.test(q);
   const explicit=/\b(?:suggest\w*|recommend\w*|pick|choose|propose|reset|new range|new band|would you|should i (?:set|use))\b|建议|推荐|帮我选|新(?:的)?区间/i.test(q);
   if(description||!explicit&&(historical||existing&&!comparing.test(q)))return null;
-  const goal=!safer.test(q)&&income.test(q)?'fees':'room';
+  const goal=income.test(q)?(safer.test(q)?'guarded':'fees'):'room';
   const compare=comparing.test(q)&&!safer.test(q)&&goal!=='fees'&&!explicit&&!/which|选哪/i.test(q);
   const short=q.replace(pairPattern,'').replace(/\b(?:lp|guide|ranges?|bands?|base|bnb|bsc|on|for|in|what|usdc?|please)\b|区间|范围|的|[\s$%\d.,?!？。]/ig,'')==='';
   if(!explicit&&!short&&!comparing.test(q)&&!safer.test(q)&&!income.test(q)&&!selection.test(q))return null;
-  return {quote,goal,compare,chain,fee:fee?Math.round(Number(fee[1])*10000):null,capital:capital??PAPER_USD};
+  return {quote,goal,compare,chain,fee,capital:capital??PAPER_USD};
 }
 
 // A factual range read establishes the subject for “suggest a safer one”,
@@ -100,7 +102,8 @@ export function conversationRange(target,holdings,range){
     const {quote,chain,fee,capital,goal,compare}=target;
     // A change in TVL must not silently switch chains or fee tiers during
     // a follow-up like “what if I use $2,500?”.
-    return {quote,chain:range?.chain||chain,fee:Number.isFinite(range?.feePct)?Math.round(range.feePct*10000):fee,capital,goal,compare};
+    return {quote,chain:range?.chain||chain,fee:Number.isFinite(range?.feePct)?Math.round(range.feePct*10000):fee,capital,goal,compare,
+      ...(target.side?{side:target.side,limit:target.limit}:{})};
   }
   if(holdings?.length===1){
     const {pair,chain}=holdings[0],quote=quoteOf(pair);
@@ -136,6 +139,11 @@ export function rangeChains(target,live,now){
 // Only an explicit fee objective can prefer income over room to move.
 export function selectBand(rows,spot,goal){
   const room=row=>Math.min(spot-row.lower,row.upper-spot);
+  if(goal==='guarded'){
+    const covered=rows.filter(r=>r.lower<spot*.85&&r.upper>spot*1.15);
+    if(!covered.length)return null;
+    return selectBand(covered,spot,'fees');
+  }
   const fees=goal==='fees'&&rows.every(r=>Number.isFinite(r.daily))&&rows.some(r=>r.daily>0);
   const [best]=[...rows].sort((a,b)=>(fees?b.daily-a.daily:0)||room(b)-room(a)||b.downside-a.downside);
   return {width:best.width,goal:fees?'fees':'room'};
@@ -143,6 +151,7 @@ export function selectBand(rows,spot,goal){
 
 export function compareRange({target,views,context,risk,policy,now,book,market}){
   const unknown={pair:'UNI / '+target.quote,chain:target.chain||null,quote:target.quote,
+    ...(target.side?{side:target.side,intent:target.intent,limit:target.limit,scenario:target.scenario}:{}),
     positionsVerified:!!risk.lpSummary,available:false};
   const constraints=policy.constraints||{};
   if(risk.gate==='policy'||constraints.minLiquidReserveUsd>0||Object.keys(constraints.exposureLimits||{}).length||
@@ -165,16 +174,34 @@ export function compareRange({target,views,context,risk,policy,now,book,market})
   }
   // Match a held pool before choosing a different fee tier. A quote-only
   // response can still support a price comparison without a fee projection.
-  candidates.sort((a,b)=>Number(!!b.held)-Number(!!a.held)||Number(b.full)-Number(a.full)||
+  // A newer price can flip a single-token deposit into a two-token one.
+  // Never use an older quote for that pool to obtain a fee projection.
+  const current=target.side?candidates.filter(({p})=>!candidates.some(({p:q})=>
+    p.chain===q.chain&&(q.block>p.block||q.at>p.at))):candidates;
+  current.sort((a,b)=>Number(!!b.held)-Number(!!a.held)||Number(b.full)-Number(a.full)||
     (b.p.tvlUsd||0)-(a.p.tvlUsd||0)||b.p.at-a.p.at);
-  if(!candidates.length)return unknown;
-  const {p,held,full}=candidates[0];
+  if(!current.length)return unknown;
+  const {p,held,full}=current[0];
   let history;
   if(full&&book)try{history=buildUniFeeHistory(book);}catch{}
+  const pool=full?p:{...p,feeWindow:null},options={now:Math.floor(now/1000),history,market:full?market:null};
+  const marketQuote={...unknown,available:true,at:p.at*1000,chain:p.chain,feePct:p.fee/10000,spot:p.price,capital:target.capital};
+  if(target.side){
+    const entry=entryQuote(pool,target,options);
+    return entry?{...marketQuote,entry,followUp:target.intent==='entry'?undefined:target.intent}:unknown;
+  }
   const scenarios=[];
-  for(const width of [20,10]){
+  for(const width of (target.goal==='guarded'?[20,15,10]:[20,10])){
     const input={mode:'balanced',amount:target.capital,lowerPrice:p.price*(1-width/100),upperPrice:p.price*(1+width/100)};
-    const calc=uniEstimate(full?p:{...p,feeWindow:null},input,{now:Math.floor(now/1000),history,market:full?market:null});
+    if(width===15){
+      // Both stress prices must be strictly inside after tick rounding,
+      // including pools where the quote token sorts first.
+      const ticks=[input.lowerPrice,input.upperPrice].map(x=>tickAtPrice(x,p)/p.tickSpacing);
+      const edges=[Math.ceil(Math.min(...ticks))-1,Math.floor(Math.max(...ticks))+1].map(i=>priceAtTick(i*p.tickSpacing,p));
+      input.lowerPrice=Math.min(...edges);
+      input.upperPrice=Math.max(...edges);
+    }
+    const calc=uniEstimate(pool,input,options);
     if(calc.error||!calc.inRange)continue;
     const {lowerPrice:lower,upperPrice:upper,tickLower:low,tickUpper:high}=calc.range;
     const pos=liquidityForCapital(target.capital,low,high,p);
@@ -184,9 +211,10 @@ export function compareRange({target,views,context,risk,policy,now,book,market})
     scenarios.push({width,lower,upper,downside,daily:full&&Number.isFinite(calc.feesPerDay)?calc.feesPerDay:null});
   }
   if(!scenarios.length)return unknown;
-  return {...unknown,available:true,at:p.at*1000,chain:p.chain,feePct:p.fee/10000,spot:p.price,
-    capital:target.capital,position:held?positionBand(held,now):null,matchingPool:!!held,scenarios,
-    compare:target.compare,followUp:target.explain?'why':target.followUp,requestedGoal:target.goal,choice:selectBand(scenarios,p.price,target.goal)};
+  const choice=selectBand(scenarios,p.price,target.goal);
+  if(!choice)return unknown;
+  return {...marketQuote,position:held?positionBand(held,now):null,matchingPool:!!held,scenarios,
+    compare:target.compare,followUp:target.explain?'why':target.followUp,requestedGoal:target.goal,choice};
 }
 
 const price=n=>Number(n.toPrecision(6)).toString();
@@ -195,6 +223,32 @@ const stamp=ms=>new Date(ms+28800000).toISOString().slice(0,16).replace('T',' ')
 
 const pct=n=>(100*n).toFixed(1)+'%';
 const bounds=row=>price(row.lower)+' – '+price(row.upper);
+function guardedAnswer(r,gate,zh){
+  const t=(en,cn)=>zh?cn:en;
+  const pick=r.scenarios.find(s=>s.width===r.choice.width);
+  const covered=r.scenarios.filter(s=>s.lower<r.spot*.85&&s.upper>r.spot*1.15);
+  const rate=s=>pct(s.daily*365/r.capital);
+  const verified=covered.length>=2&&covered.every(s=>Number.isFinite(s.daily));
+  const tier=(r.chain==='bnb'?'BNB Chain':'Base')+' · '+r.feePct+'%';
+  const lines=[t('My simulation pick is ','我会模拟 ')+bounds(pick)+' '+r.quote+t(' per UNI',' / UNI')+' ('+tier+').'];
+  lines.push(t('I used a 15% move in either direction from '+price(r.spot)+' as the test. Staying in range doesn’t prevent losses.',
+    '这里用现价 '+price(r.spot)+' 上下波动 15% 作为筛选条件。留在区间内仍可能亏损。'));
+  if(verified){
+    const alt=covered.find(s=>s!==pick);
+    lines.push(t('On '+money(r.capital)+', that’s an estimated '+money(pick.daily)+'/day in range, or '+rate(pick)+' gross fee APR. The other qualifying range ('+
+      bounds(alt)+') estimates '+rate(alt)+'. These estimates cover this pool and the ranges tested, before costs.',
+      '按 '+money(r.capital)+' 测算，在区间内预计每天 '+money(pick.daily)+'，手续费年化 '+rate(pick)+'。另一个合格区间 '+bounds(alt)+' 预计为 '+rate(alt)+'。仅比较本池测算的区间，未扣成本。'));
+    const narrow=r.scenarios.find(s=>s.width===10);
+    if(narrow&&Number.isFinite(narrow.daily)&&narrow.daily>pick.daily)
+      lines.push(t('The ±10% estimate is higher at '+rate(narrow)+', but that range fails the 15% test.',
+        '±10% 区间预计年化更高，为 '+rate(narrow)+'，但未通过 15% 测试。'));
+  }else lines.push(t('I can’t verify enough fee history to rank those ranges by APR.',
+    '手续费记录不足，无法核实哪个区间年化最高。'));
+  lines.push(t('This range requires both UNI and '+r.quote+'.','该区间需要同时存入 UNI 和 '+r.quote+'。'));
+  if(gate!=='clear')lines.push(gate==='debt'?t('Review the loan alert before adding liquidity.','增加流动性前请先查看借贷警报。'):
+    t('Wait for a fresh account check before adding liquidity.','增加流动性前请等待账户数据更新。'));
+  return lines.join('\n\n');
+}
 // Preserve a natural answer containing the verified boundaries. If the
 // model substitutes a simulation, loan target or unrelated news, recover
 // the answer from this turn's fresh LP Book record only.
@@ -267,6 +321,8 @@ export function rangeAnswer(evidence,commentary,zh,now){
   if(r.invalidAmount)return t('Enter a positive simulation amount of up to $1 billion.','请输入不超过十亿美元的正数模拟金额。');
   const gate=r.accountUntil<=now?'incomplete':evidence.gate;
   const current=currentRange(r,now);
+  if(r.side)return entryAnswer(r,current,gate,zh,commentary);
+  if(current&&r.requestedGoal==='guarded')return guardedAnswer(r,gate,zh);
   const useful=commentary&&/range|band|fee|volatilit|price|liquidity|区间|范围|手续费|价格|波动|流动性/i.test(commentary)
       && !/[0-9$%]|health|collateral|borrow|liquidat|loan|leverag|debt|phishing|vulnerab|exploit|news|position|your (?:open |existing |current )?LP|no (?:open |active )?LP|guarantee|risk.free|\bsafe\b|抵押|借贷|健康度|清算|漏洞|钓鱼|持仓|无风险|绝对安全|稳赚/i.test(commentary)
       && !/\b(?:choose|pick|prefer|recommend|switch|rebalance|enter|buy|sell|move funds)\b|选择|推荐|换仓|买入|卖出/i.test(commentary)

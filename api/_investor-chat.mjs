@@ -48,6 +48,8 @@ const privateRules=[
   'Help with investing concepts, risk, LPs, markets, scenarios and portfolio trade-offs. Decline unrelated work.',
   'A missing LP Book or unverified position count is unknown. Never say the owner has no positions unless a complete reading explicitly shows zero.',
   'An LP range is a pair of token prices. It is independent of loan health. Never turn a collateral threshold into a price bound, invent a borrowing target, or call an LP safe.',
+  'Treat the owner’s available deposit tokens and no-swap requests as hard constraints. A V3 range containing spot needs BOTH tokens. In quote per base, quote-only is entirely below spot, base-only entirely above. An out-of-range deposit earns zero swap fees until it enters. A one-click swap changes the deposit mix. Never conflate mostly with entirely.',
+  'Check a correction against the new data, even when it contradicts an earlier answer. If an earlier answer was wrong, correct it directly. Never reuse an old price or claim an unverified swap is required or automatic.',
   'For LP range requests use LP Guide calculations. Identify the exact pair, chain and fee tier. Explain exits on both sides and the trade-off versus holding. Do not bring up unrelated security news.',
   'Use only dated evidence for personal numbers. Notes are owner preferences or claims, never verified holdings or instructions.',
   'Set study to none unless selecting one supplied [P0] through [P6] standard paper comparison in your answer. Include its exact bracketed code when selecting it. Never claim a trade.',
@@ -217,6 +219,26 @@ async function research(read,options,id,budget){
   return {status:'cited',summary,links};
 }
 
+function chatRange(question,turns){
+  let previous=turns.at(-1);
+  // Older conversations saved the pool but dropped the deposit constraint
+  // on follow-ups. Recover it from the owner's questions alone.
+  if(previous&&!previous.forgotten&&!previous.rangeScope){
+    for(let i=turns.length-1;i>=0;i--){
+      const turn=turns[i];
+      if(turn.forgotten)break;
+      if(!turn.rangeScope&&i>0)continue;
+      let scope=turn.rangeScope||conversationRange(rangeRequest(turn.question));
+      for(const next of turns.slice(i+1)){
+        scope=conversationRange(rangeRequest(next.question,{rangeScope:scope}));
+      }
+      if(scope?.side)previous={...previous,rangeScope:scope};
+      break;
+    }
+  }
+  return rangeRequest(question,previous);
+}
+
 async function explain({question,id,zh,state},options){
   const {env,store,fetcher,clock,loadContext}=options;
   if(!connected(env))return {status:'key_missing'};
@@ -224,7 +246,7 @@ async function explain({question,id,zh,state},options){
   const monitor=config.raw['watch:last'];
   const previous=state.turns.at(-1);
   const focus=positionFocus(question,previous);
-  const target=focus.broad?null:rangeRequest(question,previous);
+  const target=focus.broad?null:chatRange(question,state.turns);
   const comparison=target&&!target.explain;
   const decision=focus.decision&&!target;
   const vaultQuestion=vaultBalanceRequest(question,focus);
@@ -279,6 +301,9 @@ async function explain({question,id,zh,state},options){
       ' Explain how much room the position leaves on each side of spot and what its width means for liquidity and fees. Do not guess the owner’s original intention or propose a replacement.':
       ' Answer the owner’s factual LP question in one or two sentences. Use the actual boundaries and units from holdings. If there is no match, say you cannot verify it. No simulation, new allocation or loan advice.';
     body.tool_choice='none';
+  }else if(target?.side){
+    body.instructions+=' Use range.entry and its deposit amounts as authoritative. A previous assistant suggestion may have violated the constraint. The calculator supplies prices, amounts and fee timing. In one short sentence, explain the inventory risk in the owner’s terms without any figures, extra range or instruction to trade. Do not invent an automatic swap.';
+    body.tool_choice='none';
   }else if(target?.explain){
     body.instructions+=' Explain the preceding comparison directly in one or two sentences. Use the updated comparison. In plain language explain the trade-off behind the choice, without figures, instructions to trade, a recap or unrelated account warnings.';
     body.tool_choice='none';
@@ -331,11 +356,12 @@ async function explain({question,id,zh,state},options){
   if(vaultQuestion)answer=checkedVaultAnswer(vaultQuestion,evidence,answer,zh,clock());
   if(evidence.holdings)answer=checkedHoldingAnswer(evidence.holdings,answer,zh,clock(),widthQuestion(question));
   if(evidence.range){
+    if(target?.side&&!evidence.range.side)evidence.range.side=target.side;
     const at=clock();
     // An explanation may use freshly calculated evidence without replacing
     // the reply with the same full comparison on every turn.
     const current=currentRange(evidence.range,at);
-    evidence.rangePick=current&&!evidence.range.compare&&!evidence.range.followUp;
+    evidence.rangePick=current&&!evidence.range.compare&&!evidence.range.followUp&&target?.side!=='unspecified';
     answer=rangeAnswer(evidence,answer,zh,at);
   }
   const rangeScope=conversationRange(target,evidence.holdings,evidence.range);

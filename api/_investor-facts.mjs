@@ -502,6 +502,15 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
         data['/api/uni?view=live']],book:data['/lpbook.json'],market:data['/uni-pool-history.json']});
       if(!range.available)return missing('LP Guide · '+range.pair);
       add('LP Guide',range.at,range.chain+' · '+range.pair+' · '+range.feePct+'% · '+fmt(range.spot,6),8);
+      if(range.entry){
+        const e=range.entry;
+        if(e.deposit)add('LP Guide',range.at,fmt(e.lower,8)+' – '+fmt(e.upper,8)+' '+range.quote+
+          ' · '+fmt(e.deposit.uni,8)+' UNI + '+fmt(e.deposit.stable,8)+' '+range.quote+
+          t(' · out of range · $0/day',' · 区间外 · 每日 $0'),9);
+        if(e.test)add('LP Guide',range.at,t('Requested range ','指定区间 ')+fmt(e.test.lower,8)+' – '+fmt(e.test.upper,8)+
+          ' · '+fmt(e.test.deposit.uni,8)+' UNI + '+fmt(e.test.deposit.stable,8)+' '+range.quote,9);
+        return;
+      }
       for(const row of range.scenarios)add('LP Guide',range.at,'±'+row.width+'% · '+fmt(row.lower,6)+' – '+fmt(row.upper,6)+
         ' '+target.quote+' · '+usd(range.capital)+t(' simulated · fees/day ',' 模拟 · 日手续费 ')+usd(row.daily)+
         t(' · worst ±15% principal vs holding ',' · ±15% 相对持币最差本金差额 ')+usd(row.downside),7);

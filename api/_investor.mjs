@@ -71,6 +71,7 @@ export function investorHandler(env, { clock = Date.now, fetcher = investorFetch
         available.chat = true;
         available.groundedChat = true;
         available.focusedChat = true;
+        available.singleSidedLP = true;
         available.lpRangeComparisons = true;
         available.lpRangeChoice = true;
         available.defiDecisions = true;
