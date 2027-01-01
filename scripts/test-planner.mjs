@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {PERIODS,poolKey,forecastUni} from '../uni-forecast.mjs';
 import {buildUniFeeHistory,uniDefaultInput,uniEstimate} from '../uni-core.mjs';
 import {capturePrediction,savedPredictions} from '../uni-predictions.mjs';
-import {candidatePositions,compareRanges,inventory} from '../planner-math.mjs';
+import {inventory} from '../planner-math.mjs';
 import {earningsDays,mytDate,recordCalendarDay} from '../earnings-core.mjs';
 import {priceAtTick} from '../strategy-core.mjs';
 
@@ -44,29 +44,6 @@ eq(forecastUni(p,constant,{...base,hours:72}),null,'Invalid horizon');
 eq(forecastUni(p,{version:1,pools:{[poolKey(p)]:rows.filter((_,i)=>i%4===0)}},{...base,hours:1}).days,0,'One hour paths never cross four hour gaps');
 eq(forecastUni(p,{version:1,pools:{[poolKey(p)]:rows.slice(-3)}},{...base,hours:1}).expected,undefined,'Sparse readings do not get probabilities');
 eq(forecastUni(p,constant,{...base,now:now+86401}),null,'Old samples expire');
-const position={id:'99',key:'base:99',chain:p.chain,lo:p.tick-2400,hi:p.tick+2200,liq:String(Math.floor(p.activeLiquidity/100)),pool:p.pool,
-  fee:p.fee,a0:p.token0.address,a1:p.token1.address,d0:p.token0.decimals,d1:p.token1.decimals,wallet:book.wallets[0],status:'open',opened_ts:now-3600};
-const fixture={version:9,wallets:book.wallets,positions:{[position.key]:position}};
-eq(candidatePositions(fixture,p).length,1,'Only an open matching NFT');
-eq(candidatePositions(fixture,{...p,fee:100}),[],'Wrong fee tier');
-eq(candidatePositions({...fixture,wallets:[]},p),[],'Wrong owner');
-const opts={market:constant,now,hours:24,gas:.25,swap:.5};
-const unchanged=compareRanges(p,position,{tickLower:position.lo,tickUpper:position.hi},opts);
-near(unchanged.extra,0,'Same range earns the same fees');
-near(unchanged.delta,-.75,'Do not ignore costs on an unnecessary move');
-eq(unchanged.payback,null,'No payback when incremental income is zero');
-eq(unchanged.turnover,0,'Same range needs no swap');
-const narrow={tickLower:p.tick-550,tickUpper:p.tick+550};
-const moved=compareRanges(p,position,narrow,opts);
-ok(moved.extra>0,'More fee share at constant price');
-near(moved.delta,moved.extra-.75,'Both costs included exactly once');
-near(moved.payback,.75*24/moved.extra,'Payback in hours');
-near(moved.moved.low,0,'Equal starting capital at spot');
-eq(compareRanges(p,position,narrow,{...opts,swap:undefined}).delta,null,'Unspecified costs are unknown');
-eq(compareRanges(p,position,narrow,{...opts,gas:-1}).payback,null,'No negative costs');
-eq(compareRanges(p,position,narrow,{...opts,now:now+9*3600}),null,'Stale pool cannot support a comparison');
-eq(compareRanges(p,{...position,liq:2*p.activeLiquidity},narrow,opts),null,'Impossible active liquidity');
-ok(compareRanges(p,{...position,liq:p.activeLiquidity},narrow,opts)?.moved,'A sole LP can move');
 const stats=[];
 for(const pool of pools){
   const at=pool.at;
@@ -77,10 +54,6 @@ for(const pool of pools){
     ok(f.conservative.fees<=f.expected.fees&&f.expected.fees<=f.optimistic.fees,'Ordered scenarios');
     near(f.expected.fees,f.expected.daily*hours/24,'Horizon fee amount');
     stats.push([pool.chain,pool.fee,hours,f.days]);
-    for(const current of candidatePositions(book,pool)){
-      const comp=compareRanges(pool,current,result.range,{now:at,history,market,hours,gas:0,swap:0});
-      if(comp)near(comp.delta,comp.moved.fees-comp.keep.fees,'Matched personal position uses like-for-like fees');
-    }
   }
 }
 for(const pool of pools){

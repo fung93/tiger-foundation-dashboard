@@ -55,7 +55,7 @@ function dailyRates(pool,rows){
 }
 
 export const PERIODS=[1,3,6,12,24,168];
-export function forecastUni(pool,market,{now,range,liquidity,capital,rate,dilution,hours=24,existing=false,replacing=null}){
+export function forecastUni(pool,market,{now,range,liquidity,capital,rate,dilution,hours=24}){
   if(!PERIODS.includes(hours))return null;
   const series=market?.version===1?market.pools?.[poolKey(pool)]:null;
   if(!validSeries(series)||!positive(liquidity)||!positive(capital)||!positive(dilution)||!nonnegative(rate?.perLiquidityDay))return null;
@@ -66,16 +66,14 @@ export function forecastUni(pool,market,{now,range,liquidity,capital,rate,diluti
   // incremental dilution of this deposit, using L observed within these ticks.
   const inside=rows.filter(r=>r[2]>=lo&&r[2]<hi);
   const shares=new Map();
-  for(const [at,,tick,L] of inside){
+  for(const [at,,,L] of inside){
     const day=Math.floor((pool.at-at)/DAY);
     if(!shares.has(day))shares.set(day,[]);
-    const removed=replacing&&at>=replacing.opened_ts&&tick>=replacing.lo&&tick<replacing.hi&&Number(replacing.liq)<=L
-      ?Number(replacing.liq):0;
-    shares.get(day).push(L/(L-removed+liquidity));
+    shares.get(day).push(L/(L+liquidity));
   }
   const exact=pool.feeWindow.method==='fee_growth';
   const rates=exact?dailyRates(pool,rows):null;
-  const share=existing?1:exact&&inside.length>=3?Math.min(dilution,(dilution+mean([...shares.values()].map(mean)))/2):dilution;
+  const share=exact&&inside.length>=3?Math.min(dilution,(dilution+mean([...shares.values()].map(mean)))/2):dilution;
   const perL=rates?.week>=3||rates?.month>=15?Math.min(rate.perLiquidityDay,rates.blended):rate.perLiquidityDay;
   const activeFeesPerDay=liquidity*share*perL;
   if(!nonnegative(activeFeesPerDay))return null;
@@ -90,7 +88,7 @@ export function forecastUni(pool,market,{now,range,liquidity,capital,rate,diluti
   });
   const paths=[...days.values()].map(parts=>mean(parts.map(p=>p.fraction)));
   const basis={activeFeesPerDay,week:rates?.week??0,month:rates?.month??0,days:paths.length,
-    samples:inside.length,liquidityAdjusted:!existing&&exact&&inside.length>=3,asOf:rows.at(-1)[0],hours};
+    samples:inside.length,liquidityAdjusted:exact&&inside.length>=3,asOf:rows.at(-1)[0],hours};
   if(paths.length<3)return basis;
   const timeInRange=mean(paths),expected=activeFeesPerDay*timeInRange;
   const inRange=pool.tick>=lo&&pool.tick<hi;

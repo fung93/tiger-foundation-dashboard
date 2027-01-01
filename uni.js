@@ -2,9 +2,8 @@ import {buildUniFeeHistory,uniDefaultInput,uniEstimate,uniPoolLink,uniReadingSta
 import {fetchUniJSON} from './uni-refresh.mjs?v=190';
 import {capturePrediction,comparePredictions,savedPredictions,STORAGE_KEY,MAX_SAVED} from './uni-predictions.mjs?v=236';
 import {validSeries} from './uni-forecast.mjs?v=236';
-import {periodButtons,setupComparison,drawComparison,scenarioNote} from './planner-guide.mjs';
+import {periodButtons,scenarioNote} from './planner-guide.mjs?v=256';
 import {periods,t} from './planner-kit.mjs';
-let savedBook=null;
 let market=null,marketBusy=false,storageFailed=false;
 const $=id=>document.getElementById(id),states=new Map(),rows=new Map();
 const REFRESH=10000,HISTORY_REFRESH=300000,CACHE='tf_uni_pools_v1';let feeHistory=null,feeHistoryBusy=false,busy=false,chains=[],lastError=false;
@@ -42,7 +41,7 @@ function poolCard(p){
   <label class="mode-option"><input type="radio" name="${id}-mode" value="stable"><strong>Single sided stablecoin</strong><span>Enter your starting amount in ${esc(p.stable)}.</span></label>
   <label class="mode-option"><input type="radio" name="${id}-mode" value="balanced"><strong>Balance</strong><span>Enter the combined value of both tokens in USD.</span></label>
   </div><p class="mode-hint" data-read="modeHint">Choose an option to set your price range.</p></fieldset>
-  <fieldset class="uni-step" data-step="2" hidden><legend>Step 2 · Choose your price range</legend><div class="uni-current" data-read="current"></div><div class="uni-inputs"><label><span data-read="amountLabel"></span><input type="number" min="0" step="any" inputmode="decimal" data-input="amount"></label><label><span>Minimum price · ${esc(p.stable)} per UNI</span><input type="number" min="0" step="any" inputmode="decimal" data-input="lowerPrice"></label><label><span>Maximum price · ${esc(p.stable)} per UNI</span><input type="number" min="0" step="any" inputmode="decimal" data-input="upperPrice"></label></div><div class="pl-period-label" data-i18n-skip><span class="pl-en">Forecast period</span><span class="pl-zh">估算时长</span></div>${periodButtons()}<div class="uni-result" aria-live="polite"></div><details data-i18n-skip class="pl-compare"></details></fieldset>
+  <fieldset class="uni-step" data-step="2" hidden><legend>Step 2 · Choose your price range</legend><div class="uni-current" data-read="current"></div><div class="uni-inputs"><label><span data-read="amountLabel"></span><input type="number" min="0" step="any" inputmode="decimal" data-input="amount"></label><label><span>Minimum price · ${esc(p.stable)} per UNI</span><input type="number" min="0" step="any" inputmode="decimal" data-input="lowerPrice"></label><label><span>Maximum price · ${esc(p.stable)} per UNI</span><input type="number" min="0" step="any" inputmode="decimal" data-input="upperPrice"></label></div><div class="pl-period-label" data-i18n-skip><span class="pl-en">Forecast period</span><span class="pl-zh">估算时长</span></div>${periodButtons()}<div class="uni-result" aria-live="polite"></div></fieldset>
   <div class="uni-actions" hidden><button type="button" class="uni-link">Copy pool link</button><small class="copy-status" role="status">Copy the link, then paste it in your browser.</small><input class="copy-fallback" aria-label="Pool link to copy" readonly hidden></div></div>`;
   card.querySelector('.pool-head').addEventListener('click',()=>{s.open=!s.open;expand(card,s);if(s.open&&rows.has(p.id))updateResult(card,rows.get(p.id),s);});
   card.querySelectorAll('input[type=radio]').forEach(r=>r.addEventListener('change',()=>{if(!r.checked)return;s.input=uniDefaultInput(rows.get(p.id),r.value);s.anchor=r.value==='uni'?'lowerPrice':r.value==='stable'?'upperPrice':null;s.anchorEdited=false;setInputs(card,s);queueQuote(s);updateCard(card,rows.get(p.id));}));
@@ -50,8 +49,11 @@ function poolCard(p){
   card.querySelector('.uni-link').addEventListener('click',async()=>{s.pending=true;saveQuote(s);const status=card.querySelector('.copy-status'),field=card.querySelector('.copy-fallback'),link=uniPoolLink(p.chain,p.pool);
     try{await navigator.clipboard.writeText(link);field.hidden=true;status.textContent='Pool link copied. Paste it in your browser.';}
     catch{field.hidden=false;field.value=link;field.focus();field.select();status.textContent='Select and copy this link, then paste it in your browser.';}});
-  setupComparison(card,s,changed=>{
-    if(changed===true)queueQuote(s);
+  const buttons=card.querySelectorAll('[data-hours]');
+  for(const button of buttons)button.addEventListener('click',()=>{
+    s.hours=Number(button.dataset.hours);
+    for(const option of buttons)option.setAttribute('aria-pressed',String(option===button));
+    queueQuote(s);
     if(rows.has(p.id))updateResult(card,rows.get(p.id),s);
   });
   expand(card,s);return card;
@@ -122,7 +124,6 @@ function updateResult(card,p,s){
   const previous=s.quote;
   s.quote=capturePrediction(p,r,now);
   if(!previous&&s.quote&&s.pending)queueQuote(s);
-  card.querySelector('.pl-compare').hidden=!!r.error;
   if(r.error){out.innerHTML=`<div class="uni-result-error" role="status">${esc(r.error)}</div>`;return;}
   const source=reading(p),earnings=r.activeFeesPerDay,apr=r.activeApr;
   const needsSwap=(s.input.mode==='stable'&&r.deposit.uni>0)||(s.input.mode==='uni'&&r.deposit.stable>0);
@@ -137,8 +138,6 @@ function updateResult(card,p,s){
     <p class="uni-result-note">Uniswap’s usable range: <strong>${price(r.range.lowerPrice)}–${price(r.range.upperPrice)} ${esc(p.stable)} per UNI</strong>. ${r.inRange?'Your position starts in range.':''}</p>
     <p class="uni-result-note">${source.recorded?'Using the recorded price from '+time(p.at)+'. ':''}${r.feeBasis?.history?'Adjusted using verified LP history. ':''}${r.feeBasis&&earnings!==null?`${r.feeBasis.method==='swap_fee_lower_bound'?'Conservative estimate from verified recent swaps':'Based on recorded fee growth'} from ${time(r.feeBasis.fromTs)} to ${time(r.feeBasis.toTs)}. ${r.forecast?.liquidityAdjusted?'Includes sampled liquidity inside your range.':'Uses current active liquidity.'}`:'A recent fee reading and active pool liquidity are needed to estimate income while in range.'}</p>
     <p class="uni-result-note">Edge P&amp;L excludes fees and transaction costs. Below the lower edge you hold UNI, so losses can grow if its price keeps falling.</p>`;
-  drawComparison(card,s,p,r,{book:savedBook,history:feeHistory,market,now,current:source.live&&currentHistory(p),
-    draw:()=>{if(rows.has(p.id))updateResult(card,rows.get(p.id),s);}});
 }
 function updateCard(card,p){
   card.dataset.liveQuote=String(reading(p).live);
@@ -183,7 +182,7 @@ async function refresh(){if(busy||document.hidden)return;busy=true;
   try{const value=await fetchUniJSON('/api/uni?view=live');validateUniSnapshot(value);accept(value);lastError=value.chains.every(c=>c.status==='unavailable');}
   catch{lastError=true;}finally{busy=false;render();}}
 async function refreshFeeHistory(){if(feeHistoryBusy||document.hidden)return;feeHistoryBusy=true;
-  try{const source=await fetchUniJSON('/lpbook.json',{timeoutMs:6000}),next=buildUniFeeHistory(source);if(!feeHistory||next.sourceAt>=feeHistory.sourceAt){savedBook=source;feeHistory=next;render();showSaved();}}
+  try{const source=await fetchUniJSON('/lpbook.json',{timeoutMs:6000}),next=buildUniFeeHistory(source);if(!feeHistory||next.sourceAt>=feeHistory.sourceAt){feeHistory=next;render();showSaved();}}
   catch{/* Keep verified history; its observations expire by their own dates. */}finally{feeHistoryBusy=false;}}
 async function refreshMarket(){
   if(marketBusy||document.hidden)return;

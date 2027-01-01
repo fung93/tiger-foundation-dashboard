@@ -78,17 +78,17 @@ try{
          card.querySelector('input[value="balanced"]').click();
          // A short history can legitimately have no path-based forecast yet.
          // Check selection and the conditional fee estimate at every duration.
-         if(!card.querySelector('.pl-compare:not([hidden]) summary'))return false;
          for(const hours of [1,3,6,12,168,24]){
            const button=card.querySelector('[data-hours="'+hours+'"]');
            if(!button)return false;
            button.click();
-           if(button.getAttribute('aria-pressed')!=='true'||!card.querySelectorAll('.uni-result-value')[2]?.textContent.includes('$'))return false;
+           if(button.getAttribute('aria-pressed')!=='true'||card.querySelectorAll('[data-hours][aria-pressed="true"]').length!==1||
+              !card.querySelectorAll('.uni-result-value')[2]?.textContent.includes('$'))return false;
          }
          const scenarios=[...card.querySelectorAll('.uni-scenario')];
          return scenarios.length===3&&scenarios.every(row=>row.textContent.includes('%')&&row.textContent.includes('$'));
        });
-     });
+     })&&!document.querySelector('.uni-pool .pl-compare,.uni-pool [name="position"],.uni-pool [name="gas"],.uni-pool [name="swap"]');
      const poolFreshness=Object.fromEntries(['base','bnb'].map(key=>{
        const cards=[...document.querySelectorAll('.uni-pool[id^=\"uni-'+key+'-\"]:not([hidden])')];
        return [key,{quotes:cards.length>0&&cards.every(c=>c.dataset.liveQuote==='true'),
