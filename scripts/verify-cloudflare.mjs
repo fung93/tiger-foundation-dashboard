@@ -133,7 +133,7 @@ export async function probe(path,{origin=WEBSITE,fetcher=fetch,timeoutMs=guideCh
         agentConfigured:readinessFlag(value?.configured),monitorConfigured:readinessFlag(value?.readiness?.monitor),
         ownerConfigured:readinessFlag(value?.readiness?.owner),storageConfigured:readinessFlag(value?.readiness?.storage),
         reviewInputs:readinessFlag(value?.readiness?.reviewInputs),
-        lpCheck:Object.fromEntries(['Complete','Original','Verified','Priced','Natural','Correct','Relevant'].map(field=>
+        lpCheck:Object.fromEntries(['Complete','Original','Verified','Priced','Natural','Correct','Relevant','Reviewed','Restored','AllReplies','SomeReplies'].map(field=>
           [field.toLowerCase(),readinessFlag(value?.readiness?.['lpCheck'+field])])),
         automaticLearning:readinessFlag(value?.readiness?.automaticLearning),notifications:readinessFlag(value?.readiness?.notifications),
         focusedChat:readinessFlag(value?.readiness?.focusedChat),singleSidedLP:readinessFlag(value?.readiness?.singleSidedLP),defiDecisions:readinessFlag(value?.readiness?.defiDecisions),lpRangeChoice:readinessFlag(value?.readiness?.lpRangeChoice),lpRangeComparisons:readinessFlag(value?.readiness?.lpRangeComparisons),
@@ -209,7 +209,7 @@ export async function verifyChatRelease({origin=WEBSITE,fetcher=fetch,attempts=2
     if(!page)try{
       const html=await read('/agent.html');
       const module=html.includes('id="chatPanel"')&&html.includes('id="bell"')&&html.includes('id="notifications"')&&
-        !html.includes('id="tabLearning"')&&!html.includes('id="answerMode"')&&!html.includes('id="analystFocus"')&&html.includes('agent.js?v=253')&&await read('/investor-chat.mjs?v=253');
+        !html.includes('id="tabLearning"')&&!html.includes('id="answerMode"')&&!html.includes('id="analystFocus"')&&html.includes('agent.js?v=254')&&await read('/investor-chat.mjs?v=254');
       page=!!module&&module.includes('export function installChat');
     }catch{}
     service=await probe(agentStatus,{origin,fetcher,timeoutMs:8000});
@@ -239,8 +239,8 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const firstTickDeadline=Date.now()+310000;
   // The public and private Workers deploy independently. Check both without
   // starting an owner session or spending any of the monthly allowance.
-  const chatCheck=ready&&version==='tiger-v253'&&WEBSITE===VERIFICATION_WEBSITES[0]?
-    verifyChatRelease({attempts:37,waitForDialogue:Date.now()<Date.parse('2026-12-31T18:00:00Z')}).then(result=>{
+  const chatCheck=ready&&version==='tiger-v254'&&WEBSITE===VERIFICATION_WEBSITES[0]?
+    verifyChatRelease({attempts:37,waitForDialogue:Date.now()<Date.parse('2027-01-01T04:00:00Z')}).then(result=>{
       reportProbe(result,{level:result.ok&&result.reviewInputs!==true?'warning':undefined});
       return result;
     }):null;

@@ -5,10 +5,13 @@ import {budgetView,connected,meterKey,MODEL,reserveAttempt} from './_agent-opena
 import {connectionRecord,explain,requestModel} from './_investor-chat.mjs';
 import {currentRange} from './_investor-range.mjs';
 
-export const replayUntil=Date.parse('2026-12-31T18:00:00Z');
+export const replayUntil=Date.parse('2027-01-01T04:00:00Z');
 const start=Date.parse('2026-12-31T14:30:00Z');
 const key='service:lp-check:253',draft=key+':draft';
-export const replayRecord=env=>key+':'+connectionRecord(env);
+const previousRecord=env=>key+':'+connectionRecord(env);
+export const replayRecord=env=>previousRecord(env)+':recovery';
+const requestId=n=>'lp-dialogue-253-'+n;
+const reservations=Array.from({length:9},(_,n)=>'analyst:sent:'+requestId(n));
 const once={retries:{limit:0,delay:'1 second'},timeout:'2 minutes'};
 const eligible=clock=>clock()>=start&&clock()<replayUntil;
 
@@ -72,16 +75,20 @@ export async function checkDialogue(step,options){
     return eligible(clock)&&controls?.enabled===true&&controls.revision===revision;
   };
   const resultKey=replayRecord(env);
-  // Durable claim before any network call. Pausing prevents further charges.
+  // Only a failed v253 run can be resumed. Keep the SAME meter IDs even
+  // after a timeout. An attempt is spent as soon as it is reserved.
   const claimed=await step.do('Claim one LP conversation check',once,async()=>{
     if(bucket!==Math.floor(clock()/300000)||!connected(env)||!await enabled()||
-      !await store.putImmutable(key+':claimed',true))return false;
-    if(budgetView(await store.get(meterKey(clock()))).remainingCalls<9){
+      (await store.get(previousRecord(env)))?.complete!==false||
+      !await store.putImmutable(key+':recovery-claimed',true))return false;
+    const used=(await store.getMany(reservations)).map(Boolean);
+    if(budgetView(await store.get(meterKey(clock()))).remainingCalls<used.filter(v=>!v).length){
       await store.set(resultKey,{complete:false},{ttlSeconds:86400});
       return false;
     }
     const qs=questions(await store.get('conversation:v1'));
-    await store.set(draft,{questions:qs,original:qs!==examples,turns:[],valid:true,priced:true},{ttlSeconds:1200});
+    await store.set(draft,{questions:qs,original:qs!==examples,turns:[],valid:true,priced:true,
+      used,modelReplies:0,unavailable:false},{ttlSeconds:1200});
     return true;
   });
   if(!claimed)return;
@@ -89,7 +96,7 @@ export async function checkDialogue(step,options){
   const paid=async(body,n)=>{
     if(body.store!==false||body.tool_choice!=='none'||body.model!==MODEL||
       new TextEncoder().encode(JSON.stringify(body)).length>34000||!await enabled()||
-      await reserveAttempt(store,clock(),'lp-dialogue-253-'+n))return {status:'blocked'};
+      await reserveAttempt(store,clock(),requestId(n)))return {status:'blocked'};
     return requestModel(body,env,fetcher);
   };
   try{
@@ -101,8 +108,12 @@ export async function checkDialogue(step,options){
         if(data?.turns.length!==n||!await enabled())return false;
         const question=data.questions[n];
         const result=await explain({question,id:'lp-check-'+n,zh:false,state:{turns:data.turns,notes:[]}},
-          options,body=>paid(body,n));
-        if(result.status!=='answered')return false;
+          options,body=>data.used[n]||data.unavailable?{status:'restore'}:paid(body,n));
+        if(result.status==='answered')data.modelReplies++;
+        else if(result.calculation){
+          if(result.status!=='restore')data.unavailable=true;
+          result.answer=result.calculation;
+        }else return false;
         data.valid&&=validate(result,n,clock());
         data.priced&&=currentRange(result.evidence?.range,clock());
         data.turns.push({question,answer:result.answer,rangeScope:result.rangeScope,focus:result.focus,
@@ -112,18 +123,21 @@ export async function checkDialogue(step,options){
       });
       if(!done)throw Error('Incomplete check');
     }
-    await step.do('Assess LP conversation quality',once,async()=>{
+    return await step.do('Assess LP conversation quality',once,async()=>{
       const data=await store.get(draft);
       if(data?.turns.length!==8)throw Error('Incomplete check');
-      const review=await paid(assessment(data.turns),8);
+      const review=data.used[8]?{}:await paid(assessment(data.turns),8);
       const text=review.output?.find(m=>m.type==='message'&&m.role==='assistant')?.content?.find(p=>p.type==='output_text')?.text;
       let grade;
       try{grade=JSON.parse(text);}catch{/* Do not log provider responses. */}
-      const status={complete:true,original:data.original,priced:data.priced,verified:data.valid,
+      const reviewed=['natural','correct','relevant'].every(field=>typeof grade?.[field]==='boolean');
+      const status={complete:reviewed&&!data.unavailable,original:data.original,priced:data.priced,verified:data.valid,reviewed,
+        restored:data.used.some(Boolean),allReplies:data.modelReplies===8,someReplies:data.modelReplies>0,
         correct:grade?.correct===true,natural:grade?.natural===true,relevant:grade?.relevant===true};
-      await store.setMany([{key:resultKey,value:status,ttlSeconds:86400},
-        {key:connectionRecord(env),value:'verified',ttlSeconds:86400},{key:draft,remove:true}]);
-      return true;
+      await store.setMany([{key:resultKey,value:status,ttlSeconds:86400},{key:draft,remove:true},
+        ...(reviewed||data.modelReplies?[{key:connectionRecord(env),value:'verified',ttlSeconds:86400}]:[])]);
+      // Only pass/fail flags appear in the private workflow's step output.
+      return status;
     });
   }catch{
     await step.do('Close incomplete LP check',once,async()=>{

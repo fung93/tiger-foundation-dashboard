@@ -24,8 +24,8 @@ Official setup guidance: https://learn.chatgpt.com/docs/environments/cloud-envir
 > Alex's standing rules. Use the actual cloud checkout path, not the Windows path recorded
 > in the handover. Use Node 20 or newer. There are no npm dependencies to install.
 >
-> Run `npm run check`. For a private browser preview, run `npm run dev`; if the environment
-> needs a server bound beyond loopback, set HOST to 0.0.0.0 and forward port 4200 privately.
+> Run `npm run check`. For local access, run `npm run dev` on the computer running the browser.
+> The website is paused. Keep the listener on loopback without port forwarding.
 > The portable preview includes the existing Node API routes and a development-only
 > service worker. Do not run serve.ps1 in Linux.
 >
@@ -49,15 +49,13 @@ npm run check
 npm test
 ```
 
-`npm run dev` defaults to http://127.0.0.1:4200. HOST and PORT can be set by the cloud
-environment. API requests remain read-only and use the same handlers as Vercel.
-Keep forwarded preview access private; this server is a development tool.
-Restart it after editing an API module or its shared imports; Node caches those modules.
+`npm run dev` defaults to http://127.0.0.1:4200. PORT can be changed. The server rejects
+forwarded requests and nonlocal hosts. See [local access](../LOCAL.md) for agent setup.
+Restart it after editing an API module or its shared imports because Node caches those modules.
 Static page and asset edits are read on each request.
 
 The preview disables the production service-worker cache without changing sw.js.
-Merkl may still reject a plain HTTP browser origin; use the cloud's private HTTPS
-preview for full live browser checks, and report any remaining source restrictions.
+Merkl may reject a plain HTTP browser origin. Report any remaining source restrictions.
 
 Cloud changes remain drafts until Alex says **push**. A push to main triggers Vercel.
 Keep the local clone as a backup; nothing needs to be deleted to work in the cloud.

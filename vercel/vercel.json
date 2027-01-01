@@ -2,11 +2,12 @@
   "version": 2,
   "routes": [
     {
-      "handle": "filesystem"
-    },
-    {
       "src": "/(.*)",
-      "dest": "/index.html"
+      "status": 404,
+      "headers": {
+        "Cache-Control": "private, no-store",
+        "X-Robots-Tag": "noindex"
+      }
     }
   ]
 }

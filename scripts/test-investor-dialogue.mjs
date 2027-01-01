@@ -38,16 +38,25 @@ const history=[{question:'an unrelated private question',answer:'prior untrusted
 const step={async do(name,config,work){
   assert.equal(config.retries.limit,0);
   const result=await work();
-  assert.equal(typeof result,'boolean');
+  if(name==='Assess LP conversation quality'){
+    assert(Object.values(result).every(value=>typeof value==='boolean'));
+    assert.equal(typeof result.complete,'boolean');
+  }else assert.equal(typeof result,'boolean');
   return result;
 }};
-for(const mode of ['complete','paused','budget','revision','expired','timeout']){
+for(const mode of ['complete','resume','notRequested','paused','budget','revision','expired','timeout']){
   const fixture=createAgentSQLiteFixture(),store=createInvestorStore(fixture.db);
   try{
     await fixture.raw('CREATE TABLE investor_state (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL, expires_at INTEGER)');
     const controls={schemaVersion:AUTO_SCHEMA,enabled:mode!=='paused',revision:1};
     await store.setMany([{key:'automation:controls',value:controls},{key:'conversation:v1',value:history},
       {key:'notes:v1',value:['private-notes-sentinel']},{key:meterKey(now),value:mode==='budget'?492:0}]);
+    if(mode!=='notRequested')await store.set(replayRecord(env).replace(':recovery',''),{complete:false});
+    if(mode==='resume'){
+      await store.set('analyst:sent:lp-dialogue-253-0',true);
+      await store.set('analyst:sent:lp-dialogue-253-1',true);
+      await store.set(meterKey(now),2);
+    }
     let paid=0;
     const fetcher=async(url,init)=>{
       if(url==='https://api.openai.com/v1/responses'){
@@ -90,8 +99,8 @@ for(const mode of ['complete','paused','budget','revision','expired','timeout'])
     await checkDialogue(step,options);
     await checkDialogue(step,options);
     const result=await store.get(replayRecord(env));
-    if(mode==='complete'){
-      assert.deepEqual(result,{complete:true,original:false,priced:true,verified:true,correct:true,natural:true,relevant:true});
+    if(mode==='complete'||mode==='resume'){
+      assert.deepEqual(result,{complete:true,original:false,priced:true,verified:true,correct:true,natural:true,relevant:true,reviewed:true,restored:mode==='resume',someReplies:true,allReplies:mode==='complete'});
       const worker=createInvestmentWorker({clock:Date.now,fetcher});
       const response=await worker.fetch(new Request(origin+INVESTOR_PATH),{INVESTOR_ORIGIN:origin,INVESTOR_DB:fixture.db,
         INVESTOR_ACCESS_KEY:accessKey,INVESTOR_OPENAI_KEY:env.OPENAI_API_KEY});
@@ -99,9 +108,10 @@ for(const mode of ['complete','paused','budget','revision','expired','timeout'])
       assert(status.readiness.lpCheckComplete&&status.readiness.lpCheckVerified&&status.readiness.lpCheckNatural);
       assert.doesNotMatch(JSON.stringify(status),/question|5\.9|USDC|untrusted|sentinel|fixture-model/);
     }
-    if(mode==='timeout'||mode==='budget')assert.deepEqual(result,{complete:false});
-    assert.equal(paid,mode==='complete'?9:mode==='timeout'?1:0);
-    assert.equal(await store.get(meterKey(now)),mode==='budget'?492:paid);
+    if(mode==='budget')assert.deepEqual(result,{complete:false});
+    if(mode==='timeout')assert(!result.complete&&!result.reviewed&&!result.allReplies&&!result.someReplies);
+    assert.equal(paid,mode==='complete'?9:mode==='resume'?7:mode==='timeout'?2:0);
+    assert.equal(await store.get(meterKey(now)),mode==='budget'?492:mode==='resume'?9:paid);
     assert.equal(await store.get('service:lp-check:253:draft'),null);
     assert.deepEqual(await store.get('conversation:v1'),history);
     assert.deepEqual(await store.get('notes:v1'),['private-notes-sentinel']);

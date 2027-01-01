@@ -1,11 +1,12 @@
 import { installAnalyst } from '/agent-analyst.mjs?v=250';
-import { installChat } from '/investor-chat.mjs?v=253';
+import { installChat } from '/investor-chat.mjs?v=254';
 
 const $ = id => document.getElementById(id);
 const t = (en, zh) => document.documentElement.lang === 'zh-CN' ? zh : en;
 const date = n => new Date(n).toLocaleString('en-GB', { timeZone:'Asia/Kuala_Lumpur',
   day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' }) + ' MYT';
 const endpoint = '/api/agent-investor';
+const local = ['127.0.0.1','localhost'].includes(globalThis.location?.hostname);
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('tiger-investor') : null;
 let view = 'pending', watch = null, generation = 0, timer, busy = false, setup = null;
 let openInbox=false, marking=false;
@@ -48,11 +49,11 @@ function render() {
   $('signIn').disabled = $('refresh').disabled = $('tracking').disabled = busy;
   if (!signed) {
     const labels = {
-      login:[t('Private access','私人登录'),t('Use your new investment access key. Keep your OpenAI key in Cloudflare.','请使用新的投资助手访问密钥。OpenAI 密钥仅存放在 Cloudflare。')],
-      setup:[t('Finish setup','完成设置'),!setup?.storage?t('Check the private database binding.','请检查私人数据库绑定。'):
+      login:[t('Private access','私人登录'),local?t('Use your local access key. Never paste an OpenAI key here.','请使用本机访问密钥。请勿在此输入 OpenAI 密钥。'):t('Use your new investment access key. Keep your OpenAI key in Cloudflare.','请使用新的投资助手访问密钥。OpenAI 密钥仅存放在 Cloudflare。')],
+      setup:[t('Finish setup','完成设置'),local?t('Set TIGER_LOCAL_ACCESS_KEY on this computer and restart the dashboard. Cloud chats stay private.','在本机设置 TIGER_LOCAL_ACCESS_KEY 后重新启动仪表板。云端聊天记录会保持私密。'):!setup?.storage?t('Check the private database binding.','请检查私人数据库绑定。'):
         !setup?.owner?t('Set INVESTOR_ACCESS_KEY on the private Worker.','请在私人 Worker 设置 INVESTOR_ACCESS_KEY。'):
         t('Check the dashboard address on the private Worker.','请检查私人 Worker 的网站地址。')],
-      offline:[t('Connection unavailable','无法连接'),t('Check that both Cloudflare Workers have the latest deployment.','请检查两个 Cloudflare Worker 的部署版本。')],
+      offline:[t('Connection unavailable','无法连接'),local?t('Restart the local dashboard.','请重新启动本机仪表板。'):t('Check that both Cloudflare Workers have the latest deployment.','请检查两个 Cloudflare Worker 的部署版本。')],
       pending:[t('Connecting…','连接中…'),'']
     };
     [$('welcomeTitle').textContent,$('welcomeNote').textContent] = labels[view];

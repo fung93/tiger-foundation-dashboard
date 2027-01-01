@@ -1,56 +1,29 @@
-name: Verify Cloudflare live refresh
+name: Verify website pause
 on:
   workflow_dispatch:
-    inputs:
-      site:
-        description: 'Dashboard address to verify'
-        type: choice
-        default: 'https://tiger-foundation-web.evalissol.workers.dev'
-        options:
-          - 'https://tiger-foundation-web.evalissol.workers.dev'
-          - 'https://tigerfoundation.evalissol.workers.dev'
   push:
     branches: [main]
     paths:
-      - 'cloudflare/web/**'
-      - 'cloudflare/http.mjs'
+      - 'cloudflare/**'
       - 'api/**'
-      - 'morpho-core.mjs'
       - 'sw.js'
-      - 'scripts/verify-cloudflare.mjs'
+      - 'scripts/build-cloudflare.mjs'
+      - 'scripts/verify-privacy.mjs'
       - '.github/workflows/verify-cloudflare.yml'
+      - 'vercel.json'
+      - 'vercel/vercel.json'
 permissions:
   contents: read
-env:
-  TIGER_WEBSITE_ORIGIN: ${{ inputs.site || 'https://tiger-foundation-web.evalissol.workers.dev' }}
 concurrency:
   group: verify-cloudflare
   cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - name: Check additional free public RPC sources
-        run: node scripts/verify-public-rpcs.mjs
-      - name: Verify the published website and live financial APIs
-        if: always()
-        run: node scripts/verify-cloudflare.mjs
-  browser:
-    needs: verify
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Install temporary browser verification tooling
-        run: npm install --prefix /tmp/tiger-cloudflare-browser --no-save --ignore-scripts playwright@1.56.1
-      - name: Verify Portfolio, LP Book, UNI Hub and Strategy in a browser
-        run: node scripts/verify-cloudflare-browser.mjs
+          persist-credentials: false
+      - name: Check that the website, snapshots and APIs are closed
+        run: node scripts/verify-privacy.mjs

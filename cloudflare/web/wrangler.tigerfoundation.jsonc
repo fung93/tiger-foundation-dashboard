@@ -1,15 +1,16 @@
 {
   "name": "tigerfoundation",
-  "main": "worker.mjs",
+  "main": "paused.mjs",
   "compatibility_date": "2025-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  "workers_dev": false,
+  "preview_urls": false,
   "keep_vars": true,
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
     "html_handling": "none",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": true
   },
   "alias": {
     "node:fs/promises": "./snapshot-files.mjs"

@@ -324,6 +324,12 @@ export async function explain({question,id,zh,state},options,send=completion){
   };
   trim(1,1);
   let result=await send(body,options,id);
+  // The private release check can restore a lost calculation without
+  // resending an already metered question. Never label this a model reply.
+  if(send!==completion&&!result.output&&target&&evidence.range){
+    return {status:result.status,calculation:rangeAnswer(evidence,'',zh,clock()),focus,evidence,
+      rangeScope:conversationRange(target,evidence.holdings,evidence.range)};
+  }
   if(!result.output)return result;
   const calls=result.output.filter(o=>o.type==='function_call');
   if(calls.length){

@@ -71,6 +71,13 @@ try{
   eq(r.body.includes("key.startsWith('tiger-')"),true,'Only Tiger caches are selected for removal');
   eq(r.body.includes("addEventListener('fetch'"),false,'The development worker never intercepts page fetches');
   r=await http('/api/lpbook?pos=491843',{headers:{host:'untrusted.example','x-forwarded-host':'untrusted.example','x-forwarded-proto':'https'}});
+  eq(r.status,403,'Forged forwarding hosts never reach a handler');
+  for(const headers of [{host:'attacker.example'},{origin:'https://untrusted.example'},{forwarded:'for=client'},{'sec-fetch-site':'cross-site'},{'x-forwarded-host':'localhost'}]){
+    eq((await http('/data.json',{headers})).status,403,'Remote and forwarded requests are rejected');
+  }
+  await assert.rejects(()=>createPreviewServer({root,host:'0.0.0.0',port:0}));checks++;
+  eq((await http('/api/data')).status,200,'The old Python launcher can still read its local snapshot');
+  r=await http('/api/lpbook?pos=491843');
   eq(r.status,201,'Existing API status shims work');const body=JSON.parse(r.body);
   eq(body.host,'127.0.0.1:'+server.address().port,'API self-fetches use internal loopback');
   eq(body.hostHeader,body.host,'Untrusted Host is also replaced');eq(body.proto,'http','API self-fetches do not depend on external TLS/private port access');

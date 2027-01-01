@@ -79,6 +79,9 @@ export function installChat({request,authenticated,date,analyst}){
     $('question').placeholder=state?.turns.length?t('Continue the conversation…','继续对话…'):t('Ask anything about investing…','投资方面的问题都可以问我…');
     $('question').setAttribute('aria-label',$('question').placeholder);
     $('chatHelp').textContent=!state?.configured?
+      ['localhost','127.0.0.1'].includes(globalThis.location?.hostname)?
+      t('Set TIGER_LOCAL_OPENAI_KEY on this computer and restart to enable chat. Insights and Risk work without it.',
+        '在本机设置 TIGER_LOCAL_OPENAI_KEY 并重新启动即可启用对话。洞察和风险仍可使用。'):
       t('To chat, add INVESTOR_OPENAI_KEY to the private Worker. You can still use Insights and Risk.',
         '请在私人 Worker 设置 INVESTOR_OPENAI_KEY 来启用对话。洞察和风险仍可使用。'):
       t('OpenAI uses your dashboard for every question. Only public topics go to web search.',

@@ -160,7 +160,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const temp = await mkdtemp(join(tmpdir(), 'tiger-cloudflare-web-'));
 try {
   const built = await buildCloudflare();
-  ok(built.files > 80, 'The complete public application is staged');
+  ok(built.files > 0, 'The internal snapshot service has inputs');
   await cp(built.output, temp, { recursive: true });
   await writeFile(join(temp, '.env'), 'fixture-secret');
   await writeFile(join(temp, 'AGENTS.md'), 'private instructions');
@@ -171,13 +171,18 @@ try {
   for (const name of ['avkat-events.json', 'lpbook.json', 'uni-bnb-logs.json', 'uni-base-logs.json', 'uni-trades.json', 'uni-strategy.json', 'history.json']) {
     eq(await readFile(join(rebuilt.output, name), 'utf8'), await readFile(join(root, name), 'utf8'), 'Financial snapshots are copied byte-for-byte');
   }
-  eq(await readFile(join(rebuilt.output, 'index.html'), 'utf8'), await readFile(join(root, 'index.html'), 'utf8'), 'Portfolio HTML is copied without rewriting behavior');
-  eq(await readFile(join(rebuilt.output, '_redirects'), 'utf8'), '/ /index.html 200\n', 'The homepage is served by the static asset router');
+  ok(names.every(name => name.endsWith('.json')), 'No dashboard, service worker or redirect is uploaded');
   await assert.rejects(() => buildCloudflare({ root: temp, output: temp }), /generated/); checks++;
 } finally { await rm(temp, { recursive: true, force: true }); }
 
 const config = JSON.parse((await readFile(join(root, 'cloudflare/web/wrangler.jsonc'), 'utf8')));
-eq(config.assets.run_worker_first, ['/api/*','/lpbook.json'], 'Only live APIs and the LP checkpoint enter the Worker');
+for(const file of ['wrangler.jsonc','wrangler.tigerfoundation.jsonc']){
+  const site = JSON.parse(await readFile(join(root, 'cloudflare/web', file), 'utf8'));
+  eq(site.main, 'paused.mjs', 'The site only runs the closed HTTP entry point');
+  eq(site.assets.run_worker_first, true, 'Static snapshots cannot bypass the Worker');
+  eq(site.workers_dev, false, 'A deployment must not re-enable public addresses');
+  eq(site.preview_urls, false, 'Deployment preview URLs are disabled');
+}
 eq(config.assets.html_handling, 'none', 'Existing .html routes keep their paths');
 eq(config.define['import.meta.url'], '"file:///api/worker.mjs"', 'The bundled snapshot adapter has a valid virtual file base');
 ok(config.triggers.crons.length===1 && !config.d1_databases, 'One independent LP schedule with no public database binding');

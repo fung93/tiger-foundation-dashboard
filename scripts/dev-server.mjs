@@ -1,9 +1,10 @@
-/* Portable, dependency-free preview for local and cloud workspaces.
-   Runs existing read-only API handlers; never runs data jobs or writes files. */
+/* Local dashboard and optional, separately configured local investment agent. */
 import {createServer} from 'node:http';
+import {spawn} from 'node:child_process';
 import {readFile, realpath, stat} from 'node:fs/promises';
 import {dirname, extname, isAbsolute, relative, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {localInvestor} from './local-investor.mjs';
 import {uniStrategyReview,reviewBanner,REVIEW_SCENARIOS} from './fixtures/uni-strategy-review.mjs';
 
 const DEFAULT_ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -37,12 +38,26 @@ function send(response,status,body,type='text/plain; charset=utf-8'){
 }
 
 /** Start a preview and return the listening server. Use port:0 for an unused test port. */
-export async function createPreviewServer({root=DEFAULT_ROOT,host='127.0.0.1',port=4200}={}){
-  if(!['127.0.0.1','0.0.0.0'].includes(host))throw new Error('HOST must be 127.0.0.1 or 0.0.0.0');
+export async function createPreviewServer({root=DEFAULT_ROOT,host='127.0.0.1',port=4200,investor={}}={}){
+  if(host!=='127.0.0.1')throw new Error('This dashboard only listens on 127.0.0.1.');
   if(!Number.isInteger(port)||port<0||port>65535)throw new Error('PORT must be an integer from 0 to 65535');
   const base=await realpath(root);
+  const agent=await localInvestor({...investor,root:base});
   const server=createServer(async(request,response)=>{
     response.setHeader('x-content-type-options','nosniff');
+    response.setHeader('x-frame-options','SAMEORIGIN');
+    response.setHeader('referrer-policy','same-origin');
+    response.setHeader('cross-origin-resource-policy','same-origin');
+    const headers=request.headers, localPort=server.address().port;
+    const authority=headers.host, suffix=localPort===80?'':':'+localPort;
+    // A loopback listener alone doesn't stop DNS rebinding or forwarded hosts.
+    if(request.socket.remoteAddress!=='127.0.0.1' ||
+       !['127.0.0.1'+suffix,'localhost'+suffix].includes(authority) ||
+       (headers.origin!==undefined && headers.origin!=='http://'+authority) ||
+       (headers['sec-fetch-site'] && !['none','same-origin'].includes(headers['sec-fetch-site'])) ||
+       Object.keys(headers).some(k=>k==='forwarded'||k.startsWith('x-forwarded-')||k==='cf-connecting-ip')){
+      send(response,403,'Local access only.');return;
+    }
     let pathname,review=null;
     try{
       try{const ref=new URL(request.headers.referer),expected=new URL('http://'+request.headers.host);
@@ -62,9 +77,9 @@ export async function createPreviewServer({root=DEFAULT_ROOT,host='127.0.0.1',po
     if(hidden(pathname)){send(response,403,'This path is not available in preview.');return;}
     try{
       if(pathname==='/api/agent-investor'){
-        // A local preview has no private service binding. Never collect a real password here.
+        if(agent){await agent.handle(request,response);return;}
         const post=request.method==='POST';
-        const status=post?{error:'Use the investment agent on the Cloudflare dashboard.'}:
+        const status=post?{error:'Configure the local investment agent first.'}:
           {configured:false,authenticated:false,readiness:{origin:false,owner:false,storage:false,monitor:false,analyst:false}};
         send(response,post?503:200,request.method==='HEAD'?undefined:JSON.stringify(status),MIME['.json']);return;
       }
@@ -86,6 +101,9 @@ export async function createPreviewServer({root=DEFAULT_ROOT,host='127.0.0.1',po
         const {trade}=uniStrategyReview(review),book={...trade.book,trades:trade.trades,flows:trade.flows,quotes:trade.quotes,walletReadings:trade.wallets,historyComplete:true};
         send(response,200,request.method==='HEAD'?undefined:JSON.stringify(book),MIME['.json']);return;
       }
+      if(['/api/data','/api/data/','/api/history','/api/history/'].includes(pathname))pathname=pathname.replace('/api','').replace(/\/$/,'')+'.json';
+      if(pathname==='/dashboard')pathname='/dashboard.html';
+      if(pathname==='/local')pathname='/local.html';
       if(pathname.startsWith('/api/')){
         const name=pathname.slice('/api/'.length);
         if(!API_NAMES.has(name)){send(response,404,'API not found.');return;}
@@ -133,13 +151,24 @@ export async function createPreviewServer({root=DEFAULT_ROOT,host='127.0.0.1',po
       else send(response,502,JSON.stringify({error:String(error.message||error)}),'application/json; charset=utf-8');
     }
   });
-  await new Promise((success,failure)=>{server.once('error',failure);server.listen(port,host,()=>{server.removeListener('error',failure);success();});});
+  try {
+    await new Promise((success,failure)=>{server.once('error',failure);server.listen(port,host,()=>{server.removeListener('error',failure);success();});});
+  } catch(error){agent?.close();throw error;}
+  if(agent){
+    server.once('close',()=>agent.close());
+    agent.start(server.address().port);
+  }
   return server;
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
   const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||4200);
-  const server=await createPreviewServer({host,port});
-  console.log('Tiger Foundation preview: http://127.0.0.1:'+server.address().port);
-  console.log('Existing API handlers run locally. No data job is started and no files are written.');
+  const server=await createPreviewServer({host,port,investor:{
+    accessKey:process.env.TIGER_LOCAL_ACCESS_KEY, openaiKey:process.env.TIGER_LOCAL_OPENAI_KEY,
+  }});
+  const url='http://127.0.0.1:'+server.address().port;
+  console.log('Tiger Foundation is available only on this computer at '+url);
+  if(process.platform==='win32' && process.argv.includes('--open')){
+    spawn('explorer.exe',[url],{windowsHide:true,stdio:'ignore'}).on('error',()=>console.log('Open '+url));
+  }
 }

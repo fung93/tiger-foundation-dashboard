@@ -24,10 +24,9 @@ const ownerKey = env => typeof env.INVESTOR_ACCESS_KEY === 'string' &&
   !safeEqual(env.INVESTOR_ACCESS_KEY, env.INVESTOR_OPENAI_KEY);
 
 // Use the website's data handlers directly. The only reverse calls allowed
-// across the binding are fixed public GETs. Never forward a user request,
+// across the binding are fixed internal GETs. Never forward a user request,
 // cookies, authorization, or a call to the investor endpoint itself.
-const dataPaths = new Set(['/api/morpho','/api/lpbook','/api/uni','/api/strategy','/api/vkat','/api/vault','/api/fables',
-  '/lpbook.json','/uni-pool-history.json','/uni-strategy.json','/data.json','/history.json','/claims.json']);
+import { dataPaths } from './_investor-reads.mjs';
 export function investorFetch(env, external = fetch) {
   if (!env.INVESTOR_DATA?.fetch) return external;
   return (url, init = {}) => {
@@ -35,7 +34,10 @@ export function investorFetch(env, external = fetch) {
     if (target.origin !== env.INVESTOR_ORIGIN) return external(url, init);
     if (!dataPaths.has(target.pathname) || target.username || target.password || (init.method || 'GET') !== 'GET')
       throw Error('Invalid dashboard read.');
-    return env.INVESTOR_DATA.fetch(new Request(target, {signal:init.signal, redirect:'manual'}));
+    const request = new Request(target, {signal:init.signal, redirect:'manual'});
+    return typeof env.INVESTOR_DATA.readDashboard === 'function'
+      ? env.INVESTOR_DATA.readDashboard(request)
+      : env.INVESTOR_DATA.fetch(request);
   };
 }
 
@@ -46,7 +48,11 @@ function analysisEnv(env) {
 }
 function readiness(env) {
   let origin = false;
-  try { origin = getAgentOrigin(analysisEnv(env)).startsWith('https://'); } catch {}
+  try {
+    const site = getAgentOrigin(analysisEnv(env));
+    origin = site.startsWith('https://') ||
+      (env.INVESTOR_LOCAL === true && ['127.0.0.1','localhost'].includes(new URL(site).hostname));
+  } catch {}
   const storage = typeof env.INVESTOR_DB?.prepare === 'function' && typeof env.INVESTOR_DB?.batch === 'function';
   const monitor = typeof env.INVESTOR_REVIEWS?.create === 'function';
   return { origin, storage, monitor, owner: ownerKey(env), analyst: true, openaiKey: connected(analysisEnv(env)) };
@@ -92,7 +98,7 @@ export function investorHandler(env, { clock = Date.now, fetcher = investorFetch
             if (check) {
               // Strict boolean allowlist. No questions, answers or balances.
               available.lpCheckComplete = check.complete === true;
-              for (const field of ['original','priced','verified','correct','natural','relevant']) {
+              for (const field of ['original','priced','verified','correct','natural','relevant','reviewed','restored','allReplies','someReplies']) {
                 if (typeof check[field] === 'boolean') available['lpCheck'+field[0].toUpperCase()+field.slice(1)] = check[field];
               }
             }
@@ -252,6 +258,6 @@ export async function scheduledDialogueCheck(env, params, step, {clock=Date.now,
   if(clock()>=replayUntil||env.INVESTOR_ORIGIN!=='https://tiger-foundation-web.evalissol.workers.dev'||
     env.INVESTOR_START_ON_DEPLOY!=='true'||!ownerKey(env)||!connected(analysisEnv(env))||
     !Number.isSafeInteger(params?.revision)||!Number.isSafeInteger(params?.bucket))return;
-  await checkDialogue(step,{store:createInvestorStore(env.INVESTOR_DB,{now:clock}),env:analysisEnv(env),
+  return checkDialogue(step,{store:createInvestorStore(env.INVESTOR_DB,{now:clock}),env:analysisEnv(env),
     accessKey:env.INVESTOR_ACCESS_KEY,clock,fetcher,loadContext,revision:params.revision,bucket:params.bucket});
 }

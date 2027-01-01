@@ -1,16 +1,17 @@
 {
   "name": "tiger-foundation-web",
-  "main": "worker.mjs",
+  "main": "paused.mjs",
   "compatibility_date": "2025-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  "workers_dev": false,
+  "preview_urls": false,
   "keep_vars": true,
   "triggers": { "crons": ["2,7,12,17,22,27,32,37,42,47,52,57 * * * *"] },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
     "html_handling": "none",
-    "run_worker_first": ["/api/*", "/lpbook.json"]
+    "run_worker_first": true
   },
   "alias": {
     "node:fs/promises": "./snapshot-files.mjs"
