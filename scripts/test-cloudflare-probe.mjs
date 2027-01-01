@@ -1,7 +1,30 @@
 import {VAULT_CHANGE,ACTIVE_WALLETS,PRIOR_WALLETS,VAULT_WALLET,FORMER_VAULT} from '../vault-config.mjs';
 import assert from 'node:assert/strict';
-import {probe,probeWithRecovery,waitForShell,failureCategory,reportProbe,verificationWebsite} from './verify-cloudflare.mjs';
+import {probe,probeWithRecovery,waitForShell,failureCategory,reportProbe,verificationWebsite,verifySignIn} from './verify-cloudflare.mjs';
 let n=0;const eq=(a,b,note)=>{assert.deepEqual(a,b,note);n++;};
+for(const [code,body,headers,expected] of [
+  [401,{error:'Sign in'},{'cache-control':'private, no-store'},true],
+  [200,{conversation:{turns:[]}}, {},false],
+  [401,{error:'Sign in',conversation:{}},{'cache-control':'private, no-store'},false],
+  [401,{error:'Sign in'},{'cache-control':'private, no-store','set-cookie':'unexpected'},false],
+]){
+  const result=await verifySignIn({fetcher:async(url,init)=>{
+    assert.equal(url,init.headers.origin+'/api/agent-investor');
+    assert.deepEqual(JSON.parse(init.body),{action:'conversation'});
+    assert.equal(init.method,'POST');
+    return Response.json(body,{status:code,headers});
+  }});
+  eq(result.ok,expected,'Only an uncached anonymous denial passes');
+  assert(!JSON.stringify(result).includes('turns'));
+}
+{
+  let calls=0;
+  const result=await probeWithRecovery('/api/lpbook?view=base-portfolio',{pause:async()=>{},fetcher:async()=>{
+    if(++calls===1)return Response.json({error:'timeout'},{status:502});
+    return Response.json({schemaVersion:'base-portfolio-v1',complete:true});
+  }});
+  eq([calls,result.ok],[2,true],'Recover a transient Base timeout with a verified read');
+}
 const response=value=>async()=>Response.json(value);
 eq(verificationWebsite(),'https://tiger-foundation-web.evalissol.workers.dev','Existing automatic checks keep their live website until cutover');
 eq(verificationWebsite('https://tigerfoundation.evalissol.workers.dev'),'https://tigerfoundation.evalissol.workers.dev','The new dashboard has an explicit verification target');

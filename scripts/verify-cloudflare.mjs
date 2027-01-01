@@ -177,6 +177,11 @@ export async function probeWithRecovery(path,{attempts=8,pause=ms=>new Promise(r
       previousGap=gap;
     }else if(path===liveUni||guide){
       if(attempt>=1||!failures.length||failures.some(reason=>!['budget_exhausted','timeout','rate_limited','stale_chain','source_unavailable','contract_read_failed'].includes(reason)))return result;
+    }else if(path==='/api/lpbook?view=base-portfolio'||path==='/api/vkat?view=compounding'){
+      // Allow a second, independent read after a transient RPC failure.
+      // A partial valuation must pass the full check on the next request.
+      const missingQuote=path==='/api/vkat?view=compounding'&&result.compoundDays===7&&result.reason==='incomplete_reading';
+      if(attempt>=1||(!missingQuote&&!['timeout','rate_limited'].includes(result.reason)))return result;
     }else if(result.reason!=='history_backlog')return result;
     await pause(failures.includes('rate_limited')?10000:5000);
   }
@@ -195,6 +200,20 @@ export async function waitForShell(expected,{origin=WEBSITE,fetcher=fetch,attemp
     if(attempt+1<attempts)await pause(delayMs);
   }
   return false;
+}
+
+// Read-only, signed-out check. No login, access key, question or paid request.
+export async function verifySignIn({origin=WEBSITE,fetcher=fetch}={}){
+  const path='/api/agent-investor';
+  try{
+    const res=await fetcher(origin+path,{method:'POST',redirect:'manual',cache:'no-store',
+      signal:AbortSignal.timeout(10000),headers:{origin,'content-type':'application/json'},
+      body:JSON.stringify({action:'conversation'})});
+    const denied=await res.json();
+    const ok=res.status===401 && !res.headers.has('set-cookie') && res.headers.get('cache-control')?.includes('no-store')===true
+      && typeof denied?.error==='string' && Object.keys(denied).length===1;
+    return {path,status:res.status,signInRequired:ok,ok};
+  }catch{return {path,signInRequired:false,ok:false};}
 }
 
 // Only read static assets and public readiness. A GET never calls OpenAI.
@@ -239,8 +258,8 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   const firstTickDeadline=Date.now()+310000;
   // The public and private Workers deploy independently. Check both without
   // starting an owner session or spending any of the monthly allowance.
-  const chatCheck=ready&&version==='tiger-v254'&&WEBSITE===VERIFICATION_WEBSITES[0]?
-    verifyChatRelease({attempts:37,waitForDialogue:Date.now()<Date.parse('2027-01-01T04:00:00Z')}).then(result=>{
+  const chatCheck=ready&&WEBSITE===VERIFICATION_WEBSITES[0]?
+    verifyChatRelease({attempts:10}).then(result=>{
       reportProbe(result,{level:result.ok&&result.reviewInputs!==true?'warning':undefined});
       return result;
     }):null;
@@ -255,9 +274,12 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
   if(chatCheck){
     const chat=await chatCheck;
     checks.push(chat);
+    const access=await verifySignIn();
+    checks.push(access);
+    reportProbe(access);
     // A later run may be outside the 24-hour proof window. Report it as
     // unverified without treating an optional provider as a website outage.
-    if(!chat.ok)failed=true;
+    if(!chat.ok||!access.ok)failed=true;
     const finalStatus=await probe(agentStatus);
     if(finalStatus.status===200)checks[index]=finalStatus;
   }

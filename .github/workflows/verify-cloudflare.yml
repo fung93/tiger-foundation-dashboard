@@ -1,4 +1,4 @@
-name: Verify website pause
+name: Verify Cloudflare dashboard
 on:
   workflow_dispatch:
   push:
@@ -7,7 +7,9 @@ on:
       - 'cloudflare/**'
       - 'api/**'
       - 'sw.js'
+      - 'morpho-core.mjs'
       - 'scripts/build-cloudflare.mjs'
+      - 'scripts/verify-cloudflare*.mjs'
       - 'scripts/verify-privacy.mjs'
       - '.github/workflows/verify-cloudflare.yml'
       - 'vercel.json'
@@ -20,10 +22,38 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the public dashboard, sign-in boundary and live financial APIs
+        run: node scripts/verify-cloudflare.mjs
+  browser:
+    needs: verify
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install temporary browser verification tooling
+        run: npm install --prefix /tmp/tiger-cloudflare-browser --no-save --ignore-scripts playwright@1.56.1
+      - name: Check public pages and controls in a browser
+        run: node scripts/verify-cloudflare-browser.mjs
+  privacy:
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check that the website, snapshots and APIs are closed
+      - name: Check the private Worker and retired addresses
         run: node scripts/verify-privacy.mjs

@@ -15,12 +15,10 @@ To enable it on Windows, search for **Edit environment variables for your accoun
 - Set `TIGER_LOCAL_ACCESS_KEY` to a unique random passphrase between 24 and 512 characters. Use this one to sign in on the local Agent page.
 - For OpenAI chat, set `TIGER_LOCAL_OPENAI_KEY` to an OpenAI API key. Keep it out of the browser, the project folder and Git. When enabled, chat sends your question and relevant dashboard information to OpenAI.
 
-Close and reopen the launcher after saving. Manual OpenAI requests use the local agent's own $10 monthly limit. This counter is separate from the private cloud database. Paid cloud reviews are paused. The only exception is finishing the one previously requested LP conversation check.
+Close and reopen the launcher after saving. Manual OpenAI requests use the local agent's own $10 monthly limit. This counter is separate from the private cloud database. The cloud agent uses its own $10 monthly allowance for signed-in requests and enabled automatic reviews. To avoid a separate spend, leave the optional local OpenAI key unset.
 
-## Website pause
+## Public dashboard
 
-Cloudflare's HTTP entry point denies dashboard requests even if someone later enables a public URL. If reached, the service worker only removes the old offline app. The internal monitoring service uses a private binding for reads. Both workers.dev routes and deployment preview URLs are disabled.
+[The main dashboard](https://tiger-foundation-web.evalissol.workers.dev/) serves the portfolio, its saved readings and live market APIs. The agent requires sign-in to read your conversations, notifications and reviews. Its database and keys stay on the private Worker. The retired alternate site, Vercel routes and Cloudflare version previews remain disabled.
 
-The conversation check runs inside the private Cloudflare workflow **tiger-investment-reviews**. Its **Assess LP conversation quality** step records pass/fail flags only. OpenAI grades the wording, and the dashboard checks the prices and deposit math independently. A restored reply uses a recalculation for a question that already reserved credit. The wallet, answers and access keys are excluded from that step's output.
-
-A website pause cannot recall downloaded files, browser copies that stay offline or old public GitHub commits. Check repository visibility separately. Do not forward the local port or publish a preview.
+The local server runs independently. Keep it on loopback and never forward its port or post credentials to GitHub.

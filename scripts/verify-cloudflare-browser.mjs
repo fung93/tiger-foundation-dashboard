@@ -39,10 +39,13 @@ try{
       &&document.querySelector('#strategy .recent button:enabled,#strategy .pool-empty')!==null;
     if(path==='/vkat.html')return document.querySelector('#vkatStamp')?.dataset.state==='live'
       &&!document.querySelector('a[href="/kat.html"]')&&document.querySelectorAll('#compoundRows tr').length===7
-      &&document.getElementById('compoundHistory')?.dataset.state==='ready';
+      &&document.getElementById('compoundHistory')?.dataset.state==='ready'
+      &&document.querySelectorAll('#compoundRows .ratio-amount').length===7
+      &&document.querySelector('#compoundTotalRatio .ratio-amount')!==null
+      &&document.querySelector('#compoundTotalUsd')?.textContent.includes('$');
     return document.querySelector('#stamp .st')?.textContent==='LIVE'
       &&['uniCapital','uniWorth','uniPnl'].every(id=>/^[-+]?\$[\d,]/.test(document.getElementById(id)?.textContent||''));
-   },path,{timeout:65000}).catch(()=>{});
+   },path,{timeout:path==='/vkat.html'?95000:65000}).catch(()=>{});
    const state=await page.evaluate(path=>{
     if(path==='/'){
      const warnings=window.LAST_DATA?.live_health?.warnings||[];

@@ -25,7 +25,7 @@ Official setup guidance: https://learn.chatgpt.com/docs/environments/cloud-envir
 > in the handover. Use Node 20 or newer. There are no npm dependencies to install.
 >
 > Run `npm run check`. For local access, run `npm run dev` on the computer running the browser.
-> The website is paused. Keep the listener on loopback without port forwarding.
+> Keep the local listener on loopback. The public dashboard uses the dedicated Cloudflare build.
 > The portable preview includes the existing Node API routes and a development-only
 > service worker. Do not run serve.ps1 in Linux.
 >

@@ -160,29 +160,29 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const temp = await mkdtemp(join(tmpdir(), 'tiger-cloudflare-web-'));
 try {
   const built = await buildCloudflare();
-  ok(built.files > 0, 'The internal snapshot service has inputs');
+  ok(built.files > 80, 'The complete public application is staged');
   await cp(built.output, temp, { recursive: true });
   await writeFile(join(temp, '.env'), 'fixture-secret');
   await writeFile(join(temp, 'AGENTS.md'), 'private instructions');
   const rebuilt = await buildCloudflare({ root: temp });
   const names = await readdir(rebuilt.output);
-  ok(!names.includes('.env') && !names.includes('AGENTS.md') && !names.includes('api') && !names.includes('cloudflare'), 'Secrets, source APIs and internal instructions stay outside the asset upload');
+  ok(!names.includes('.env') && !names.includes('AGENTS.md') && !names.includes('api') && !names.includes('cloudflare') && !names.includes('scripts') && !names.includes('LOCAL.md') && !names.includes('Start Dashboard.cmd'), 'Secrets, source APIs and internal instructions stay outside the asset upload');
   for (const file of ['kat.html','kat.js','kat.css'])ok(!names.includes(file),'Retired KAT Trades files are absent from public assets');
   for (const name of ['avkat-events.json', 'lpbook.json', 'uni-bnb-logs.json', 'uni-base-logs.json', 'uni-trades.json', 'uni-strategy.json', 'history.json']) {
     eq(await readFile(join(rebuilt.output, name), 'utf8'), await readFile(join(root, name), 'utf8'), 'Financial snapshots are copied byte-for-byte');
   }
-  ok(names.every(name => name.endsWith('.json')), 'No dashboard, service worker or redirect is uploaded');
+  eq(await readFile(join(rebuilt.output, 'index.html'), 'utf8'), await readFile(join(root, 'index.html'), 'utf8'), 'Portfolio HTML is copied without rewriting behavior');
+  eq(await readFile(join(rebuilt.output, '_redirects'), 'utf8'), '/ /index.html 200\n', 'The homepage is served by the static asset router');
   await assert.rejects(() => buildCloudflare({ root: temp, output: temp }), /generated/); checks++;
 } finally { await rm(temp, { recursive: true, force: true }); }
 
 const config = JSON.parse((await readFile(join(root, 'cloudflare/web/wrangler.jsonc'), 'utf8')));
-for(const file of ['wrangler.jsonc','wrangler.tigerfoundation.jsonc']){
-  const site = JSON.parse(await readFile(join(root, 'cloudflare/web', file), 'utf8'));
-  eq(site.main, 'paused.mjs', 'The site only runs the closed HTTP entry point');
-  eq(site.assets.run_worker_first, true, 'Static snapshots cannot bypass the Worker');
-  eq(site.workers_dev, false, 'A deployment must not re-enable public addresses');
-  eq(site.preview_urls, false, 'Deployment preview URLs are disabled');
-}
+eq(config.main, 'runtime.mjs', 'Public HTTP and the internal read binding use the same dashboard router');
+eq(config.workers_dev, true, 'Deploying reactivates the main workers.dev URL');
+eq(config.preview_urls, false, 'Version previews stay off');
+const alternate=JSON.parse(await readFile(join(root, 'cloudflare/web/wrangler.tigerfoundation.jsonc'),'utf8'));
+ok(!alternate.workers_dev && !alternate.preview_urls && alternate.main==='paused.mjs' && alternate.assets.run_worker_first===true, 'The alternate site remains closed including direct asset requests');
+eq(config.assets.run_worker_first, ['/api/*','/lpbook.json'], 'Only live APIs and the LP checkpoint enter the Worker');
 eq(config.assets.html_handling, 'none', 'Existing .html routes keep their paths');
 eq(config.define['import.meta.url'], '"file:///api/worker.mjs"', 'The bundled snapshot adapter has a valid virtual file base');
 ok(config.triggers.crons.length===1 && !config.d1_databases, 'One independent LP schedule with no public database binding');

@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import vm from 'node:vm';
 import {closedResponse,retire} from '../cloudflare/web/privacy.mjs';
 import {createPreviewServer} from './dev-server.mjs';
-const origin='https://tiger-foundation-web.evalissol.workers.dev';
+const origin='https://tigerfoundation.evalissol.workers.dev';
 for(const file of readdirSync(new URL('../',import.meta.url)).filter(f=>/\.(json|html|js|css|mjs|webmanifest)$/.test(f)&&f!=='sw.js')
   .concat(['','api/agent-investor?action=status','api/uni','api/agent','api/vkat','api/strategy','../','%64ata.json'])){
   for(const method of ['GET','OPTIONS','POST','HEAD']){
@@ -34,7 +34,7 @@ for(const f of ['vercel.json','vercel/vercel.json']){
   assert.equal(cfg.routes[0].status,404);
   assert.equal(cfg.routes[0].src,'/(.*)');
 }
-console.log('Public denial, old offline caches and legacy sites passed.');
+console.log('Retired hostname, old offline caches and legacy sites passed.');
 if(process.getBuiltinModule?.('node:sqlite')){
   const directory=mkdtempSync(join(tmpdir(),'tiger-local-'));
   const accessKey='test-local-credential-for-login-only';
