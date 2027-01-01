@@ -1,7 +1,7 @@
 {
   "version": 1,
   "chain": 747474,
-  "updatedAt": "2027-01-01T02:17:57.000Z",
+  "updatedAt": "2027-01-01T10:18:57.000Z",
   "observations": {
     "swap": [
       {
@@ -2333,6 +2333,18 @@
         "trades": 19627,
         "fromBlock": 51845989,
         "toBlock": 51932388
+      },
+      {
+        "day": "2026-12-31",
+        "usdMicros": "803322089",
+        "observedAt": "2027-01-01T10:18:57.000Z",
+        "evidenceUrl": "https://github.com/DefiLlama/dimension-adapters/blob/9fef43d/dexs/katana-perps.ts",
+        "metric": "net_normal_trade_fees",
+        "quote": "vbUSDC valued at $1",
+        "quotePips": "80332208922",
+        "trades": 18880,
+        "fromBlock": 51932389,
+        "toBlock": 52018788
       }
     ],
     "vault_bridge": [],
@@ -2346,28 +2358,28 @@
   },
   "sourceState": {
     "vault_bridge": {
-      "checkedAt": "2027-01-01T02:17:57.000Z",
+      "checkedAt": "2027-01-01T10:18:57.000Z",
       "completeRevenue": false,
       "status": "unconfigured",
       "note": "A verified Vault Bridge revenue feed is not connected. The advertised extra yield is not network revenue."
     },
     "swap": {
-      "checkedAt": "2027-01-01T02:17:57.000Z",
+      "checkedAt": "2027-01-01T10:18:57.000Z",
       "completeRevenue": false,
       "note": "Protocol fees from 49 priced V3 pools out of 5527 discovered pools. Other tokens/deployments are excluded. Each day uses its closing token prices, before operating costs.",
       "status": "reported"
     },
     "sequencer": {
-      "checkedAt": "2027-01-01T02:17:57.000Z",
+      "checkedAt": "2027-01-01T10:18:57.000Z",
       "completeRevenue": false,
       "status": "unavailable",
       "note": "A verified sequencer revenue reading is unavailable."
     },
     "perps": {
-      "checkedAt": "2027-01-01T02:17:57.000Z",
+      "checkedAt": "2027-01-01T10:18:57.000Z",
       "completeRevenue": false,
-      "status": "retained",
-      "note": "The complete Perps fee day could not be read. Previously verified days are retained."
+      "note": "Normal-trade fees less maker rebates, in vbUSDC at $1; excludes funding, liquidation/withdrawal fees and operating costs.",
+      "status": "reported"
     }
   },
   "allocations": [],
@@ -2376,7 +2388,7 @@
   "buybackCoverage": null,
   "swapCatalog": {
     "factory": "0x203e8740894c8955cb8950759876d7e7e45e04c1",
-    "toBlock": 52027066,
+    "toBlock": 52055926,
     "totalPools": 5527,
     "pools": [
       {

@@ -2224,16 +2224,16 @@
     },
     {
       "date": "2027-01-01",
-      "timestamp": "2027-01-01T02:17:45.715Z",
-      "onchain_usd": 2.3,
+      "timestamp": "2027-01-01T10:18:48.111Z",
+      "onchain_usd": 2.33,
       "pending_usd": 0,
       "lp_usd": 0,
-      "solana_usd": 0.36,
-      "robinhood_usd": 1.8,
+      "solana_usd": 0.37,
+      "robinhood_usd": 1.81,
       "arc_usd": 0.06,
       "base_usd": 0.01,
-      "total_usd": 2128.27,
-      "vault_usd": 1614.86
+      "total_usd": 2167.44,
+      "vault_usd": 1617.5
     }
   ],
   "calendar": {
@@ -2603,9 +2603,9 @@
       "defi": 3788.08
     },
     "2027-01-01": {
-      "ts": 1798769865.715,
-      "wallet": 18.41,
-      "defi": 3724.72
+      "ts": 1798798728.111,
+      "wallet": 18.68,
+      "defi": 3766.26
     }
   }
 }
