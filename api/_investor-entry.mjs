@@ -43,6 +43,18 @@ export function entryRequest(question,{prior,quote,chain,fee,capital}){
   const price=/\b(?:price|spot|trading at|now is|currently at|upper|lower|limit|boundary)\b|价格|现价/i.test(q);
   const requirement=/\b(?:need|require|have|lack|must|cant|can't|cannot|wrong|sure|correct|mean|impossible)\b|需要|没有|不对/i.test(q);
   const why=/^(?:why|explain|what if (?:it|the price)|为什么)/i.test(q);
+  // A prior payment asset constrains an entry calculation only. Mentioning
+  // the same pool, or asking about its performance, is not a continuation.
+  if(prior?.side&&!side&&!single.test(q)){
+    if(/\b(?:unclaimed|pending|collected|claimed|paid|historical|received|made|accrued)\b|待领|未领|已领|收了/i.test(q))return;
+    const projection=fees&&(/\b(?:will|would|could|can|expect|estimated?|projected?|start earning)\b|能赚|预估|预计/i.test(q)||
+      /^(?:and |what about |how about |how much in )?(?:daily )?(?:fees?|apr|income|yield)[?.!\s]*$|^(?:那)?手续费呢[？?]?$/i.test(q));
+    const entryPrice=price&&(wait||/\d|upper|lower|limit|boundary|what if|上限|下限|如果/i.test(q));
+    const clarify=/\b(?:need|require|lack|must|can't|cannot|don't have|do not have|have to)\b|需要|没有/i.test(q)&&
+      /\b(?:uni|usdc|usdt|that|it|both|tokens?|lp)\b|需要/i.test(q);
+    if(!requested&&!wait&&!projection&&!entryPrice&&!clarify&&!deposit&&!capitalChange&&capital===null&&
+       !/^(?:why(?: (?:not|that|so|this))?|为什么)[?？.!\s]*$/i.test(q))return;
+  }
   if(!relevant&&!requested&&!wait&&!fees&&!price&&!why&&!side&&capital===null&&
     !(requirement&&/\b(?:uni|usdc|usdt|that|it)\b|需要/i.test(q))&&!capitalChange)return;
   const same=prior?.quote===token&&(!chain||chain===prior.chain);

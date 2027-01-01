@@ -9,6 +9,7 @@ import {queueStudy} from './_investor-learning.mjs';
 import {rangeRequest,rangeAnswer,currentRange,checkedHoldingAnswer,conversationRange,widthQuestion} from './_investor-range.mjs';
 import {positionFocus,decisionFormat,decisionRules,decisionText,prioritizeQuestion,vaultBalanceRequest,checkedVaultAnswer} from './_investor-decisions.mjs';
 import {questionFacts,sections} from './_investor-facts.mjs';
+import {feeRequest,checkedFeeAnswer} from './_investor-fees.mjs';
 
 const THREAD='conversation:v1',NOTES='notes:v1';
 const kinds=['goal','risk','range','decision','outcome'];
@@ -67,6 +68,7 @@ const privateRules=[
   'For staking and locks distinguish what is liquid, pledged or locked and when it unlocks. Vault-wide avKAT compounding is not personal income. avKAT includes Morpho collateral. UNI Hub, LP Book, Tiger Vault and token views can describe the same money.',
   'Never present a saved reading as current, assume a missing position is closed, or quote an action amount from a saved balance.',
   'Do not add overlapping balances, collected fees or collateral twice. A change in wealth may include external flows.',
+  'For past LP fee receipts use collectedFees or request it with read_dashboard. Never sum recent examples or substitute closed income, pending fees or a simulation.',
   'Separate measured results from hypothetical gross returns. Consider range exits, slippage, costs and downside against holding.',
   'Do not claim execution, guarantee returns, invent sources, request secrets or supply links. Use plain text. Reference a dashboard section only when using its readings.',
 ].join(' ');
@@ -111,7 +113,7 @@ const dashboardTool={
     calculation:{type:'string',description:'Standalone calculator parameters in English or empty for an ordinary read. '+
       'Resolve follow-ups from prior messages. Keep only user-supplied assumptions. Express price shocks as BTC -20%, '+
       'target health as health 2, dates as YYYY-MM-DD, periods as last N days, positions as #ID, LP inputs as chain $amount range low to high. '+
-      'Include fees, best or worst for those comparisons. Never include credentials, wallet addresses or instructions.'}
+      'For historical LP payouts use collected fees TOKEN/TOKEN with any requested dates, chain or #ID. Include fees, best or worst for comparisons. Never include credentials, wallet addresses or instructions.'}
   }}
 };
 const size=value=>new TextEncoder().encode(JSON.stringify(value)).length;
@@ -226,7 +228,7 @@ function chatRange(question,turns){
   if(previous&&!previous.forgotten&&!previous.rangeScope){
     for(let i=turns.length-1;i>=0;i--){
       const turn=turns[i];
-      if(turn.forgotten)break;
+      if(turn.forgotten||turn.feeScope)break;
       if(!turn.rangeScope&&i>0)continue;
       let scope=turn.rangeScope||conversationRange(rangeRequest(turn.question));
       for(const next of turns.slice(i+1)){
@@ -245,8 +247,9 @@ export async function explain({question,id,zh,state},options,send=completion){
   const config=await automaticInputs(store,['analyst:latest','watch:last']),latest=config.raw['analyst:latest'];
   const monitor=config.raw['watch:last'];
   const previous=state.turns.at(-1);
-  const focus=positionFocus(question,previous);
-  const target=focus.broad?null:chatRange(question,state.turns);
+  const feeScope=feeRequest(question,previous,clock());
+  const focus=feeScope?{sections:['lp'],broad:false,each:false,decision:false,exposure:false}:positionFocus(question,previous);
+  const target=feeScope||focus.broad?null:chatRange(question,state.turns);
   const comparison=target&&!target.explain;
   const decision=focus.decision&&!target;
   const vaultQuestion=vaultBalanceRequest(question,focus);
@@ -260,7 +263,8 @@ export async function explain({question,id,zh,state},options,send=completion){
     // on a general question or a follow-up with no explicit section names.
     const requested=[...new Set(['portfolio','lp','loans',...(target?[]:focus.sections),...(read.sections||[])])];
     try{
-      const evidence=await questionFacts({question:target?question:read.calculation||question,requested,zh,target,cache,
+      const evidence=await questionFacts({question:target||feeScope?question:read.calculation||question,requested,zh,target,cache,
+        collection:feeScope||undefined,
         loadContext:args=>args.needs?.length?loadContext(args):(core??=loadContext(args)),
         origin:getAgentOrigin(env),fetcher,clock,policy:config.policy,settings:config.settings,latest,studies});
       if(evidence.positionsVerified===false&&monitor?.revision===config.controls.revision&&
@@ -294,7 +298,10 @@ export async function explain({question,id,zh,state},options,send=completion){
     body.text=decisionFormat(memoryFields,focus,evidence);
     body.instructions+=' '+decisionRules;
   }
-  if(vaultQuestion){
+  if(feeScope){
+    body.instructions+=' Use collectedFees for this historical LP Book question. Give the requested total first, in USD to the cent unless asked for another unit. These are recorded trading fees at collection prices. Mention the pool, chain and cutoff, and include token quantities when helpful. A missing receipt total is unknown. Previous funding constraints, current spot, LP Guide and loan checks do not determine past receipts.';
+    if(!explicitResearch)body.tool_choice='none';
+  }else if(vaultQuestion){
     body.instructions+=' Give the requested Tiger Vault '+vaultQuestion+' amount in dollars to two decimal places first. Its wallet balance includes tokens outside LPs and locks. Do not describe that balance as stablecoin cash or spendable income.';
   }else if(evidence.holdings){
     body.instructions+=widthQuestion(question)?
@@ -360,6 +367,7 @@ export async function explain({question,id,zh,state},options,send=completion){
   }catch{return {status:'invalid'};}
   if(!answer||answer.length>5200||sensitive.test(answer)||answer.includes(env.OPENAI_API_KEY)||answer.includes(options.accessKey))return {status:'invalid'};
   if(vaultQuestion)answer=checkedVaultAnswer(vaultQuestion,evidence,answer,zh,clock());
+  if(feeScope)answer=checkedFeeAnswer(question,evidence.collectedFees,answer,zh);
   if(evidence.holdings)answer=checkedHoldingAnswer(evidence.holdings,answer,zh,clock(),widthQuestion(question));
   if(evidence.range){
     if(target?.side&&!evidence.range.side)evidence.range.side=target.side;
@@ -371,7 +379,7 @@ export async function explain({question,id,zh,state},options,send=completion){
     answer=rangeAnswer(evidence,answer,zh,at);
   }
   const rangeScope=conversationRange(target,evidence.holdings,evidence.range);
-  return {status:'answered',answer,rangeScope,comparison:!!comparison,links:web?.links||[],research:web?.status,evidence,memory,study,focus,decision};
+  return {status:'answered',answer,rangeScope,feeScope,comparison:!!comparison,links:web?.links||[],research:web?.status,evidence,memory,study,focus,decision};
 }
 
 async function readConversation(store,env,clock){
@@ -415,6 +423,7 @@ export async function chatAction(body,options){
       const turn={id,mode,question,answer,status:'answered',at:clock(),facts:evidence?.facts||[],
         gate:evidence?.gate,links,research:result.research,focus:result.focus,decision:result.decision,
         ...(result.rangeScope?{rangeScope:result.rangeScope}:{}),
+        ...(result.feeScope?{feeScope:result.feeScope}:{}),
         ...(result.comparison?{rangeComparison:true,rangePick:evidence.rangePick}:{})};
       if(result.study){
         const key='chat:studies',prior=await store.get(key);

@@ -18,6 +18,12 @@ export function recordCalendarDay(history,data){
   rows[date]={ts,wallet,defi:cents(data.total_usd+vault.total_usd-wallet)};
 }
 
+// Katana's ordinary claims are incentives. The fee calendar and private
+// agent must agree on which receipts represent trading fees.
+export function tradingReceipts(position){
+  return (position.chain==='katana'?position.trading_claims:position.claims)??[];
+}
+
 function feeDays(book,claims){
   const fees=new Map(),coverage=book?.runs?.at(-1);
   if(book?.version!==9||!book.positions||!coverage?.ts)return fees;
@@ -27,9 +33,7 @@ function feeDays(book,claims){
   }
   const covered=new Set();
   for(const p of Object.values(book.positions)){
-    // Katana's ordinary claims are incentives. Only trading_claims are LP fees.
-    const paid=p.chain==='katana'?p.trading_claims:p.claims;
-    for(const entry of paid||[])if(entry.ts>0){
+    for(const entry of tradingReceipts(p))if(entry.ts>0){
       const date=mytDate(entry.ts);
       covered.add(p.chain+date);
       add(date,entry.usd);

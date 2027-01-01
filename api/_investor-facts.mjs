@@ -7,6 +7,7 @@ import {screen,riskReview} from './_agent-opportunities.mjs';
 import {positionMarket,trackedIdentity} from './_agent-auto-analysis.mjs';
 import {replayClosed} from './_agent-lp-replay.mjs';
 import {earningsDays,mytDate} from '../earnings-core.mjs';
+import {calendarWindow,feeRequest,collectedFees} from './_investor-fees.mjs';
 import {uniTradeOverview} from '../uni-accounting.mjs';
 import {validateUniStrategy,replayUniStrategy,valueUniStrategy} from '../uni-strategy-core.mjs';
 import {uniEstimate} from '../uni-core.mjs';
@@ -260,25 +261,13 @@ function lpFacts(c,risk,now,want,question,{add,missing,t}){
 
 function calendarFacts(context,book,claims,question,now,{add,missing,t}){
   const source=t('Earnings calendar','收益日历'),days=earningsDays(book,claims,context);
-  const date=question.match(/\b\d{4}-\d\d-\d\d\b/)?.[0]||
-    (/yesterday|昨天/i.test(question)?mytDate(now/1000-86400):/today|今天/i.test(question)?mytDate(now/1000):null);
+  const window=calendarWindow(question,now);
+  if(window?.invalid)return missing(source);
+  const date=window&&window.from===window.through?window.from:null;
   let entries=date?[date]:[...days.keys()].sort().reverse().slice(0,8);
-  const period=question.match(/(this|last) (week|month)|(?:last|past) (\d{1,3}) days|本月|上月/i);
-  if(!date&&period){
-    const today=mytDate(now/1000);
-    const end=new Date(today+'T00:00:00Z'),start=new Date(end);
-    const previous=/last|上月/i.test(period[0]);
-    if(period[3]){
-      const count=Number(period[3]);
-      if(count<1||count>366)return missing(source);
-      start.setUTCDate(start.getUTCDate()-count+1);
-    }else if(/week/i.test(period[0])){
-      start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7-(previous?7:0));
-      if(previous)end.setTime(+start+6*86400000);
-    }else{
-      start.setUTCDate(1);
-      if(previous){end.setTime(+start-86400000);start.setUTCMonth(start.getUTCMonth()-1);}
-    }
+  if(!date&&window){
+    const start=Date.parse(window.from),end=Date.parse(window.through);
+    if(end<start||end-start>365*86400000)return missing(source);
     const dates=[];
     for(let day=+start;day<=+end;day+=86400000)dates.push(new Date(day).toISOString().slice(0,10));
     const rows=dates.map(d=>days.get(d)),asOf=Math.max(...rows.map(r=>r?.ts||0),book?.runs?.at(-1)?.ts||0);
@@ -425,7 +414,7 @@ function guideFacts(context,uni,book,market,policy,settings,now,question,{add,mi
   if(named&&!view.sources.includes(named))missing(source+' · '+named);
 }
 
-export async function questionFacts({question,requested,zh,loadContext,origin,fetcher,clock,policy,settings,latest,studies,cache=new Map(),target=rangeRequest(question)}){
+export async function questionFacts({question,requested,zh,loadContext,origin,fetcher,clock,policy,settings,latest,studies,cache=new Map(),target=rangeRequest(question),collection=feeRequest(question,null,clock())}){
   const collector=makeCollector(zh),{add,missing,t}=collector;
   const want=Object.fromEntries(sections.map(name=>[name,requested.includes(name)]));
   // Run a pool check alongside the four account reads. A price read is
@@ -454,11 +443,16 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
   if(want.kat)['/api/vkat?view=holdings','/api/vkat?view=compounding'].forEach(x=>paths.add(x));
   if(want.guide&&!target)['/api/uni?chain=base','/api/uni?chain=bnb','/lpbook.json','/uni-pool-history.json'].forEach(x=>paths.add(x));
   if(want.calendar)['/claims.json','/lpbook.json'].forEach(x=>paths.add(x));
+  // Fetch the saved ledger alongside account checks. No market quote or
+  // completed live valuation is needed to price an old receipt.
+  const receiptRead=collection?read('/lpbook.json',6500):null;
+  if(collection)paths.delete('/lpbook.json');
   let context;
   try{
     context=await loadContext({origin,fetcher,now:clock,timeoutMs:8500,tracking:true,conversation:true,
       needs:want.guide&&!target?['strategy']:[]});
   }catch{context={};}
+  await receiptRead;
   const queue=[...paths];
   while(queue.length)await Promise.all(queue.splice(0,target?4:6).map(path=>read(path,6500)));
   await rangeRead;
@@ -466,7 +460,19 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
   const safe=(name,fn)=>{try{fn();}catch{missing(name);}};
   if(want.portfolio||want.risk)safe('Portfolio',()=>portfolioFacts(context,now,want,collector));
   if(want.loans||want.risk||want.guide)safe('Morpho',()=>loanFacts(context,risk,now,question,want,collector));
-  if(want.lp||want.guide||want.risk||want.learning)safe('LP Book',()=>lpFacts(context,risk,now,want,question,collector));
+  let fees;
+  if(collection){
+    fees=collectedFees(data['/lpbook.json'],collection,now);
+    const source=t('LP Book','LP 账本');
+    if(fees.available)add(source,data['/lpbook.json'].runs.at(-1).ts*1000,
+      fees.pairs.join(', ')+' · '+fees.chains.join(', ')+(fees.window?' · '+fees.window.from+' – '+fees.window.through:'')+
+      t(' · collected trading fees ',' · 已领取交易手续费 ')+usd(fees.collectedUsd)+
+      ' · '+fees.receipts+t(' receipts at collection value',' 笔，按领取时计价'),10);
+    else missing(source);
+  }
+  if(!collection||/\b(?:pending|unclaimed|compare|profit|p&l)\b|待领|未领|对比/i.test(question)){
+    if(want.lp||want.guide||want.risk||want.learning)safe('LP Book',()=>lpFacts(context,risk,now,want,question,collector));
+  }
   if(want.calendar)safe('Calendar',()=>calendarFacts(context,data['/lpbook.json'],data['/claims.json'],question,now,collector));
   let vault;
   if(want.vault)safe('Tiger Vault',()=>{vault=tigerVaultFacts(data['/api/vault'],now,collector);});
@@ -485,7 +491,7 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
   // Prefer verified token prices from the open NFT. Display labels may
   // be rounded or quoted in the opposite direction to the owner's question.
   let holdings;
-  if(!target&&want.lp&&/\b(?:range|band|bounds?|limits?|edges?)\b|区间|范围|上下限/i.test(question)){
+  if(!target&&!collection&&want.lp&&/\b(?:range|band|bounds?|limits?|edges?)\b|区间|范围|上下限/i.test(question)){
     const bands=risk.lpSummary?heldBands(question,context.tracking?.positions,now):[];
     for(const b of bands)add(t('LP Book','LP 账本'),b.at,b.pair+' #'+b.id+' · '+b.chain+
       t(' · actual range ',' · 当前区间 ')+fmt(b.lower,6)+' – '+fmt(b.upper,6)+
@@ -535,5 +541,6 @@ export async function questionFacts({question,requested,zh,loadContext,origin,fe
           m.count+t(' · average principal vs holding ',' · 平均本金相对持币 ')+usd(m.edgeSum/m.count),2);
       }
   }
-  return {facts:collector.finish(),gate:risk.gate,asOf:stamp(now),positionsVerified:!!risk.lpSummary,...(range?{range}:{}),...(holdings?{holdings}:{}),...(vault?{vault}:{})};
+  return {facts:collector.finish(),gate:risk.gate,asOf:stamp(now),positionsVerified:!!risk.lpSummary,
+    ...(fees?{collectedFees:fees}:{}),...(range?{range}:{}),...(holdings?{holdings}:{}),...(vault?{vault}:{})};
 }

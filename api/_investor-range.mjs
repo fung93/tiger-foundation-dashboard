@@ -5,6 +5,7 @@ import {PAPER_USD,permitted,usable,positionBand,stressEdge} from './_agent-oppor
 import {uniEstimate,uniReadingStatus} from '../uni-core.mjs';
 import {tickAtPrice,priceAtTick,liquidityForCapital} from '../strategy-core.mjs';
 import {entryRequest,entryQuote,entryAnswer} from './_investor-entry.mjs';
+import {isCollectionQuestion} from './_investor-fees.mjs';
 import {buildUniFeeHistory} from '../uni-fee-model.mjs';
 import {autoFresh} from './_agent-auto-state.mjs';
 
@@ -69,6 +70,7 @@ function followUp(q,prior,capital){
 
 export function rangeRequest(question,previous=null){
   const q=question.trim().replace(/(\d),(?=\d{3}\b)/g,'$1');
+  if(isCollectionQuestion(q))return null;
   const quote=quoteOf(q),chain=chainOf(q);
   const tier=q.match(/\b(0\.\d+|1(?:\.0+)?)\s*%/);
   const fee=tier?Math.round(Number(tier[1])*10000):null;
