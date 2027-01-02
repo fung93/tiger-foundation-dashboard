@@ -1,14 +1,14 @@
 {
-  "last_updated": "2027-01-02T14:54:39.468Z",
+  "last_updated": "2027-01-02T20:39:48.991Z",
   "wealth_target_usdc": 10000,
   "tracking": {
     "start_date": "2026-05-02",
     "start_value_usd": 502.29,
-    "current_value_usd": 1943.47,
-    "value_gain_usd": 1441.18,
-    "kat_price": 0.002179934843882811,
+    "current_value_usd": 1941.39,
+    "value_gain_usd": 1439.1,
+    "kat_price": 0.002186388567235465,
     "kat_tokens_claimed": 84937,
-    "monthly_roi_pct": 286.92,
+    "monthly_roi_pct": 286.51,
     "days_elapsed": 245
   },
   "chains": {
@@ -21,17 +21,17 @@
           "tokens": {
             "ETH": {
               "balance": 0.000967697771172502,
-              "priceUSD": 1508.2496937582719,
-              "valueUSD": 1.46
+              "priceUSD": 1501.5802426253988,
+              "valueUSD": 1.45
             },
             "KAT": {
               "balance": 0,
-              "priceUSD": 0.002179934843882811,
+              "priceUSD": 0.002186388567235465,
               "valueUSD": 0
             },
             "WETH": {
               "balance": 0,
-              "priceUSD": 1508.2496937582719,
+              "priceUSD": 1501.5802426253988,
               "valueUSD": 0
             },
             "USDC": {
@@ -46,22 +46,22 @@
             },
             "avKAT": {
               "balance": 0,
-              "priceUSD": 0.0030875938309038813,
+              "priceUSD": 0.0030968120090625454,
               "valueUSD": 0
             },
             "WBTC": {
               "balance": 0,
-              "priceUSD": 46641.238608822845,
+              "priceUSD": 46998.57508034753,
               "valueUSD": 0
             }
           },
-          "total_usd": 1.46
+          "total_usd": 1.45
         }
       },
-      "onchain_usd": 1.46,
-      "kat_price": 0.002179934843882811,
-      "eth_price": 1508.2496937582719,
-      "btc_price": 46641.238608822845,
+      "onchain_usd": 1.45,
+      "kat_price": 0.002186388567235465,
+      "eth_price": 1501.5802426253988,
+      "btc_price": 46998.57508034753,
       "merkl_rewards": {
         "total_usd": 0,
         "lp_usd": 0,
@@ -104,8 +104,8 @@
           "391246": 3.66,
           "392350": 3.52,
           "393680": 2.13,
-          "394285": 18.4,
-          "396170": 9.87,
+          "394285": 18.41,
+          "396170": 9.88,
           "398191": 0.44,
           "398273": 0.38,
           "398386": 0.23,
@@ -172,9 +172,9 @@
           "491843": 5.88,
           "492291": 8.68,
           "492626": 1.32,
-          "492808": 31.84,
+          "492808": 31.85,
           "493582": 3.99,
-          "493879": 27.16,
+          "493879": 27.17,
           "494956": 4.89
         },
         "rewards": []
@@ -189,19 +189,19 @@
           "collateral": {
             "amount": 159924.88303007712,
             "token": "avKAT",
-            "usd": 493.78
+            "usd": 495.26
           },
           "debt": {
             "amount": 169375.6356835908,
             "token": "KAT",
-            "usd": 369.23
+            "usd": 370.32
           },
           "lltv": "77%",
-          "avkat_rate": 1.4163697780087707,
-          "value_usd": 124.55,
-          "note": "Net 57,137 KAT = $124.55 · avKAT rate 1.4164",
+          "avkat_rate": 1.4164051420092483,
+          "value_usd": 124.94,
+          "note": "Net 57,143 KAT = $124.94 · avKAT rate 1.4164",
           "health": 1.0298,
-          "oracle_price": 1.4163697780087707
+          "oracle_price": 1.416405142009248
         },
         {
           "type": "Lending",
@@ -211,19 +211,19 @@
           "collateral": {
             "amount": 206201.96162778727,
             "token": "avKAT",
-            "usd": 636.67
+            "usd": 638.57
           },
           "debt": {
-            "amount": 200.540675,
+            "amount": 200.55661,
             "token": "vbUSDC",
-            "usd": 200.54
+            "usd": 200.56
           },
           "lltv": "62.5%",
-          "avkat_rate": 1.4163697780087707,
-          "value_usd": 436.13,
-          "note": "Liquidates if KAT falls to $0.001469 (now $0.002180)",
-          "health": 1.4844,
-          "oracle_price": 0.0023098544414350787
+          "avkat_rate": 1.4164051420092483,
+          "value_usd": 438.01,
+          "note": "Liquidates if KAT falls to $0.001472 (now $0.002186)",
+          "health": 1.4855,
+          "oracle_price": 0.0023117601595079727
         },
         {
           "type": "Lending",
@@ -233,18 +233,18 @@
           "collateral": {
             "amount": 0.01416031,
             "token": "vbWBTC",
-            "usd": 660.45
+            "usd": 665.51
           },
           "debt": {
-            "amount": 400.670923,
+            "amount": 400.676277,
             "token": "vbUSDC",
-            "usd": 400.67
+            "usd": 400.68
           },
           "lltv": "86%",
-          "value_usd": 259.78,
-          "note": "Net $259.78",
-          "health": 1.4218,
-          "oracle_price": 46778.15269055163
+          "value_usd": 264.83,
+          "note": "Net $264.83",
+          "health": 1.4293,
+          "oracle_price": 47028.03399699123
         },
         {
           "type": "Lending",
@@ -254,22 +254,22 @@
           "collateral": {
             "amount": 1.4058418923482898,
             "token": "vbETH",
-            "usd": 2120.36
+            "usd": 2110.98
           },
           "debt": {
-            "amount": 1001.249203,
+            "amount": 1001.270999,
             "token": "vbUSDC",
-            "usd": 1001.25
+            "usd": 1001.27
           },
           "lltv": "86%",
-          "value_usd": 1119.11,
-          "note": "Net $1119.11",
-          "health": 1.8172,
-          "oracle_price": 1504.9131590992915
+          "value_usd": 1109.71,
+          "note": "Net $1109.71",
+          "health": 1.81,
+          "oracle_price": 1498.9624997935848
         }
       ],
       "lp_total_usd": 0,
-      "total_usd": 1941.03,
+      "total_usd": 1938.94,
       "native_token": "KAT",
       "color": "#f59e0b"
     },
@@ -282,7 +282,7 @@
           "tokens": {
             "ETH": {
               "balance": 0.000118656485169393,
-              "priceUSD": 1508.2496937582719,
+              "priceUSD": 1501.5802426253988,
               "valueUSD": 0.18
             },
             "USDG": {
@@ -292,9 +292,9 @@
             }
           }
         },
-        "total_usd": 0.32208260741916994
+        "total_usd": 0.3212912337897341
       },
-      "onchain_usd": 0.32208260741916994,
+      "onchain_usd": 0.3212912337897341,
       "lp_positions": [],
       "defi_positions": [
         {
@@ -311,7 +311,7 @@
         }
       ],
       "lp_total_usd": 0,
-      "total_usd": 2.03208260741917,
+      "total_usd": 2.031291233789734,
       "live": true,
       "native_token": "ETH",
       "color": "#00c805"
@@ -348,15 +348,15 @@
       "color": "#5b9cff",
       "v4_positions": [],
       "staked_ids": [],
-      "last_block": 39616986
+      "last_block": 39658407
     },
     "base": {
       "schemaVersion": "base-portfolio-v1",
       "name": "Base",
       "chain_id": 8453,
       "owner": "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1",
-      "block": 78556516,
-      "read_at": "2027-01-02T14:54:38.000Z",
+      "block": 78660064,
+      "read_at": "2027-01-02T20:39:48.000Z",
       "complete": true,
       "live": true,
       "color": "#0052ff",
@@ -369,8 +369,8 @@
               "raw": "4149539639165",
               "decimals": 18,
               "address": null,
-              "priceUSD": 1505.0638449669925,
-              "valueUSD": 0.006245322084164621
+              "priceUSD": 1500.8303544233843,
+              "valueUSD": 0.006227755047341889
             },
             "USDC": {
               "balance": 0.000014,
@@ -409,7 +409,7 @@
               "raw": "0",
               "decimals": 18,
               "address": "0x4200000000000000000000000000000000000006",
-              "priceUSD": 1505.0638449669925,
+              "priceUSD": 1500.8303544233843,
               "valueUSD": 0
             },
             "UNI": {
@@ -438,8 +438,8 @@
       "balances": {
         "SOL": {
           "balance": 0.006035073,
-          "priceUSD": 57.14,
-          "valueUSD": 0.34
+          "priceUSD": 57.65,
+          "valueUSD": 0.35
         },
         "USDC": {
           "balance": 0,
@@ -447,20 +447,20 @@
           "valueUSD": 0
         }
       },
-      "wallet_total_usd": 0.34,
-      "onchain_usd": 0.34,
+      "wallet_total_usd": 0.35,
+      "onchain_usd": 0.35,
       "lp_positions": [],
       "defi_positions": [],
       "lp_total_usd": 0,
-      "total_usd": 0.34,
+      "total_usd": 0.35,
       "native_token": "SOL",
       "color": "#9945ff"
     }
   },
   "summary": {
-    "grand_total_usd": 1943.47,
-    "katana_usd": 1941.03,
-    "solana_usd": 0.34,
+    "grand_total_usd": 1941.39,
+    "katana_usd": 1938.94,
+    "solana_usd": 0.35,
     "robinhood_usd": 2.03,
     "arc_usd": 0.06,
     "base_usd": 0.01,
@@ -514,8 +514,8 @@
       "391246": 3.66,
       "392350": 3.52,
       "393680": 2.13,
-      "394285": 18.4,
-      "396170": 9.87,
+      "394285": 18.41,
+      "396170": 9.88,
       "398191": 0.44,
       "398273": 0.38,
       "398386": 0.23,
@@ -582,9 +582,9 @@
       "491843": 5.88,
       "492291": 8.68,
       "492626": 1.32,
-      "492808": 31.84,
+      "492808": 31.85,
       "493582": 3.99,
-      "493879": 27.16,
+      "493879": 27.17,
       "494956": 4.89
     },
     "rewards": []
@@ -599,19 +599,19 @@
       "collateral": {
         "amount": 159924.88303007712,
         "token": "avKAT",
-        "usd": 493.78
+        "usd": 495.26
       },
       "debt": {
         "amount": 169375.6356835908,
         "token": "KAT",
-        "usd": 369.23
+        "usd": 370.32
       },
       "lltv": "77%",
-      "avkat_rate": 1.4163697780087707,
-      "value_usd": 124.55,
-      "note": "Net 57,137 KAT = $124.55 · avKAT rate 1.4164",
+      "avkat_rate": 1.4164051420092483,
+      "value_usd": 124.94,
+      "note": "Net 57,143 KAT = $124.94 · avKAT rate 1.4164",
       "health": 1.0298,
-      "oracle_price": 1.4163697780087707
+      "oracle_price": 1.416405142009248
     },
     {
       "type": "Lending",
@@ -621,19 +621,19 @@
       "collateral": {
         "amount": 206201.96162778727,
         "token": "avKAT",
-        "usd": 636.67
+        "usd": 638.57
       },
       "debt": {
-        "amount": 200.540675,
+        "amount": 200.55661,
         "token": "vbUSDC",
-        "usd": 200.54
+        "usd": 200.56
       },
       "lltv": "62.5%",
-      "avkat_rate": 1.4163697780087707,
-      "value_usd": 436.13,
-      "note": "Liquidates if KAT falls to $0.001469 (now $0.002180)",
-      "health": 1.4844,
-      "oracle_price": 0.0023098544414350787
+      "avkat_rate": 1.4164051420092483,
+      "value_usd": 438.01,
+      "note": "Liquidates if KAT falls to $0.001472 (now $0.002186)",
+      "health": 1.4855,
+      "oracle_price": 0.0023117601595079727
     },
     {
       "type": "Lending",
@@ -643,18 +643,18 @@
       "collateral": {
         "amount": 0.01416031,
         "token": "vbWBTC",
-        "usd": 660.45
+        "usd": 665.51
       },
       "debt": {
-        "amount": 400.670923,
+        "amount": 400.676277,
         "token": "vbUSDC",
-        "usd": 400.67
+        "usd": 400.68
       },
       "lltv": "86%",
-      "value_usd": 259.78,
-      "note": "Net $259.78",
-      "health": 1.4218,
-      "oracle_price": 46778.15269055163
+      "value_usd": 264.83,
+      "note": "Net $264.83",
+      "health": 1.4293,
+      "oracle_price": 47028.03399699123
     },
     {
       "type": "Lending",
@@ -664,18 +664,18 @@
       "collateral": {
         "amount": 1.4058418923482898,
         "token": "vbETH",
-        "usd": 2120.36
+        "usd": 2110.98
       },
       "debt": {
-        "amount": 1001.249203,
+        "amount": 1001.270999,
         "token": "vbUSDC",
-        "usd": 1001.25
+        "usd": 1001.27
       },
       "lltv": "86%",
-      "value_usd": 1119.11,
-      "note": "Net $1119.11",
-      "health": 1.8172,
-      "oracle_price": 1504.9131590992915
+      "value_usd": 1109.71,
+      "note": "Net $1109.71",
+      "health": 1.81,
+      "oracle_price": 1498.9624997935848
     }
   ],
   "meteora_refs": [],
@@ -696,7 +696,7 @@
         "wallet": "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1"
       }
     ],
-    "scanned_to": 151845489
+    "scanned_to": 152012648
   },
   "morpho_markets": [
     "0x80e60fe453223b0f84a567724f88190bef708420d24397157067d424429783e9",
@@ -705,14 +705,14 @@
     "0xcd2dc555dced7422a3144a4126286675449019366f83e9717be7c2deb3daae3e",
     "0x2fb14719030835b8e0a39a1461b384ad6a9c8392550197a7c857cf9fcbd6c534"
   ],
-  "morpho_scanned_to": 52158852,
+  "morpho_scanned_to": 52179563,
   "onchain_usd": 2.19,
-  "total_usd": 1943.47,
+  "total_usd": 1941.39,
   "vault": {
     "address": "0x077ab60f6fe42800fc637de3ee9a2358a80e6888",
-    "total_usd": 1591.41,
-    "lp_usd": 1576.54,
-    "wallet_usd": 14.87,
+    "total_usd": 1594.23,
+    "lp_usd": 1579.31,
+    "wallet_usd": 14.92,
     "locks_usd": 0,
     "positions": [
       {
@@ -720,9 +720,9 @@
         "id": "7083330",
         "pair": "UNI / USDC",
         "protocol": "Uniswap V3",
-        "value_usd": 1576.54,
-        "liquidity_usd": 1571.22,
-        "fees_usd": 5.32,
+        "value_usd": 1579.31,
+        "liquidity_usd": 1573.12,
+        "fees_usd": 6.2,
         "in_range": true
       }
     ],
@@ -730,24 +730,24 @@
       {
         "chain": "base",
         "sym": "ETH",
-        "amount": 0.001900302184134144,
-        "usd": 2.86
+        "amount": 0.001900073879507033,
+        "usd": 2.85
       },
       {
         "chain": "base",
         "sym": "UNI",
         "amount": 2.741355984846125,
-        "usd": 12.01
+        "usd": 12.07
       }
     ],
     "locks": [],
     "prices": {
       "usd": 1,
-      "eth": 1508.2496937582719,
-      "kat": 0.002179934843882811,
-      "btc": 46641.238608822845
+      "eth": 1501.5802426253988,
+      "kat": 0.002186388567235465,
+      "btc": 46998.57508034753
     },
     "complete": true,
-    "at": "2027-01-02T14:54:41.228Z"
+    "at": "2027-01-02T20:39:50.419Z"
   }
 }
