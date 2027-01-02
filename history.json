@@ -2234,6 +2234,19 @@
       "base_usd": 0.01,
       "total_usd": 2094.13,
       "vault_usd": 1612.55
+    },
+    {
+      "date": "2027-01-02",
+      "timestamp": "2027-01-02T07:14:58.037Z",
+      "onchain_usd": 2.22,
+      "pending_usd": 0,
+      "lp_usd": 0,
+      "solana_usd": 0.35,
+      "robinhood_usd": 1.93,
+      "arc_usd": 0.06,
+      "base_usd": 0.01,
+      "total_usd": 1972.57,
+      "vault_usd": 1612.55
     }
   ],
   "calendar": {
