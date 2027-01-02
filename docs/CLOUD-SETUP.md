@@ -3,7 +3,7 @@
 Use **Codex cloud** with the existing repository:
 https://github.com/fung93/tiger-foundation-dashboard
 
-The public website stays on Vercel. GitHub Actions keeps its six-hour data schedule.
+The [dashboard runs locally](../LOCAL.md). GitHub Actions keeps updating the saved readings.
 The cloud workspace is for requesting, reviewing and testing changes from another device.
 
 ## Create the workspace
@@ -25,7 +25,7 @@ Official setup guidance: https://learn.chatgpt.com/docs/environments/cloud-envir
 > in the handover. Use Node 20 or newer. There are no npm dependencies to install.
 >
 > Run `npm run check`. For local access, run `npm run dev` on the computer running the browser.
-> Keep the local listener on loopback. The public dashboard uses the dedicated Cloudflare build.
+> Keep the local listener on loopback. Keep public Worker routes and version previews disabled.
 > The portable preview includes the existing Node API routes and a development-only
 > service worker. Do not run serve.ps1 in Linux.
 >

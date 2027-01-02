@@ -1,3 +1,5 @@
+> **Historical setup only.** The owner has retired the public dashboard. Keep workers.dev routes and previews disabled. Follow the [local dashboard instructions](../LOCAL.md) for current setup.
+
 > **Historical agent instructions.** Follow [Fresh investment agent](INVESTOR.md) for the current dashboard. The old login, gateway, Workers AI chat and Telegram integration have been retired.
 
 # Cloudflare dashboard migration

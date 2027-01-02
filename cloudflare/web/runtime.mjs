@@ -1,12 +1,13 @@
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import dashboard from './worker.mjs';
+import {closedResponse} from './privacy.mjs';
 import {dataPaths} from '../../api/_investor-reads.mjs';
 
-// Public requests use the normal dashboard router. Background monitoring
-// has a separate, read-only service binding restricted to known inputs.
+// HTTP stays closed even if someone reconnects a domain in Cloudflare.
+// Only the private service binding can call readDashboard.
 export default class DashboardWebsite extends WorkerEntrypoint {
   fetch(request) {
-    return dashboard.fetch(request, this.env, this.ctx);
+    return closedResponse(request);
   }
   scheduled(event) {
     return dashboard.scheduled(event, this.env, this.ctx);

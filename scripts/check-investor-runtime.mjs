@@ -39,28 +39,27 @@ const options = { workers: [
   { ...common, name:website.name, script:readFileSync(webBundle,'utf8'),
     outboundService:simulatedRead,
     serviceBindings:{...Object.fromEntries(website.services.map(x=>[x.binding,x.service])),
-      ASSETS:async req=>{
-        const path=new URL(req.url).pathname;
-        if (path==='/lpbook.json')return Response.json(seed);
-        if (['/','/agent.html','/sw.js'].includes(path)){
-          const file=path==='/'?'index.html':path.slice(1);
-          return new Response(readFileSync(new URL('../cloudflare/web/public/'+file,import.meta.url)));
-        }
-        return new Response(null,{status:404});
-      }} },
+      ASSETS:async req=>new URL(req.url).pathname==='/lpbook.json'?Response.json(seed):new Response(null,{status:404})} },
   { ...common, name:config.name, script:readFileSync(privateBundle,'utf8'),
     serviceBindings:Object.fromEntries(config.services.map(x=>[x.binding,x.service])),
     bindings:{...config.vars, INVESTOR_ACCESS_KEY:accessKey}, d1Databases:config.d1_databases.map(db=>db.binding),
     workflows:Object.fromEntries(config.workflows.map(w=>[w.binding,{name:w.name,className:w.class_name}])) },
   // Test-only caller of the private RPC. No public Worker routes to it.
-  { ...common, name:'private-test', serviceBindings:{SITE:website.name},
-    script:'export default {fetch(request,env){return env.SITE.readDashboard(request)}}' }
+  { ...common, name:'private-test', serviceBindings:{SITE:website.name,PRIVATE:config.name},
+    bindings:{ORIGIN:origin},
+    script:`export default {fetch(request,env){
+      if(new URL(request.url).pathname !== '/private')return env.SITE.readDashboard(request);
+      const forwarded=new Request(env.ORIGIN+'/api/agent-investor',request);
+      forwarded.headers.set('origin',env.ORIGIN);
+      return env.PRIVATE.fetch(forwarded);
+    }}` }
 ] };
 const mf = new Miniflare(convertV4MiniflareOptions ? {...convertV4MiniflareOptions(options),telemetry:{enabled:false}} : options);
+const internalAgent = await mf.getWorker('private-test');
 let cookie = '';
 async function call(action, body = {}) {
-  const response = await mf.dispatchFetch(origin+'/api/agent-investor', {
-    method:action?'POST':'GET', headers:{'content-type':'application/json',origin,cookie},
+  const response = await internalAgent.fetch(origin+'/private', {
+    method:action?'POST':'GET', headers:{'content-type':'application/json',cookie},
     ...(action ? { body:JSON.stringify({action,...body}) } : {}),
   });
   assert.equal(response.status,200,action || 'private readiness');
@@ -68,16 +67,19 @@ async function call(action, body = {}) {
   return response.json();
 }
 try {
-  assert.match(await (await mf.dispatchFetch(origin+'/')).text(),/Tiger Foundation/i);
-  assert.match(await (await mf.dispatchFetch(origin+'/agent.html')).text(),/id="investorKey"/);
-  assert.match(await (await mf.dispatchFetch(origin+'/sw.js')).text(),/var CACHE_VERSION = 'tiger-v\d+'/);
-  for (const action of ['conversation','analystStatus','markRead']) {
-    const denied=await mf.dispatchFetch(origin+'/api/agent-investor',{method:'POST',
-      headers:{origin,'content-type':'application/json'},body:JSON.stringify({action})});
-    assert.equal(denied.status,401);
-    assert.match(denied.headers.get('cache-control'),/private, no-store/);
-    assert.equal(denied.headers.get('set-cookie'),null);
+  for (const path of ['/', '/index.html', '/agent.html', '/uni-trade.html', '/data.json', '/lpbook.json',
+    '/api/lpbook', '/api/uni', '/api/agent-investor', '/api/agent-investor?action=status']) {
+    const denied = await mf.dispatchFetch(origin+path);
+    assert.equal(denied.status,404);
+    assert.equal(await denied.text(),'');
+    assert.match(denied.headers.get('cache-control'), /no-store/);
   }
+  for (const method of ['POST','OPTIONS','HEAD']) {
+    const reply=await mf.dispatchFetch(origin+'/api/agent-investor',{method,headers:{origin,cookie:'session=example'}});
+    assert.equal(reply.status,404);
+    assert.equal(reply.headers.get('set-cookie'),null);
+  }
+  assert.match(await (await mf.dispatchFetch(origin+'/sw.js')).text(),/registration.unregister/);
   assert.ok((await call()).configured);
   assert.equal((await call('status')).authenticated,false);
   assert.equal((await call('login',{accessKey})).authenticated,true);
@@ -115,8 +117,7 @@ try {
   const site=await mf.getWorker(website.name);
   const reader=await mf.getWorker('private-test');
   assert.equal((await reader.fetch(origin+'/api/agent-investor')).status,404);
-  const snapshot=()=>mf.dispatchFetch(origin+'/lpbook.json');
-  assert.equal((await reader.fetch(origin+'/lpbook.json')).headers.get('x-lp-snapshot'),'repository');
+  const snapshot=()=>reader.fetch(origin+'/lpbook.json');
   assert.equal((await snapshot()).headers.get('x-lp-snapshot'),'repository');
   simulateChains=true;
   await site.scheduled({cron:website.triggers.crons[0]});

@@ -1,3 +1,5 @@
+> **Historical setup only.** The owner has retired the public dashboard. Keep workers.dev routes and previews disabled. Follow the [local dashboard instructions](../LOCAL.md) for current setup.
+
 # Free tigerfoundation address
 
 Requested address: **https://tigerfoundation.evalissol.workers.dev**.

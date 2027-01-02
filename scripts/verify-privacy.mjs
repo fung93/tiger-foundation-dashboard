@@ -1,13 +1,20 @@
 // No response bodies, access credentials or financial information in CI logs.
 import {setTimeout as sleep} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
+import {snapshots} from './build-cloudflare.mjs';
+import {retire} from '../cloudflare/web/privacy.mjs';
 
 const privateAgent = 'https://tiger-foundation-dashboard.evalissol.workers.dev';
 const legacy = 'https://tiger-foundation-dashboard.vercel.app';
+export const closedSites = [
+  'https://tiger-foundation-web.evalissol.workers.dev',
+  'https://tigerfoundation.evalissol.workers.dev',
+  privateAgent, legacy,
+];
 const paths = ['/','/index.html','/dashboard.html','/agent.html','/katana.html','/vkat.html',
   '/uni-trade.html','/uni.html','/lp.html','/lp-all.html','/strategy.html','/lending.html','/widget.html','/dashboard.js','/agent.js',
-  '/data.json','/lpbook.json','/claims.json','/history.json','/uni-trades.json','/uni-pools.json',
-  '/api/lpbook','/api/uni','/api/strategy','/api/vkat','/api/vault','/api/morpho',
+  ...snapshots.map(name=>'/'+name),
+  '/api/lpbook','/api/uni','/api/strategy','/api/vkat','/api/vault','/api/morpho','/api/lp','/api/fables','/api/kat-trades',
   '/api/agent-investor?action=status','/api/agent-investor','/sw.js'];
 // Vercel returns a payment error while the old account is blocked.
 // Only accept its own denial page on that exact host. A 402 alone is
@@ -31,13 +38,17 @@ async function check(site, path, fetcher) {
     const paused=response.headers.get('x-tiger-paused')==='254';
     if(!paused) {
       if(site===legacy && response.status===402 && await blockedByVercel(response))return 402;
-      if([401,403,404,410,451,530].includes(response.status))return response.status;
+      if([401,403,404,410,451].includes(response.status)) {
+        // A denial status alone cannot prove that no dashboard data leaked.
+        const text=await response.text();
+        if(text.length<=65536 && !/^\s*[[{]|0x[0-9a-f]{40}|Tiger Foundation|dashboard\.js|tiger-v\d+-|agent-investor\.js/i.test(text))return response.status;
+      }
       throw Error('Unexpected HTTP '+response.status);
     }
     if(!response.headers.get('cache-control')?.includes('no-store'))throw Error('Waiting for deployment');
     if(sw && response.status===200) {
       const script=await response.text();
-      if(script.includes('registration.unregister()') && !script.includes('fetch('))return 'retired';
+      if(script===retire)return 'retired';
     } else if(response.status===404 && (await response.arrayBuffer()).byteLength===0) return 404;
     throw Error('Expected an empty rejection');
   } catch(error) {
@@ -67,8 +78,7 @@ export async function verifySite(site,{fetcher=fetch, retries=18}={}) {
 }
 
 if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
-  const sites=[privateAgent, 'https://tigerfoundation.evalissol.workers.dev',legacy];
-  await Promise.all(sites.map(async site=>{
+  await Promise.all(closedSites.map(async site=>{
     try {
       const {root,checked}=await verifySite(site);
       console.log(site,root,checked,'checks passed');

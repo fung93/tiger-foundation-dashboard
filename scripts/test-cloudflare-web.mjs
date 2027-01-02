@@ -160,10 +160,18 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const temp = await mkdtemp(join(tmpdir(), 'tiger-cloudflare-web-'));
 try {
   const built = await buildCloudflare();
-  ok(built.files > 80, 'The complete public application is staged');
+  ok(built.files > 0, 'The internal snapshot service has inputs');
+  for (const file of ['wrangler.jsonc','web/wrangler.jsonc','web/wrangler.tigerfoundation.jsonc']) {
+    await cp(join(root, 'cloudflare', file), join(temp, 'cloudflare', file));
+  }
   await cp(built.output, temp, { recursive: true });
   await writeFile(join(temp, '.env'), 'fixture-secret');
   await writeFile(join(temp, 'AGENTS.md'), 'private instructions');
+  await writeFile(join(temp, 'index.html'), 'Dashboard');
+  await writeFile(join(temp, 'sw.js'), 'Old offline shell');
+  // A cached build directory must lose any previously published pages.
+  const output = join(temp, 'cloudflare/web/public');
+  await cp(join(temp,'index.html'),join(output,'index.html'));
   const rebuilt = await buildCloudflare({ root: temp });
   const names = await readdir(rebuilt.output);
   ok(!names.includes('.env') && !names.includes('AGENTS.md') && !names.includes('api') && !names.includes('cloudflare') && !names.includes('scripts') && !names.includes('LOCAL.md') && !names.includes('Start Dashboard.cmd'), 'Secrets, source APIs and internal instructions stay outside the asset upload');
@@ -171,18 +179,24 @@ try {
   for (const name of ['avkat-events.json', 'lpbook.json', 'uni-bnb-logs.json', 'uni-base-logs.json', 'uni-trades.json', 'uni-strategy.json', 'history.json']) {
     eq(await readFile(join(rebuilt.output, name), 'utf8'), await readFile(join(root, name), 'utf8'), 'Financial snapshots are copied byte-for-byte');
   }
-  eq(await readFile(join(rebuilt.output, 'index.html'), 'utf8'), await readFile(join(root, 'index.html'), 'utf8'), 'Portfolio HTML is copied without rewriting behavior');
-  eq(await readFile(join(rebuilt.output, '_redirects'), 'utf8'), '/ /index.html 200\n', 'The homepage is served by the static asset router');
+  ok(names.every(name => name.endsWith('.json')), 'No dashboard, service worker or redirect is uploaded');
   await assert.rejects(() => buildCloudflare({ root: temp, output: temp }), /generated/); checks++;
+  const web = join(temp,'cloudflare/web/wrangler.jsonc');
+  const closed = JSON.parse(await readFile(web,'utf8'));
+  for (const change of [{workers_dev:true}, {workers_dev:undefined}, {preview_urls:true},
+    {main:'worker.mjs'}, {assets:{run_worker_first:['/api/*']}}, {routes:['example.org/*']}]) {
+    await writeFile(web,JSON.stringify({...closed,...change}));
+    await assert.rejects(buildCloudflare({root:temp}),/access must stay disabled/); checks++;
+  }
 } finally { await rm(temp, { recursive: true, force: true }); }
 
 const config = JSON.parse((await readFile(join(root, 'cloudflare/web/wrangler.jsonc'), 'utf8')));
-eq(config.main, 'runtime.mjs', 'Public HTTP and the internal read binding use the same dashboard router');
-eq(config.workers_dev, true, 'Deploying reactivates the main workers.dev URL');
-eq(config.preview_urls, false, 'Version previews stay off');
-const alternate=JSON.parse(await readFile(join(root, 'cloudflare/web/wrangler.tigerfoundation.jsonc'),'utf8'));
-ok(!alternate.workers_dev && !alternate.preview_urls && alternate.main==='paused.mjs' && alternate.assets.run_worker_first===true, 'The alternate site remains closed including direct asset requests');
-eq(config.assets.run_worker_first, ['/api/*','/lpbook.json'], 'Only live APIs and the LP checkpoint enter the Worker');
+for (const file of ['wrangler.jsonc','wrangler.tigerfoundation.jsonc']) {
+  const site = JSON.parse(await readFile(join(root, 'cloudflare/web', file), 'utf8'));
+  eq(site.workers_dev, false, 'Deployments keep workers.dev disabled');
+  eq(site.preview_urls, false, 'Version previews stay off');
+  eq(site.assets.run_worker_first, true, 'Direct snapshot requests cannot bypass the Worker');
+}
 eq(config.assets.html_handling, 'none', 'Existing .html routes keep their paths');
 eq(config.define['import.meta.url'], '"file:///api/worker.mjs"', 'The bundled snapshot adapter has a valid virtual file base');
 ok(config.triggers.crons.length===1 && !config.d1_databases, 'One independent LP schedule with no public database binding');
