@@ -7,10 +7,10 @@
   "chains": {
     "base": {
       "startBlock": 58688016,
-      "cursor": 78418523,
-      "head": 78418523,
-      "hash": "0x3d58ac2e27f472862cccb63e267f38fae6c3f00b77240a2abe1d30d0fb979da4",
-      "ts": 1798874080,
+      "cursor": 78437798,
+      "head": 78437798,
+      "hash": "0xab8de8cc42fb33c07f3386085bc8215cae7ea8eb27225592c36c2a4fe0899b76",
+      "ts": 1798877935,
       "opening": {
         "0xb378207ab46aa2105eb1cb94ae8a5bab57316de1": {
           "0xc3de830ea07524a0761646a6a4e4be0e114a3c83": "0",
@@ -6524,10 +6524,10 @@
     "base:7083330": {
       "a0": "0",
       "a1": "0",
-      "block": 78418523
+      "block": 78437798
     }
   },
-  "lastAttempt": 1798874081,
+  "lastAttempt": 1798877935,
   "complete": true,
   "errors": {},
   "vaultChange": "tiger-vault-2026-12-31",
